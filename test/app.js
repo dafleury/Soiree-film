@@ -1967,7 +1967,7 @@ function imgFilm() {
   $('#img-q').addEventListener('input', ev => { clearTimeout(S.timers.iq2); const v = ev.target.value; S.timers.iq2 = setTimeout(async () => {
     const el = $('#img-res'); if (!el || v.trim().length < 2) return;
     const r = await TMDB('/search/multi', { query: v, include_adult: 'false' });
-    el.innerHTML = '<div class="stack" style="margin-top:8px">' + (r.results || []).filter(m => m.media_type === 'movie' || m.media_type === 'tv').slice(0, 6).map(m =>
+    el.innerHTML = '<div class="stack" style="margin-top:8px">' + (r.results || []).filter(m => m.media_type === 'movie' || m.media_type === 'tv').sort((x, y) => (y.popularity || 0) - (x.popularity || 0)).slice(0, 12).map(m =>
       '<button class="hist" data-act="img-titre" data-type="' + m.media_type + '" data-id="' + m.id + '">' + poster(m.poster_path, 'w92') + '<span><b>' + esc(m.title || m.name) + '</b><br><span class="small muted">' +
       esc(String(m.release_date || m.first_air_date || '').slice(0, 4)) + '</span></span></button>').join('') + '</div>';
   }, 350); });
