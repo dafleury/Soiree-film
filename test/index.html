@@ -227,6 +227,23 @@ body.tv{padding:0}body.tv main{max-width:none;padding:32px 48px}
 .tv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:20px}
 .tv-tile.poster{padding:8px;border:4px solid transparent}.tv-tile:focus{outline:none;border-color:var(--red);transform:scale(1.04)}
 .tv-tile .t{font-size:18px}
+
+.seg3{grid-template-columns:repeat(3,1fr)}
+.ba{position:relative;display:block;width:100%;aspect-ratio:16/9;margin-top:14px;overflow:hidden;background:#000;padding:0}
+.ba img{width:100%;height:100%;object-fit:cover;opacity:.8;display:block}
+.ba span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--red);color:var(--ink);padding:12px 20px;font-family:Oswald,sans-serif;text-transform:uppercase;letter-spacing:1px;font-size:18px;white-space:nowrap}
+.avis{display:grid;gap:6px;margin-top:14px}.avis4{grid-template-columns:repeat(4,1fr)}.avis5{grid-template-columns:repeat(5,1fr)}.avis2{grid-template-columns:1fr 1fr}
+.avis button{min-height:48px;border:2px solid var(--ink);font-weight:600;font-size:13px;line-height:1.15;padding:4px}
+.avis button.on{background:var(--ink);color:var(--bg)}
+.avis button[data-k=aime].on{background:var(--red);border-color:var(--red);color:var(--ink)}
+.persons{display:grid;gap:8px}
+.pers{display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:center;text-align:left;background:var(--bg2);box-shadow:0 0 0 1px var(--line);padding:8px}
+.pers img,.pers .pers-ph{width:44px;height:44px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:var(--bg3)}
+.pers>span:last-child{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-weight:600}
+.pers-ico{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--bg)}.pers-ico svg{width:14px;height:14px}
+.pers .small{width:100%;font-weight:400}
+.tag-serie{position:absolute;left:6px;top:6px}
+.reco{display:grid;gap:6px}.reco-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 </style>
 </head>
 <body>
@@ -241,8 +258,8 @@ body.tv{padding:0}body.tv main{max-width:none;padding:32px 48px}
 <main><div id="banner"></div><div id="app"><div class="loader">Chargement…</div></div></main>
 
 <nav class="tabs" id="tabs" hidden>
-  <button data-tab="liste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Ma liste</button>
-  <button data-tab="sorties"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16M17 4v16M2 9h5M2 15h5M17 9h5M17 15h5"/></svg>Sorties</button>
+  <button data-tab="accueil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Accueil</button>
+  <button data-tab="liste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Mes listes</button>
   <button data-tab="chercher"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Chercher</button>
   <button data-tab="soirees"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.5 7L12 17.6 5.7 21l1.5-7L2 9.3l7-.8z"/></svg>Soirées</button>
 </nav>

@@ -125,8 +125,29 @@ async function quotidien() {
       }
     } catch (e) { console.log(e.message); }
   }
+  // Séries regardées en groupe : nouvel épisode, nouvelle saison
+  const groupes = await sel('series_groupes', 'actif=eq.true&select=*');
+  const auj = new Date().toISOString().slice(0, 10);
+  const ep = e => e ? { id: e.id, s: e.season_number, e: e.episode_number, nom: e.name, date: e.air_date } : null;
+  for (const id of [...new Set(groupes.map(g => g.tmdb_id))]) {
+    try {
+      const [anc] = await sel('series', 'tmdb_id=eq.' + id);
+      const d = await tmdb('/tv/' + id, { append_to_response: 'watch/providers' });
+      const offres = compact(d['watch/providers'] && d['watch/providers'].results && d['watch/providers'].results.FR);
+      const dernier = ep(d.last_episode_to_air), prochain = ep(d.next_episode_to_air);
+      const membres = [...new Set(groupes.filter(g => g.tmdb_id === id).flatMap(g => g.membres || []))];
+      const ou = ouVoir(offres, abos);
+      const msg = (titre, corps) => membres.forEach(m => aEnvoyer.push({ profil_id: m, type: 'soirees', titre, corps, url: '?t=' + id }));
+      if (anc && dernier && (!anc.dernier_ep || anc.dernier_ep.id !== dernier.id) && dernier.date && dernier.date <= auj)
+        msg(d.name + ' : nouvel épisode', (dernier.e === 1 ? 'La saison ' + dernier.s + ' commence' : 'Épisode S' + dernier.s + 'E' + dernier.e + (dernier.nom ? ' « ' + dernier.nom + ' »' : '') + ' disponible') + (ou ? ' sur ' + ou : '') + '.');
+      if (anc && prochain && prochain.e === 1 && (!anc.prochain_ep || anc.prochain_ep.s !== prochain.s))
+        msg(d.name + ' : saison ' + prochain.s + ' annoncée', 'Premier épisode prévu le ' + (prochain.date ? prochain.date.split('-').reverse().join('/') : 'bientôt') + '.');
+      await db('POST', 'series?on_conflict=tmdb_id', [{ tmdb_id: id, titre: d.name, statut: d.status, nb_saisons: d.number_of_seasons, nb_episodes: d.number_of_episodes,
+        offres, dernier_ep: dernier, prochain_ep: prochain, maj: new Date().toISOString() }], 'return=minimal,resolution=merge-duplicates');
+    } catch (e) { console.log(e.message); }
+  }
   if (aEnvoyer.length) await ins('notifications', aEnvoyer);
-  console.log(films.length + ' films vérifiés, ' + aEnvoyer.length + ' alertes');
+  console.log(films.length + ' films vérifiés, ' + groupes.length + ' groupes de séries, ' + aEnvoyer.length + ' alertes');
 }
 
 if (MODE === 'quotidien') await quotidien();
