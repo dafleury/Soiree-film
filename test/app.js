@@ -948,7 +948,7 @@ async function modalNouvelleSoiree(filmInitial) {
 }
 async function dictChoisir(id, silencieux) {
   const f = await getFilm(id, true);
-  if (!regardable(f)) { if (!silencieux) toast('Pas regardable à la maison pour l\'instant'); return; }
+  if (!regardable(f)) { if (!silencieux) toast('Pas disponible en VOD'); return; }
   S.nouvelle.film = f.tmdb_id;
   $('#dict-film').innerHTML = '<div class="hist" style="margin-bottom:8px">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b><br><span class="small muted">' + esc(annee(f)) + '</span></span></div>';
   if (!silencieux) { $('#dres').innerHTML = ''; $('#dq').value = ''; }
@@ -1452,9 +1452,10 @@ async function rechercheProp(q, pid) {
     const cands = (r.results || []).filter(m => !par[m.id] && !deja.has(m.id)).slice(0, 10);
     await Promise.all(cands.map(async m => { try { const w = await TMDB('/movie/' + m.id + '/watch/providers'); m.st = statut({ offres: compactOffres(w.results && w.results.FR), sortie: m.release_date }); } catch (e) { m.st = { code: 'indispo' }; } }));
     if ($('#pq').value !== q) return;
-    const ok = cands.filter(m => ['abo', 'gratuit', 'autre', 'payant'].includes(m.st.code));
-    el.innerHTML = html1 + '<div class="sec"><h3>Tous les films</h3>' + (ok.length ? '<div class="stack">' + ok.slice(0, 8).map(m => '<button class="hist" data-act="choisir-prop" data-id="' + m.id + '" data-p="' + esc(pid) + '">' +
-      poster(m.poster_path, 'w92') + '<span><b>' + esc(m.title) + '</b><br><span class="small muted">' + esc(String(m.release_date || '').slice(0, 4)) + '</span><span class="badges"><span class="badge ' + BCLS[m.st.code] + '">' + esc(m.st.label) + '</span></span></span></button>').join('') + '</div>'
+    const ok = cands.slice().sort((a, b) => (['abo', 'gratuit', 'autre', 'payant'].includes(b.st.code) ? 1 : 0) - (['abo', 'gratuit', 'autre', 'payant'].includes(a.st.code) ? 1 : 0));
+    el.innerHTML = html1 + '<div class="sec"><h3>Tous les films</h3>' + (ok.length ? '<div class="stack">' + ok.slice(0, 8).map(m => { const vod = ['abo', 'gratuit', 'autre', 'payant'].includes(m.st.code);
+      return '<button class="hist' + (vod ? '' : ' grise') + '" data-act="' + (vod ? 'choisir-prop' : 'pas-vod') + '" data-id="' + m.id + '" data-p="' + esc(pid) + '">' +
+      poster(m.poster_path, 'w92') + '<span><b>' + esc(m.title) + '</b><br><span class="small muted">' + esc(String(m.release_date || '').slice(0, 4)) + '</span><span class="badges"><span class="badge ' + BCLS[m.st.code] + '">' + esc(vod ? m.st.label : 'Pas dispo en VOD') + '</span></span></span></button>'; }).join('') + '</div>'
       : '<p class="muted">Rien qu\'on puisse regarder chez soi.</p>') + '</div>';
   } catch (e) { erreur(e); }
 }
@@ -1474,7 +1475,7 @@ async function choisirProp(tmdbId, pid, Dx) {
   if (D.props.some(p => p.tmdb_id === tmdbId && p.profil_id !== pid)) { toast('Ce film est déjà proposé'); return; }
   try {
     const fv = await getFilm(tmdbId, true);
-    if (!regardable(fv)) { toast('Pas regardable à la maison pour l\'instant'); return; }
+    if (!regardable(fv)) { toast('Pas disponible en VOD'); return; }
     if (s.etat === 'vote') return await changerPendantVote(D, tmdbId, pid);
     if (s.formule !== 'trois_films') {
       const tires = D.tirages.map(t => t.proposition_id);
@@ -2685,6 +2686,7 @@ const ACT = {
   proposer: el => modalProposer(el.dataset.p, el.dataset.r),
   'mon-film': el => monFilm(el.dataset.p, el.dataset.r),
   'changer-prop': el => { closeModal(); setTimeout(() => modalProposer(el.dataset.id, el.dataset.r), 60); },
+  'pas-vod': () => toast('Pas disponible en VOD'),
   'fiche-vote': el => { const b = S.bulletin; S.retourBulletin = { pid: b.pid, ordre: b.ordre.slice() }; openFilm(el.dataset.id); S.apresFermeture = () => { const r = S.retourBulletin; S.retourBulletin = null; if (r && S.tab === 'soiree') modalVote(r.pid, r.ordre); }; },
   'ba-film': el => { const f = S.films[el.dataset.id]; if (f && f.video) lancerBA([f]); else toast('Pas de bande-annonce'); },
   'choisir-prop': el => choisirProp(el.dataset.id, el.dataset.p),
