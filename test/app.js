@@ -1260,10 +1260,11 @@ function renderSoiree(D) {
   const idx = s.etat === 'terminee' ? 9 : etapes.indexOf(s.etat);
   const titre = vue ? 'Soirée vue' : { propositions: tir ? 'La réserve' : 'Propositions', vote: s.tour > 1 ? 'Revote — tour ' + s.tour : 'Vote', resultat: dict ? 'Le film imposé' : 'Résultat', en_cours: 'Bon film !', reserve: 'Tirage au sort', terminee: 'Soirée terminée', annulee: 'Soirée annulée' }[s.etat];
   const formule = vue ? 'Sans vote' : tir ? 'Cycle familial' : dict ? 'Dictature parentale' : s.formule === 'un_chacun' ? 'Un film chacun et on vote' : esc(s.titre || 'Le festival de ' + profil(s.proposeur_id).nom);
-  let html = '<div class="row"><button class="btn ghost" data-act="tab" data-k="soirees">← Soirées</button><span class="spacer"></span>' +
+  const orga = s.cree_par ? profil(s.cree_par).nom.replace(/_test$/, '') : '';
+  let html = '<div class="row titre-ret"><button class="retour" data-act="tab" data-k="soirees" aria-label="Retour aux soirées">←</button><h1>' + titre + '</h1><span class="spacer"></span>' +
     '<span class="regle" title="' + formule + '" aria-label="' + formule + '">' + ico(vue ? 'groupe' : tir ? 'cycle' : dict ? 'couronne' : s.formule === 'trois_films' ? 'festival' : 'urne') + '</span>' +
     (s.formule === 'trois_films' && s.titre ? '<span class="regle-t">' + esc(s.titre) + '</span>' : '') + '</div>' +
-    '<h1 style="margin-top:14px">' + titre + '</h1><div class="small muted">' + esc(vue ? fmtJourDate(s.date_film) : s.date_prevue ? fmtQuand(s.date_prevue) : '') +
+    '<div class="small muted">' + esc([orga && (vue ? 'Signalée par ' : 'Organisée par ') + orga, vue ? fmtJourDate(s.date_film) : s.date_prevue ? fmtQuand(s.date_prevue) : ''].filter(Boolean).join(' · ')) +
     (s.theme ? ' · thème : ' + esc(s.theme) : '') + '</div>' +
     (vue || dict ? '' : '<div class="step">' + etapes.map((e, i) => '<i class="' + (i <= idx ? 'on' : '') + '"></i>').join('') + '</div>');
   if (!vue && ['propositions', 'vote', 'reserve'].includes(s.etat)) {
@@ -1645,7 +1646,7 @@ async function renderStats() {
     const plat = {};
     soirees.forEach(s => { const f = S.films[s.gagnant_tmdb]; const st = f && statut(f); if (st && st.provs[0]) plat[st.provs[0].n] = (plat[st.provs[0].n] || 0) + 1; });
     const maxPlat = Math.max(1, ...Object.values(plat));
-    app.innerHTML = '<div class="row"><button class="btn ghost" data-act="tab" data-k="accueil">← Accueil</button></div><h1 style="margin-top:14px">Statistiques</h1>' +
+    app.innerHTML = '<div class="row titre-ret"><button class="retour" data-act="tab" data-k="accueil" aria-label="Retour">←</button><h1>Statistiques</h1></div>' +
       '<p class="small muted">' + soirees.length + ' soirées terminées, dont ' + votees.length + ' avec vote.</p>' +
       '<div class="sec"><h3>Par personne</h3><div class="scroll"><table class="tab"><thead><tr><th>Qui</th><th>Victoires</th><th>Réussite</th><th>Note donnée</th><th>Ses films notés</th></tr></thead><tbody>' +
       lignes.map(([id, x]) => '<tr><td>' + av(profil(id)) + ' ' + esc(profil(id).nom) + '</td><td>' + x.wins + '</td><td>' + (x.props ? Math.round(100 * x.wins / x.props) + ' %' : '–') +
