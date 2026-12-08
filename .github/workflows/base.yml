@@ -1,0 +1,31 @@
+name: Base de données
+on:
+  push:
+    branches: [main]
+    paths: ['migrations/**', '.github/workflows/base.yml']
+  workflow_dispatch:
+jobs:
+  migrer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Appliquer les migrations
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$DB" ]; then echo "Secret SUPABASE_DB_URL absent"; exit 1; fi
+          command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          psql "$DB" -v ON_ERROR_STOP=1 -q -c "create table if not exists _migrations (nom text primary key, appliquee_le timestamptz not null default now()); alter table _migrations enable row level security;"
+          for f in migrations/*.sql; do
+            n=$(basename "$f")
+            fait=$(psql "$DB" -tAc "select 1 from _migrations where nom = '$n'")
+            if [ "$fait" != "1" ]; then
+              echo "→ Application de $n"
+              psql "$DB" -v ON_ERROR_STOP=1 -q --single-transaction -f "$f"
+              psql "$DB" -q -c "insert into _migrations (nom) values ('$n')"
+            else
+              echo "  $n déjà appliquée"
+            fi
+          done
+          psql "$DB" -q -c "notify pgrst, 'reload schema'"
