@@ -412,12 +412,14 @@ function filtrer(r) {
 }
 const FILTRES_L = [['tout', 'Tout'], ['films', 'Films'], ['series', 'Séries'], ['envie', 'Envie'], ['vus', 'Vus'], ['aimes', 'Aimés'], ['dispo', 'Dispo']];
 const switchListe = () => '<div class="filters chips">' + FILTRES_L.map(([k, l]) => '<button class="' + (S.vueListe === 'liste' && S.filtreL === k ? 'on' : '') + '" data-act="filtre-l" data-k="' + k + '">' + l + '</button>').join('') +
+  '<button class="' + (S.vueListe === 'recos' ? 'on' : '') + '" data-act="vue-liste" data-k="recos">' + ico('pouce') + ' Pour toi</button>' +
   '<button class="' + (S.vueListe === 'selections' ? 'on' : '') + '" data-act="vue-liste" data-k="selections">Sélections</button>' +
   '<button class="' + (S.vueListe === 'artistes' ? 'on' : '') + '" data-act="vue-liste" data-k="artistes">Artistes</button></div>';
 
 async function renderListe() {
   if (S.vueListe === 'selections') return renderSelections();
   if (S.vueListe === 'artistes') return renderArtistes();
+  if (S.vueListe === 'recos') { app.innerHTML = switchListe() + '<div id="reco"><div class="loader">…</div></div>'; return chargerRecos(); }
   S.vueListe = 'liste'; S.filtreL = S.filtreL || 'tout';
   app.innerHTML = switchListe() + '<div class="loader">…</div>';
   try {
@@ -2038,11 +2040,9 @@ async function renderAccueil() {
       (histo.length ? '<div class="sec"><h3>Ça a bougé dans ma liste</h3><div class="stack">' + histo.map(h => { const f = S.films[h.tmdb_id] || {};
         return '<button class="hist" data-act="film" data-id="' + h.tmdb_id + '">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b><br><span class="small">' + esc(h.resume) +
           '</span><br><span class="small muted">' + esc(new Date(h.date).toLocaleDateString('fr-FR')) + '</span></span></button>'; }).join('') + '</div></div>' : '') +
-      '<div class="sec"><h3>Pour toi</h3><div id="reco"><div class="loader">Recherche de recommandations…</div></div></div>' +
       '<div class="sec"><div class="row"><h3 class="spacer">Dispo pour nous</h3><button class="btn ghost" data-act="tab" data-k="liste">Toute ma liste</button></div>' +
       (dispoListe.length ? '<div class="cards">' + dispoListe.map(r => carte(S.films[r.tmdb_id], r)).join('') + '</div>' : '<p class="muted">Aucun film de ta liste n\'est dispo sur nos abonnements pour l\'instant.</p>') + '</div>' +
       '';
-    chargerRecos();
   } catch (e) { app.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
 function infoEpisodes(s) {
