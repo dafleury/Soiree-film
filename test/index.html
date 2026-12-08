@@ -244,24 +244,30 @@ body.tv{padding:0}body.tv main{max-width:none;padding:32px 48px}
 .pers .small{width:100%;font-weight:400}
 .tag-serie{position:absolute;left:6px;top:6px}
 .reco{display:grid;gap:6px}.reco-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+
+nav.tabs{grid-template-columns:repeat(5,1fr);overflow:visible}
+nav.tabs button.centre{position:relative;color:var(--ink)}
+nav.tabs button.centre .pop{position:absolute;left:50%;top:-22px;transform:translateX(-50%);width:64px;height:64px;background:var(--red);border:3px solid var(--ink);border-radius:50%;padding:6px;box-sizing:border-box}
+nav.tabs button.centre span{margin-top:auto}
+nav.tabs button.centre.on .pop{background:var(--ink)}
+nav.tabs button.centre.on .pop circle,nav.tabs button.centre.on .pop path:first-of-type{stroke:var(--bg)}
 </style>
 </head>
 <body>
 <header id="top" hidden>
   <h1>Soirée <span>films</span></h1>
   <button class="chip-me" style="flex:none" data-act="profils" id="me-chip" aria-label="Changer de profil"></button>
-  <button class="icon-btn" data-act="reglages" aria-label="Réglages">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-  </button>
+  
 </header>
 
 <main><div id="banner"></div><div id="app"><div class="loader">Chargement…</div></div></main>
 
 <nav class="tabs" id="tabs" hidden>
-  <button data-tab="accueil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Accueil</button>
-  <button data-tab="liste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Mes listes</button>
   <button data-tab="chercher"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Chercher</button>
+  <button data-tab="liste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Mes listes</button>
+  <button data-tab="accueil" class="centre" aria-label="Accueil"><svg class="pop" viewBox="0 0 48 48" aria-hidden="true"><circle cx="15" cy="14" r="6" fill="#FBF7F0" stroke="#141414" stroke-width="2"/><circle cx="24" cy="10" r="7" fill="#FBF7F0" stroke="#141414" stroke-width="2"/><circle cx="33" cy="14" r="6" fill="#FBF7F0" stroke="#141414" stroke-width="2"/><circle cx="20" cy="17" r="5" fill="#FBF7F0" stroke="#141414" stroke-width="2"/><circle cx="29" cy="18" r="5" fill="#FBF7F0" stroke="#141414" stroke-width="2"/><path d="M10 20h28l-4 24H14z" fill="#FBF7F0" stroke="#141414" stroke-width="2" stroke-linejoin="round"/><path d="M16.5 20l2 24M24 20v24M31.5 20l-2 24" stroke="#E8492C" stroke-width="3"/></svg><span>Accueil</span></button>
   <button data-tab="soirees"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.5 7L12 17.6 5.7 21l1.5-7L2 9.3l7-.8z"/></svg>Soirées</button>
+  <button data-tab="reglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Réglages</button>
 </nav>
 
 <div id="modal"></div>

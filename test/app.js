@@ -488,7 +488,7 @@ function tuile(m) {
   return '<div class="poster"><button style="width:100%;text-align:left" data-act="' + (tv ? 'serie' : 'film') + '" data-id="' + m.id + '">' + poster(m.poster_path, 'w342') +
     (tv ? '<span class="badge b-abo tag-serie">Série</span>' : '') +
     '<div class="t">' + esc(tv ? m.name : m.title) + '</div><div class="m">' + esc(m.badge || (tv ? String(m.first_air_date || '').slice(0, 4) : fmtDate(m.release_date))) + '</div></button>' +
-    '<button class="add ' + (on ? 'on' : '') + '" data-act="' + (tv ? 'liste-serie' : 'liste') + '" data-id="' + m.id + '" aria-label="J\'ai envie de le voir">' + (on ? '✓' : '+') + '</button></div>';
+    '<button class="add ' + (on ? 'on' : '') + '" data-act="actions" data-type="' + (tv ? 'serie' : 'film') + '" data-id="' + m.id + '" aria-label="Actions rapides">' + (on ? '✓' : '+') + '</button></div>';
 }
 async function renderSorties(plus) {
   const so = S.sorties;
@@ -602,6 +602,7 @@ function offresHtml(f, compact) {
   return html || '<p class="muted">Aucune offre en streaming en France pour l\'instant.</p>';
 }
 async function openFilm(id) {
+  S.actionsOuvert = false;
   if (!S.modalOpen) openModal('<div class="loader">Chargement…</div>');
   try {
     const f = await getFilm(id);
@@ -616,7 +617,9 @@ async function openFilm(id) {
       '<div class="badges">' + badgeStatut(f) + '</div></div></div>' +
       avisBoutons('film', f.tmdb_id, mien ? (mien.vu ? 'vu' : 'envie') : null, mien && mien.avis) +
       bandeAnnonce(f.video) +
-      '<div class="row" style="margin-top:12px"><button class="btn ghost" data-act="choix-selection" data-id="' + f.tmdb_id + '">+ Sélection</button>' +
+      '<div class="row" style="margin-top:12px"><button class="btn" data-act="pour-soiree" data-id="' + f.tmdb_id + '">Pour une soirée films</button>' +
+      '<button class="btn ghost" data-act="sortie-cine-film" data-id="' + f.tmdb_id + '">Sortie au cinéma</button>' +
+      '<button class="btn ghost" data-act="choix-selection" data-id="' + f.tmdb_id + '">+ Sélection</button>' +
       '<a class="btn ghost" href="https://www.allocine.fr/rechercher/?q=' + enc(f.titre) + '" target="_blank" rel="noopener">Séances (AlloCiné)</a></div>' +
       '<div id="avec-zone"></div>' +
       (f.resume ? '<p>' + esc(f.resume) + '</p>' : '') +
@@ -719,7 +722,8 @@ async function renderSoirees() {
 }
 
 /* Nouvelle soirée */
-async function modalNouvelleSoiree() {
+async function modalNouvelleSoiree(filmInitial) {
+  S.filmInitial = filmInitial ? +filmInitial : null;
   const ps = famille();
   await chargerSelections().catch(() => []);
   S.nouvelle = { invites: [] };
@@ -744,6 +748,7 @@ async function modalNouvelleSoiree() {
     '<div class="sec"><h3>Le résultat</h3><div class="stack">' +
     '<label class="opt"><input type="radio" name="revel" value="chacun" checked><span><b>Chacun le découvre</b><br><span class="small muted">Dès que tout le monde a voté.</span></span></label>' +
     '<label class="opt"><input type="radio" name="revel" value="organisateur"><span><b>Je le révèle à tous</b><br><span class="small muted">Pour le découvrir ensemble.</span></span></label></div></div></div>' +
+    (S.filmInitial ? '<p class="small" style="margin-top:16px">Ton film proposé : <b>' + esc((S.films[S.filmInitial] || {}).titre || '') + '</b></p>' : '') +
     '<button class="btn red block" data-act="creer-soiree" style="margin-top:20px">Créer la soirée</button>');
   majProposeur();
 }
@@ -785,6 +790,11 @@ async function creerSoiree() {
     const quandTxt = quand ? fmtQuand(quand) : 'bientôt';
     await notifier(Object.values(ids), 'Soirée films ' + quandTxt, S.me.nom + ' t\'invite' + (theme ? ' (thème : ' + theme + ')' : '') + '. ' +
       (formule === 'trois_films' ? 'Le vote ouvrira quand les films seront choisis.' : 'Choisis ton film !'), lienSoiree(s.id));
+    if (S.filmInitial && (formule !== 'trois_films' || ids[propKey] === S.me.id)) {
+      await getFilm(S.filmInitial);
+      await DB.ins('propositions', [{ soiree_id: s.id, profil_id: S.me.id, tmdb_id: S.filmInitial }]);
+    }
+    S.filmInitial = null;
     closeModal();
     openSoiree(s.id);
   } catch (e) { erreur(e); }
@@ -1128,8 +1138,8 @@ function drawPropositions() {
   const liste = P.rows.filter(r => (!seul || dispo(S.films[r.tmdb_id])) && filtreProp(S.films[r.tmdb_id])).sort((a, b) => statut(S.films[a.tmdb_id]).rang - statut(S.films[b.tmdb_id]).rang);
   el.innerHTML = liste.length ? liste.map(r => ligneProp(S.films[r.tmdb_id], pid)).join('') : '<p class="muted">Rien ici. Décoche « dispo seulement », change les filtres ou cherche un film.</p>';
 }
-async function choisirProp(tmdbId, pid) {
-  const D = S.D, s = D.s;
+async function choisirProp(tmdbId, pid, Dx) {
+  const D = Dx || S.D, s = D.s;
   tmdbId = +tmdbId;
   if (D.props.some(p => p.tmdb_id === tmdbId && p.profil_id !== pid)) { toast('Ce film est déjà proposé'); return; }
   try {
@@ -1142,7 +1152,7 @@ async function choisirProp(tmdbId, pid) {
     } else if (D.props.filter(p => p.profil_id === pid).length >= 3) { toast('Déjà trois films'); return; }
     await DB.ins('propositions', [{ soiree_id: s.id, profil_id: pid, tmdb_id: tmdbId }]);
     closeModal(); toast('Proposition enregistrée');
-    majSoiree(true);
+    if (Dx) openSoiree(s.id); else majSoiree(true);
   } catch (e) { erreur(e); }
 }
 
@@ -1344,7 +1354,6 @@ document.addEventListener('keydown', ev => {
 
 /* ---------- Réglages ---------- */
 async function renderReglages() {
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('on'));
   const ps = S.profils.filter(p => p.actif && !p.invite && (TEST || !p.test));
   const prefs = Object.assign({ dispo: true, soirees: true, suivis: true }, S.me.prefs || {});
   const pushOk = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -1481,7 +1490,7 @@ async function avisFilm(id, k) {
       const avis = r && r.avis === k ? null : k;
       await DB.ups('liste', [{ profil_id: S.me.id, tmdb_id: id, vu: true, vu_le: (r && r.vu_le) || now, avis }], 'profil_id,tmdb_id'); S.mesIds.add(id);
     }
-    openFilm(id);
+    if (S.actionsOuvert) modalActions('film', id); else openFilm(id);
     if (S.tab === 'liste' && S.vueListe === 'liste') renderListe();
   } catch (e) { erreur(e); }
 }
@@ -1623,7 +1632,8 @@ async function renderSeriesListe() {
       (vues.length ? '<div class="sec"><h3>Vues</h3><div class="cards">' + vues.map(carteS).join('') + '</div></div>' : '');
   } catch (e) { app.innerHTML = switchListe() + '<div class="err">' + esc(e.message) + '</div>'; }
 }
-async function openSerie(id) {
+async function openSerie(id, versGroupe) {
+  S.actionsOuvert = false;
   if (!S.modalOpen) openModal('<div class="loader">Chargement…</div>');
   try {
     const s = await getSerie(id);
@@ -1645,7 +1655,7 @@ async function openSerie(id) {
       '<div class="badges">' + badgeStatut({ offres: s.offres }) + '</div>' + (info ? '<p class="small" style="font-weight:600">' + esc(info) + '</p>' : '') + '</div></div>' +
       avisBoutons('serie', s.tmdb_id, r && r.statut, r && r.avis) +
       bandeAnnonce(s.video) +
-      '<div class="sec"><h3>Qui la regarde ?</h3><p class="small muted">Ceux qui la regardent sont prévenus à chaque nouvel épisode ou nouvelle saison.</p><div class="who">' +
+      '<div class="sec" id="grp"><h3>Qui la regarde ?</h3><p class="small muted">Ceux qui la regardent sont prévenus à chaque nouvel épisode ou nouvelle saison.</p><div class="who">' +
       fam.map(p => '<button class="chip ' + (S.groupe.membres.includes(p.id) ? 'on' : '') + '" data-act="grp-membre" data-id="' + p.id + '">' + av(p) + esc(p.nom) + '</button>').join('') + '</div>' +
       '<div class="row" style="margin-top:10px;flex-wrap:nowrap"><label class="small" style="flex:1">Saison<select id="grp-s">' + '<option value="">–</option>' +
       Array.from({ length: s.nb_saisons || 1 }, (_, i) => '<option' + (S.groupe.saison === i + 1 ? ' selected' : '') + '>' + (i + 1) + '</option>').join('') + '</select></label>' +
@@ -1655,6 +1665,7 @@ async function openSerie(id) {
       (s.resume ? '<p>' + esc(s.resume) + '</p>' : '') +
       '<div class="sec"><h3>Où la voir</h3>' + offresHtml(s) + '</div>' +
       (autres.filter(a => a.profil_id !== S.me.id).length ? '<div class="sec"><h3>Aussi envie de la voir</h3><div class="who">' + autres.filter(a => a.profil_id !== S.me.id).map(a => '<span>' + av(profil(a.profil_id)) + esc(profil(a.profil_id).nom) + '</span>').join('') + '</div></div>' : ''));
+    if (versGroupe && $('#grp')) $('#grp').scrollIntoView({ block: 'start' });
   } catch (e) { if (S.modalOpen) setSheet('<div class="err">' + esc(e.message) + '</div>'); }
 }
 async function avisSerie(id, k) {
@@ -1670,7 +1681,7 @@ async function avisSerie(id, k) {
     } else {
       await DB.ups('liste_series', [{ profil_id: S.me.id, tmdb_id: id, statut: k }], 'profil_id,tmdb_id'); S.mesSeries.add(id);
     }
-    openSerie(id);
+    if (S.actionsOuvert) modalActions('serie', id); else openSerie(id);
     if (S.tab === 'liste' && S.vueListe === 'series') renderSeriesListe();
   } catch (e) { erreur(e); }
 }
@@ -1778,6 +1789,56 @@ async function repondreSortie(id, k) {
   } catch (e) { erreur(e); }
 }
 
+
+/* ---------- Actions rapides (depuis n'importe quelle vignette) ---------- */
+async function modalActions(type, id) {
+  id = +id;
+  if (!S.modalOpen) openModal('<div class="loader">…</div>');
+  S.actionsOuvert = true;
+  try {
+    if (type === 'film') {
+      const f = await getFilm(id);
+      const [mien] = await DB.sel('liste', 'profil_id=eq.' + S.me.id + '&tmdb_id=eq.' + id);
+      S.ficheFilm = mien || null;
+      const sal = statut(f).code === 'salle';
+      setSheet('<div class="hist" style="box-shadow:none;background:transparent;padding:0">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b><br><span class="small muted">' +
+        [annee(f), duree(f.duree)].filter(Boolean).join(' · ') + '</span><span class="badges">' + badgeStatut(f) + '</span></span></div>' +
+        avisBoutons('film', id, mien ? (mien.vu ? 'vu' : 'envie') : null, mien && mien.avis) +
+        '<div class="stack" style="margin-top:12px"><button class="btn red block" data-act="pour-soiree" data-id="' + id + '">Pour une soirée films</button>' +
+        '<button class="btn block' + (sal ? ' gold' : '') + '" data-act="sortie-cine-film" data-id="' + id + '">Sortie au cinéma</button>' +
+        '<button class="btn ghost block" data-act="choix-selection" data-id="' + id + '">Ajouter à une sélection</button>' +
+        '<button class="btn ghost block" data-act="film" data-id="' + id + '">Voir la fiche et la bande-annonce</button></div>');
+    } else {
+      const s = await getSerie(id);
+      const [mien] = await DB.sel('liste_series', 'profil_id=eq.' + S.me.id + '&tmdb_id=eq.' + id);
+      S.ficheSerie = mien || null;
+      setSheet('<div class="hist" style="box-shadow:none;background:transparent;padding:0">' + poster(s.affiche, 'w92') + '<span><span class="badge b-abo">Série</span><br><b>' + esc(s.titre) + '</b><br><span class="small muted">' +
+        [String(s.debut || '').slice(0, 4), s.nb_saisons ? s.nb_saisons + ' saison' + (s.nb_saisons > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') + '</span></span></div>' +
+        avisBoutons('serie', id, mien && mien.statut, mien && mien.avis) +
+        '<div class="stack" style="margin-top:12px"><button class="btn red block" data-act="serie-groupe" data-id="' + id + '">On la regarde ensemble…</button>' +
+        '<button class="btn ghost block" data-act="serie" data-id="' + id + '">Voir la fiche et la bande-annonce</button></div>');
+    }
+  } catch (e) { erreur(e); }
+}
+async function pourSoiree(id) {
+  id = +id;
+  S.actionsOuvert = false;
+  try {
+    const f = await getFilm(id);
+    const r = await DB.sel('participants', 'profil_id=eq.' + S.me.id + '&select=soiree_id,statut,soirees(*)');
+    const ouvertes = r.map(x => x.soirees).filter(s => s && s.etat === 'propositions' && (TEST || !s.test) &&
+      (s.formule !== 'trois_films' || s.proposeur_id === S.me.id));
+    setSheet('<h2>Pour une soirée films</h2><p>' + esc(f.titre) + '</p><div class="stack">' +
+      ouvertes.map(s => '<button class="btn block" data-act="proposer-direct" data-id="' + s.id + '" data-p="' + id + '">Le proposer pour la soirée ' +
+        esc(s.date_prevue ? 'du ' + fmtQuand(s.date_prevue) : 'en cours') + (s.theme ? ' (' + esc(s.theme) + ')' : '') + '</button>').join('') +
+      '<button class="btn red block" data-act="soiree-avec-film" data-id="' + id + '">Nouvelle soirée avec ce film</button></div>' +
+      (ouvertes.length ? '' : '<p class="small muted">Aucune soirée en cours où tu peux proposer un film.</p>'));
+  } catch (e) { erreur(e); }
+}
+async function proposerDirect(soireeId, tmdbId) {
+  try { const D = await chargerSoiree(soireeId); await choisirProp(tmdbId, S.me.id, D); } catch (e) { erreur(e); }
+}
+
 /* ---------- Actions ---------- */
 async function majEtat(filtre, patch) {
   try { await DB.upd('soirees', filtre, patch); majSoiree(true); } catch (e) { erreur(e); }
@@ -1813,7 +1874,7 @@ const ACT = {
   'ajout-sel': el => ajoutSelection(el.dataset.id, el.dataset.p),
   'choix-selection': el => modalChoixSelection(el.dataset.id),
   'suppr-selection': async el => { try { await DB.del('selections', 'id=eq.' + el.dataset.id); closeModal(); renderListe(); } catch (e) { erreur(e); } },
-  'nouvelle-soiree': modalNouvelleSoiree,
+  'nouvelle-soiree': () => modalNouvelleSoiree(),
   'ajout-invite': () => { const i = $('#inv'); const n = i.value.trim(); if (!n) return; S.nouvelle.invites.push(n); i.value = ''; majProposeur(); },
   'suppr-invite': el => { S.nouvelle.invites.splice(+el.dataset.k, 1); majProposeur(); },
   'creer-soiree': creerSoiree,
@@ -1860,6 +1921,12 @@ const ACT = {
   },
   'annuler-soiree': () => majEtat('id=eq.' + S.soireeId, { etat: 'annulee' }),
   'avis-film': el => avisFilm(el.dataset.id, el.dataset.k),
+  actions: el => modalActions(el.dataset.type, el.dataset.id),
+  'pour-soiree': el => pourSoiree(el.dataset.id),
+  'proposer-direct': el => proposerDirect(el.dataset.id, el.dataset.p),
+  'soiree-avec-film': el => { closeModal(); setTimeout(() => modalNouvelleSoiree(el.dataset.id), 60); },
+  'sortie-cine-film': el => { closeModal(); setTimeout(() => modalSortieCine(el.dataset.id), 60); },
+  'serie-groupe': el => openSerie(el.dataset.id, true),
   'avis-serie': el => avisSerie(el.dataset.id, el.dataset.k),
   serie: el => openSerie(el.dataset.id),
   'liste-serie': el => basculerSerie(el.dataset.id),
