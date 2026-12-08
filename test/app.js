@@ -645,7 +645,7 @@ function renderChercher() {
   q.addEventListener('input', () => { clearTimeout(S.timers.q); S.timers.q = setTimeout(() => chercher(q.value), 350); });
   if (S.recherche.items.length) drawRecherche();
   else if (S.recherche.q) chercher(S.recherche.q);
-  else { drawSuivis(); renderSorties(); }
+  else renderSorties();
 }
 async function drawPlats() {
   await loadProviders().catch(() => {});
@@ -661,7 +661,7 @@ async function drawSuivis() {
 async function chercher(q) {
   S.recherche.q = q;
   const dec = $('#decouvrir');
-  if (q.trim().length < 2) { S.recherche.items = []; const el = $('#res'); if (el) el.innerHTML = ''; drawSuivis(); if (dec && !dec.innerHTML) renderSorties(); else if (dec) dec.hidden = false; if ($('#plats-ch')) $('#plats-ch').hidden = false; return; }
+  if (q.trim().length < 2) { S.recherche.items = []; const el = $('#res'); if (el) el.innerHTML = ''; if (dec && !dec.innerHTML) renderSorties(); else if (dec) dec.hidden = false; if ($('#plats-ch')) $('#plats-ch').hidden = false; return; }
   if (dec) dec.hidden = true;
   if ($('#plats-ch')) $('#plats-ch').hidden = true;
   try {
