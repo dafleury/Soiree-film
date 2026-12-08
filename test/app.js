@@ -1238,7 +1238,8 @@ function renderSoiree(D) {
   const titre = vue ? 'Soirée vue' : { propositions: tir ? 'La réserve' : 'Propositions', vote: s.tour > 1 ? 'Revote — tour ' + s.tour : 'Vote', resultat: dict ? 'Le film imposé' : 'Résultat', en_cours: 'Bon film !', reserve: 'Tirage au sort', terminee: 'Soirée terminée', annulee: 'Soirée annulée' }[s.etat];
   const formule = vue ? 'Sans vote' : tir ? 'Cycle familial' : dict ? 'Dictature parentale' : s.formule === 'un_chacun' ? 'Un film chacun et on vote' : esc(s.titre || 'Le festival de ' + profil(s.proposeur_id).nom);
   let html = '<div class="row"><button class="btn ghost" data-act="tab" data-k="soirees">← Soirées</button><span class="spacer"></span>' +
-    '<span class="small muted">' + formule + (vue || tir || dict ? '' : ' · ' + (s.mode_vote === 'appareil' ? 'un appareil' : 'téléphones')) + '</span></div>' +
+    '<span class="regle" title="' + formule + '" aria-label="' + formule + '">' + ico(vue ? 'groupe' : tir ? 'cycle' : dict ? 'couronne' : s.formule === 'trois_films' ? 'festival' : 'urne') + '</span>' +
+    (s.formule === 'trois_films' && s.titre ? '<span class="regle-t">' + esc(s.titre) + '</span>' : '') + '</div>' +
     '<h1 style="margin-top:14px">' + titre + '</h1><div class="small muted">' + esc(vue ? fmtJourDate(s.date_film) : s.date_prevue ? fmtQuand(s.date_prevue) : '') +
     (s.theme ? ' · thème : ' + esc(s.theme) : '') + '</div>' +
     (vue || dict ? '' : '<div class="step">' + etapes.map((e, i) => '<i class="' + (i <= idx ? 'on' : '') + '"></i>').join('') + '</div>');
