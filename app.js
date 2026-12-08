@@ -1761,16 +1761,19 @@ async function vuePlateforme(pid, el, tv) {
   try {
     const d = await donneesPlateforme(pid);
     if (S.plat !== pid) return;
+    S.crit = S.crit || {};
+    if (!tv) S.crit.pl = { genres: [], duree: [], age: [], dispo: [], epoque: [], note: [] };
     el.innerHTML = '<div class="plat-tete">' + (logoProv(pid) ? '<img src="' + IMG + 'w154' + esc(logoProv(pid)) + '" alt="">' : '') + '<h2>' + esc(nomProv(pid)) + '</h2></div>' + quiHtml(tv) +
+      (tv ? '' : '<div id="crit-pl">' + critPanel('pl') + '</div>') + '<div id="plat-rangs">' +
       rangee('Dans vos listes', d.liste, tv, 'Aucun film de vos listes sur cette plateforme en ce moment.') +
       rangee('Pour vous', d.pourVous, tv, d.sansGouts ? 'Marquez des films « Aimé » ou notez-les : les suggestions apparaîtront ici.' : 'Rien qui corresponde aux goûts des présents.') +
-      rangee('Populaire en ce moment', d.populaire, tv, 'Rien trouvé.');
+      rangee('Populaire en ce moment', d.populaire, tv, 'Rien trouvé.') + '</div>';
     if (tv) { const t = el.querySelector('.tv-tile'); if (t) t.focus(); }
   } catch (e) { el.innerHTML += '<div class="err">' + esc(e.message) + '</div>'; }
 }
 async function pagePlateforme(pid) {
   S.tab = 'plateforme'; window.scrollTo(0, 0); drawBanner();
-  app.innerHTML = '<button class="btn ghost" data-act="tab" data-k="chercher">← Chercher</button><div id="platv" style="margin-top:12px"></div>';
+  app.innerHTML = '<div id="platv"></div>';
   await loadProviders().catch(() => {});
   vuePlateforme(+pid, $('#platv'), false);
 }
@@ -1788,6 +1791,9 @@ function critPanel(pf) {
   const C = S.crit[pf], on = (g, k) => g === 'genre' ? C.genres.includes(+k) : (C[g] || []).includes(String(k));
   const tv = pf === 't';
   const pastilles = (g, l) => l.map(([k, t]) => '<button class="' + (tv ? 'tv-tile ' : '') + (on(g, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + g + '" data-k="' + k + '">' + t + '</button>').join('');
+  if (pf === 'pl') return '<div class="crit"><div class="filters crit-l">' + pastilles('genre', GENRES_FR) + '</div>' +
+    '<div class="filters crit-l">' + pastilles('duree', CRIT.duree) + pastilles('age', CRIT.age) + '</div>' +
+    '<div class="filters crit-l">' + pastilles('note', CRIT.note) + pastilles('epoque', CRIT.epoque) + '</div></div><div id="crit-res-pl"></div>';
   if (tv) return '<div class="crit crit-tv">' +
     '<div class="filters crit-l"><span class="crit-n">Plateformes</span>' + pastilles('plats', S.abos.map(id => [id, esc(nomProv(id))])) + '</div>' +
     '<div class="filters crit-l"><span class="crit-n">Genre</span>' + pastilles('genre', GENRES_FR) + '</div>' +
@@ -1815,13 +1821,19 @@ async function rechercheCriteres(pf) {
   if (C.age.length) { p.certification_country = 'FR'; p['certification.lte'] = CRIT.age.map(x => x[0]).filter(x => C.age.includes(x)).pop(); }
   if (C.note.length) { p['vote_average.gte'] = 7; p['vote_count.gte'] = 300; }
   // disponibilités et époques cochées ensemble : une requête par combinaison, résultats fusionnés
-  const dispos = pf === 't' ? ['plats'] : C.dispo.length ? C.dispo : ['vod'];
+  if (pf === 'pl') {
+    const actif = C.genres.length || C.duree.length || C.age.length || C.epoque.length || C.note.length;
+    const r = $('#plat-rangs'); if (r) r.hidden = !!actif;
+    if (!actif) { el.innerHTML = ''; S.critRes = null; return; }
+  }
+  const dispos = pf === 'pl' ? ['plat1'] : pf === 't' ? ['plats'] : C.dispo.length ? C.dispo : ['vod'];
   const tous = CRIT.epoque.map(x => x[0]), plages = [];
   tous.forEach((k, i) => { if (!C.epoque.includes(k)) return; const [d, f] = EPOQUES[k], der = plages[plages.length - 1]; if (der && der.i === i - 1) { der.f = f; der.i = i; } else plages.push({ d, f, i }); });
   const combis = [];
   dispos.forEach(di => (plages.length ? plages : [{}]).forEach(pl => {
     const q = Object.assign({}, p);
-    if (di === 'cine') { q.region = 'FR'; q.with_release_type = '2|3'; q['release_date.gte'] = isoJour(new Date(Date.now() - 42 * 864e5)); q['release_date.lte'] = isoJour(new Date()); q['vote_count.gte'] = 0; }
+    if (di === 'plat1') { q.with_watch_providers = String(S.plat); q.with_watch_monetization_types = 'flatrate|free|ads'; }
+    else if (di === 'cine') { q.region = 'FR'; q.with_release_type = '2|3'; q['release_date.gte'] = isoJour(new Date(Date.now() - 42 * 864e5)); q['release_date.lte'] = isoJour(new Date()); q['vote_count.gte'] = 0; }
     else if (di === 'plats') { q.with_watch_providers = (C.plats.length ? C.plats : S.abos).join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
     else if (di === 'abo') { q.with_watch_providers = S.abos.join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
     else if (di === 'gratuit') q.with_watch_monetization_types = 'free|ads';
