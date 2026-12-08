@@ -246,11 +246,30 @@ body.tv{padding:0}body.tv main{max-width:none;padding:32px 48px}
 .reco{display:grid;gap:6px}.reco-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 
 nav.tabs{grid-template-columns:repeat(5,1fr);overflow:visible}
-nav.tabs button.centre{position:relative;color:var(--ink)}
-nav.tabs button.centre .pop{position:absolute;left:50%;top:-22px;transform:translateX(-50%);width:64px;height:64px;background:var(--red);border:3px solid var(--ink);border-radius:50%;padding:6px;box-sizing:border-box}
-nav.tabs button.centre span{margin-top:auto}
-nav.tabs button.centre.on .pop{background:var(--ink)}
-nav.tabs button.centre.on .pop circle,nav.tabs button.centre.on .pop path:first-of-type{stroke:var(--bg)}
+nav.tabs button.centre{color:var(--ink)}
+nav.tabs button.centre .pop{width:26px;height:26px}
+nav.tabs button.centre.on .pop{color:var(--red2,#C7361C)}
+
+/* icônes trait fin, esprit années 50 */
+svg.i{width:20px;height:20px;flex:none;vertical-align:-4px}
+.btn svg.i{width:18px;height:18px;margin-right:2px}
+.qa{position:absolute;top:0;right:0;display:flex;flex-direction:column;gap:0;background:rgba(251,247,240,.94);box-shadow:-1px 1px 0 var(--line)}
+.qa button{width:30px;height:30px;display:grid;place-items:center;color:var(--ink);background:none;border:0;padding:0}
+.qa button svg.i{width:17px;height:17px}
+.qa button.on{color:var(--bg);background:var(--ink)}
+.qa button.on.k-aime{background:var(--red);color:var(--ink)}
+.icos{display:flex;flex-wrap:wrap;gap:4px 2px;margin-top:14px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px 0}
+.icos button{flex:1 1 0;min-width:58px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 2px;background:none;border:0;color:var(--ink);font-size:11px;letter-spacing:.3px;text-transform:uppercase;font-weight:600}
+.icos button svg.i{width:24px;height:24px}
+.icos button.on svg.i{color:var(--bg);background:var(--ink);border-radius:50%;padding:4px;box-sizing:content-box;width:20px;height:20px}
+.icos button.on.k-aime svg.i{background:var(--red);color:var(--ink)}
+.icos + .icos{border-top:0;margin-top:0}
+.mini{display:grid;grid-template-columns:46px 1fr;gap:12px;align-items:center}
+.mini img{width:46px;aspect-ratio:2/3;object-fit:cover}
+.seg4{grid-template-columns:repeat(4,1fr)}.seg4 button{font-size:12px;padding-left:2px;padding-right:2px}
+.sec-abo{border:2px solid var(--ink);padding:12px;background:var(--bg2)}
+.sec-abo h3{color:var(--red2,#C7361C)}
+.cnt{display:inline-block;min-width:22px;text-align:center;background:var(--ink);color:var(--bg);font-size:12px;padding:1px 6px;margin-left:6px;vertical-align:2px}
 </style>
 </head>
 <body>
@@ -265,7 +284,7 @@ nav.tabs button.centre.on .pop circle,nav.tabs button.centre.on .pop path:first-
 <nav class="tabs" id="tabs" hidden>
   <button data-tab="chercher"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Chercher</button>
   <button data-tab="liste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Mes listes</button>
-  <button data-tab="accueil" class="centre" aria-label="Accueil"><svg class="pop" viewBox="0 0 48 48" aria-hidden="true"><circle cx="15" cy="14" r="6" fill="#FBF7F0" stroke="#141414" stroke-width="2"/><circle cx="24" cy="10" r="7" fill="#FBF7F0" stroke="#141414" stroke-width="2"/><circle cx="33" cy="14" r="6" fill="#FBF7F0" stroke="#141414" stroke-width="2"/><circle cx="20" cy="17" r="5" fill="#FBF7F0" stroke="#141414" stroke-width="2"/><circle cx="29" cy="18" r="5" fill="#FBF7F0" stroke="#141414" stroke-width="2"/><path d="M10 20h28l-4 24H14z" fill="#FBF7F0" stroke="#141414" stroke-width="2" stroke-linejoin="round"/><path d="M16.5 20l2 24M24 20v24M31.5 20l-2 24" stroke="#E8492C" stroke-width="3"/></svg><span>Accueil</span></button>
+  <button data-tab="accueil" class="centre" aria-label="Accueil"><svg class="pop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 10h11l-1.6 10.5H8.1z"/><path d="M10.2 10l.6 10.5M13.8 10l-.6 10.5"/><path d="M7 10a2.3 2.3 0 0 1 1.7-3.9 2.8 2.8 0 0 1 5.2-1 2.4 2.4 0 0 1 3.1 4.9"/></svg><span>Accueil</span></button>
   <button data-tab="soirees"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.5 7L12 17.6 5.7 21l1.5-7L2 9.3l7-.8z"/></svg>Soirées</button>
   <button data-tab="reglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Réglages</button>
 </nav>
