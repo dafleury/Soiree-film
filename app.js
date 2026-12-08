@@ -1303,7 +1303,7 @@ function renderSoiree(D) {
   }
   const PH = { propositions: phasePropositions, vote: phaseVote, resultat: phaseResultat, en_cours: phaseFilm, terminee: tir ? phaseReserve : phaseFilm, reserve: phaseReserve, annulee: () => '<p class="muted">Cette soirée a été annulée.</p>' };
   html += PH[s.etat](D);
-  if (['propositions', 'vote', 'reserve', 'resultat'].includes(s.etat) && (s.cree_par === S.me.id)) html += '<div style="margin-top:28px;text-align:center"><button class="btn ghost" data-act="annuler-soiree">Annuler la soirée</button></div>';
+  if (s.cree_par === S.me.id || S.me.parent) html += '<div class="act-ic" style="margin-top:32px"><button data-act="supprimer-soiree" title="Supprimer la soirée" aria-label="Supprimer la soirée">' + ico('corbeille') + '</button></div>';
   app.innerHTML = html;
 }
 
@@ -2641,6 +2641,7 @@ const ICO = {
   festival: '<path d="M12 3l2.6 5.5 6 .7-4.4 4.1 1.2 5.9L12 16.3 6.6 19.2l1.2-5.9L3.4 9.2l6-.7z"/>',
   cycle: '<path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4M6 21v-4h4"/>',
   couronne: '<path d="M4 18h16l1-10-5 4-4-7-4 7-5-4z"/><path d="M4 21h16"/>',
+  corbeille: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/>',
   calendrier: '<rect x="3.5" y="5" width="17" height="15" rx="1"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/>',
   envie: '<path d="M7 3.5h10v17l-5-3.8-5 3.8z"/>',
   vu: '<circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.6 2.6 4.8-5.4"/>',
@@ -2952,6 +2953,9 @@ const ACT = {
   masquer: el => masquer(el.dataset.mask),
   'histo-famille': () => { S.histoFamille = !S.histoFamille; renderSoirees(); },
   'annuler-soiree': () => majEtat('id=eq.' + S.soireeId, { etat: 'annulee' }),
+  'supprimer-soiree': () => openModal('<h2>Supprimer cette soirée ?</h2><p class="muted">Elle disparaît pour tout le monde, avec ses propositions, ses votes et ses notes. Les films restent dans vos listes.</p>' +
+    '<div class="stack" style="margin-top:16px"><button class="btn red block" data-act="supprimer-ok">Supprimer</button><button class="btn ghost block" data-act="fermer">Garder</button></div>'),
+  'supprimer-ok': async () => { try { await DB.del('soirees', 'id=eq.' + S.soireeId); closeModal(); toast('Soirée supprimée'); S.actives = (S.actives || []).filter(x => x.id !== S.soireeId); drawBanner(); setTimeout(() => go('soirees'), 450); } catch (e) { erreur(e); } },
   'annuler-balaye': async el => { try { await DB.upd('soirees', 'id=eq.' + el.dataset.id, { etat: 'annulee' }); closeModal(); toast('Soirée annulée'); S.actives = (S.actives || []).filter(x => String(x.id) !== el.dataset.id); drawBanner(); renderSoirees(); } catch (e) { erreur(e); } },
   partager: async () => {
     const s = S.D.s, url = location.origin + location.pathname + '?s=' + s.id;
