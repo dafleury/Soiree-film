@@ -338,6 +338,41 @@ nav.tabs button svg,nav.tabs button.centre .pop{transition:transform .28s ease;m
 nav.tabs button.on svg,nav.tabs button.on .pop{transform:translateY(-12px)}
 body.tv{font-size:20px}body.tv .small{font-size:16px}body.tv h3{font-size:22px}
 nav.tabs button.centre span{margin-top:0!important}nav.tabs button.centre .pop{width:24px!important;height:24px!important}
+/* v7 : sérigraphie, barre sans bosse, icônes seules */
+#bosse{display:none}
+nav.tabs button svg,nav.tabs button.centre .pop{transform:none!important}
+nav.tabs button{min-height:52px;padding:0}
+nav.tabs button.on::before{content:'';position:absolute;top:-2px;left:28%;right:28%;height:4px;background:var(--red)}
+nav.tabs button svg{width:25px;height:25px}nav.tabs button.centre .pop{width:28px!important;height:28px!important}
+.icos button span{display:none}
+.icos button{min-width:44px}
+.aff{position:relative;display:block;flex:none;border:3px solid var(--ink);box-shadow:5px 5px 0 var(--red);background:var(--bg3);overflow:hidden;margin:0 5px 5px 0;box-sizing:border-box}
+.aff img,.aff .ph{display:block;width:100%!important;height:100%!important;object-fit:cover;border-radius:0!important;filter:saturate(.8) contrast(1.05)}
+.aff::after{content:'';position:absolute;inset:0;background:radial-gradient(rgba(20,20,20,.28) 1px,transparent 1.6px) 0 0/4px 4px;mix-blend-mode:multiply;pointer-events:none;z-index:2}
+.aff .disc{position:absolute;left:-20%;bottom:-14%;width:48%;aspect-ratio:1;border-radius:50%;background:var(--red);z-index:1}
+.aff.mini-aff{border-width:2px;box-shadow:3px 3px 0 var(--red);margin:0 3px 3px 0}
+.poster>button>.aff{width:calc(100% - 5px);aspect-ratio:2/3}
+.card>.aff{width:70px;height:105px}
+.hero>.aff{width:110px;height:165px}
+.cand>.aff{width:64px;height:96px}
+.hist>.aff{width:48px;height:72px}
+.winner .aff{width:110px;height:165px;box-shadow:5px 5px 0 var(--ink)}.winner .aff .disc{background:var(--ink)}
+.tv-win .aff{width:200px;height:300px}
+.mini .aff{width:46px;height:69px}
+.tv-tile.poster>.aff,.poster>.aff{width:calc(100% - 5px);aspect-ratio:2/3}
+.organise{position:relative;display:block;width:100%;height:190px;margin:12px 0 4px;background:var(--red);color:var(--ink);overflow:hidden;text-align:left;border:0;padding:0}
+.organise i{position:absolute;font-style:normal}
+.organise .o1{right:-56px;top:-48px;width:220px;height:220px;border-radius:50%;background:var(--ink)}
+.organise .o2{right:24px;top:22px;width:100px;height:100px;border-radius:50%;background:var(--bg);display:grid;place-items:center}.organise .o2 svg{width:60px;height:60px;stroke-width:1.4}
+.organise .o3{right:20px;bottom:24px;width:48px;height:48px;border-radius:50%;background:var(--bg);display:grid;place-items:center}.organise .o3 svg{width:26px;height:26px;stroke-width:2.2}
+.organise b{position:absolute;left:20px;top:22px;width:210px;font:700 38px/.92 Oswald,sans-serif;text-transform:uppercase;letter-spacing:.5px}
+.organise .strip{left:0;right:0;bottom:0;height:10px;background:repeating-linear-gradient(90deg,var(--ink) 0 14px,transparent 14px 24px)}
+.organise .o1{right:-70px;top:-60px;width:200px;height:200px}
+.organise b{font-size:34px;width:190px;z-index:1}
+.organise .o2{width:88px;height:88px;right:18px;top:18px}.organise .o2 svg{width:52px;height:52px}
+header h1{min-width:0;font-size:17px!important}
+.ts .av{width:22px!important;height:22px!important}
+.hero{grid-template-columns:120px 1fr!important}
 </style>
 </head>
 <body>
@@ -353,12 +388,11 @@ nav.tabs button.centre span{margin-top:0!important}nav.tabs button.centre .pop{w
 <main><div id="banner"></div><div id="app"><div class="loader">Chargement…</div></div></main>
 
 <nav class="tabs" id="tabs" hidden>
-  <span id="bosse" aria-hidden="true"></span>
-  <button data-tab="chercher"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Chercher</button>
-  <button data-tab="liste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Mes listes</button>
-  <button data-tab="accueil" class="centre" aria-label="Accueil"><svg class="pop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 10h11l-1.6 10.5H8.1z"/><path d="M10.2 10l.6 10.5M13.8 10l-.6 10.5"/><path d="M7 10a2.3 2.3 0 0 1 1.7-3.9 2.8 2.8 0 0 1 5.2-1 2.4 2.4 0 0 1 3.1 4.9"/></svg><span>Accueil</span></button>
-  <button data-tab="soirees"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.5 7L12 17.6 5.7 21l1.5-7L2 9.3l7-.8z"/></svg>Soirées</button>
-  <button data-tab="reglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Réglages</button>
+  <button data-tab="liste" aria-label="Mes listes" title="Mes listes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button>
+  <button data-tab="chercher" aria-label="Chercher" title="Chercher"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+  <button data-tab="accueil" class="centre" aria-label="Accueil"><svg class="pop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 10h11l-1.6 10.5H8.1z"/><path d="M10.2 10l.6 10.5M13.8 10l-.6 10.5"/><path d="M7 10a2.3 2.3 0 0 1 1.7-3.9 2.8 2.8 0 0 1 5.2-1 2.4 2.4 0 0 1 3.1 4.9"/></svg></button>
+  <button data-tab="soirees" aria-label="Soirées" title="Soirées"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7h17v3.2a1.8 1.8 0 0 0 0 3.6V17h-17v-3.2a1.8 1.8 0 0 0 0-3.6z"/><path d="M14.5 7.5v1.5M14.5 11.2v1.6M14.5 15v1.5"/></svg></button>
+  <button data-tab="reglages" aria-label="Réglages" title="Réglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 </nav>
 
 <div id="modal"></div>

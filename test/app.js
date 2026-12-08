@@ -166,7 +166,7 @@ function lienPlateforme(p, f) {
 const lienOffres = f => (f.offres && f.offres.link) || 'https://www.themoviedb.org/movie/' + f.tmdb_id + '/watch?locale=FR';
 
 /* ---------- Petits morceaux d'interface ---------- */
-const poster = (path, size = 'w185') => path ? '<img src="' + IMG + size + esc(path) + '" alt="" loading="lazy">' : '<div class="ph"></div>';
+const poster = (path, size = 'w185') => '<span class="aff' + (size === 'w92' ? ' mini-aff' : '') + '">' + (path ? '<img src="' + IMG + size + esc(path) + '" alt="" loading="lazy">' : '<span class="ph"></span>') + (size === 'w92' ? '' : '<i class="disc"></i>') + '</span>';
 const logo = p => p.l ? '<img class="logo" src="' + IMG + 'w92' + esc(p.l) + '" alt="' + esc(p.n) + '" title="' + esc(p.n) + '">' : '';
 const profil = id => S.profils.find(p => p.id === id) || { nom: '?', couleur: '#555' };
 const imgUrl = v => !v ? '' : /^(https?:|data:)/.test(v) ? v : 'https://image.tmdb.org/t/p/w185' + v;
@@ -180,7 +180,7 @@ function badgeStatut(f) {
 function annee(f) { return f && f.sortie ? String(f.sortie).slice(0, 4) : ''; }
 const rangTxt = r => r === 1 ? '1er' : r + 'e';
 const noms = ids => ids.map(id => profil(id).nom).join(', ');
-const famille = () => S.profils.filter(p => p.actif && !p.invite && (TEST || !p.test));
+const famille = () => S.profils.filter(p => p.actif && !p.invite && (TEST ? p.test : !p.test));
 const CERTIF = { U: 'Tous publics', '10': '-10 ans', '12': '-12 ans', '16': '-16 ans', '18': '-18 ans' };
 
 function propositionsDe(tmdbId) {
@@ -273,7 +273,7 @@ async function init() {
 function showProfils() {
   clearInterval(S.timers.soiree); clearInterval(S.timers.veille);
   $('#top').hidden = true; $('#tabs').hidden = true; bannerEl.innerHTML = '';
-  const ps = S.profils.filter(p => p.actif && (!p.test || TEST));
+  const ps = S.profils.filter(p => p.actif && (TEST ? p.test || p.invite : !p.test));
   const invitation = PARAMS.get('s');
   app.innerHTML = '<div style="padding-top:6vh;text-align:center"><h1>Qui regarde ?</h1>' +
     '<p class="muted">' + (invitation ? 'Tu as été invité·e à une soirée films. Choisis ton profil, ou entre ton prénom si tu es nouveau.' : 'Choisis ton profil sur cet appareil.') + '</p></div>' +
@@ -602,8 +602,12 @@ async function openPerson(id) {
   try {
     const [p, suivi] = await Promise.all([TMDB('/person/' + id, { append_to_response: 'movie_credits' }), DB.sel('suivis', 'profil_id=eq.' + S.me.id + '&personne_id=eq.' + id)]);
     const c = p.movie_credits || {};
-    const films = dedupe([...(c.crew || []).filter(x => x.job === 'Director').map(x => ({ ...x, role: 'Réalisation' })), ...(c.cast || []).map(x => ({ ...x, role: x.character ? 'Rôle : ' + x.character : 'Interprétation' }))])
-      .filter(m => m.release_date).sort((a, b) => String(b.release_date).localeCompare(String(a.release_date))).slice(0, 40);
+    // ses vrais films : réalisations d'abord, puis rôles de fiction ; pas d'apparitions dans des documentaires
+    const apparition = x => (x.genre_ids || []).includes(99) || /\b(self|himself|herself|themselves|archive|lui-même|elle-même|narrat)/i.test(x.character || '');
+    const parPop = (a, b) => (b.popularity || 0) - (a.popularity || 0);
+    const real = (c.crew || []).filter(x => x.job === 'Director' && !(x.genre_ids || []).includes(99)).sort(parPop);
+    const roles = (c.cast || []).filter(x => !apparition(x)).sort(parPop);
+    const films = dedupe(p.known_for_department === 'Directing' ? real.concat(roles) : roles.concat(real)).filter(m => m.release_date).slice(0, 40);
     S.personne = { id: p.id, nom: p.name, photo: p.profile_path, suivi: suivi.length > 0 };
     setSheet('<div class="hero" style="grid-template-columns:90px 1fr">' + poster(p.profile_path, 'w185') + '<div><h2>' + esc(p.name) + '</h2>' +
       '<div class="small muted">' + esc(p.known_for_department === 'Directing' ? 'Réalisation' : 'Interprétation') + (p.birthday ? ' · né·e en ' + esc(p.birthday.slice(0, 4)) : '') + '</div>' +
@@ -619,22 +623,25 @@ async function openPerson(id) {
       // un paragraphe par plateforme : d'abord nos abonnements, puis les autres
       const plats = {}, payant = [], rien = [];
       films = tous.filter(m => res[m.id]);
-      const ajoute = (p, m, gratuit) => { (plats[p.id] = plats[p.id] || { p, gratuit, films: [] }).films.push(m); };
+      // « Prime Video with Ads » et compagnie = la même plateforme
+      const canon = n => String(n || '').replace(/\s+(standard |basic )?with ads$/i, '').trim();
+      const ajoute = (p, m, gratuit) => { const k = canon(p.n); (plats[k] = plats[k] || { p: Object.assign({}, p, { n: k }), gratuit, films: [] }).films.push(m); };
       films.forEach(m => {
         const o = res[m.id] || {};
         const vus = new Set();
-        (o.flatrate || []).forEach(p => { if (!vus.has(p.id)) { vus.add(p.id); ajoute(p, m, false); } });
-        [...(o.free || []), ...(o.ads || [])].forEach(p => { if (!vus.has(p.id)) { vus.add(p.id); ajoute(p, m, true); } });
+        (o.flatrate || []).forEach(p => { if (!vus.has(canon(p.n))) { vus.add(canon(p.n)); ajoute(p, m, false); } });
+        [...(o.free || []), ...(o.ads || [])].forEach(p => { if (!vus.has(canon(p.n))) { vus.add(canon(p.n)); ajoute(p, m, true); } });
         if (!vus.size) ((o.rent || []).length || (o.buy || []).length ? payant : rien).push(m);
       });
       const nomAbo = id => ((S.providers || []).find(p => p.provider_id === id) || {}).provider_name || '';
       const logoAbo = id => ((S.providers || []).find(p => p.provider_id === id) || {}).logo_path;
       const tete = (nom, logo, n, cls) => '<h3 class="plat-h">' + (logo ? '<img src="https://image.tmdb.org/t/p/w92' + logo + '" alt="">' : '') + '<span>' + esc(nom) + '</span><span class="cnt">' + n + '</span></h3>';
-      const grille = l => '<div class="grid">' + l.map(m => tuile({ ...m, badge: String(m.release_date).slice(0, 4) + ' · ' + m.role })).join('') + '</div>';
-      const nosAbos = S.abos.map(id => plats[id] || { p: { id, n: nomAbo(id), l: logoAbo(id) }, films: [] });
+      const grille = l => '<div class="grid">' + l.map(m => tuile({ ...m, badge: String(m.release_date).slice(0, 4) })).join('') + '</div>';
+      const nomsAbos = [...new Set(S.abos.map(id => canon(nomAbo(id))).filter(Boolean))];
+      const nosAbos = nomsAbos.map(n => plats[n] || { p: { n, l: logoAbo(S.abos.find(id => canon(nomAbo(id)) === n)) }, films: [] });
       const avec = nosAbos.filter(x => x.films.length).sort((a, b) => b.films.length - a.films.length);
       const sans = nosAbos.filter(x => !x.films.length && x.p.n);
-      const autres = Object.values(plats).filter(x => !S.abos.includes(x.p.id)).sort((a, b) => b.films.length - a.films.length);
+      const autres = Object.entries(plats).filter(([k]) => !nomsAbos.includes(k)).map(([, x]) => x).sort((a, b) => b.films.length - a.films.length);
       el.innerHTML = '<div class="sec"><h3 class="titre-grp">Sur nos abonnements</h3>' +
         (avec.length ? avec.map(x => '<div class="plat plat-abo">' + tete(x.p.n, x.p.l, x.films.length) + grille(x.films) + '</div>').join('') : '<p class="small muted">Aucun de ses films sur nos abonnements en ce moment.</p>') +
         (sans.length ? '<p class="small muted" style="margin-top:8px">Rien sur ' + esc(sans.map(x => x.p.n).join(', ')) + '.</p>' : '') + '</div>' +
@@ -1898,11 +1905,11 @@ function avisBoutons(type, id, etat, avis) {
     : [['envie', 'Envie'], ['en_cours', 'En cours'], ['vu', 'Vue'], ['aime', 'Aimée'], ['pas_aime', 'Pas aimée']];
   return '<div class="icos">' + B.map(([k, l]) => {
     const on = k === 'aime' || k === 'pas_aime' ? avis === k : etat === k;
-    return '<button class="' + (on ? 'on k-' + k : '') + '" data-act="avis-' + type + '" data-id="' + id + '" data-k="' + k + '">' + ico(ICOK[k] || 'vu') + '<span>' + l + '</span></button>';
+    return '<button class="' + (on ? 'on k-' + k : '') + '" data-act="avis-' + type + '" data-id="' + id + '" data-k="' + k + '" title="' + l + '" aria-label="' + l + '">' + ico(ICOK[k] || 'vu') + '</button>';
   }).join('') + '</div>';
 }
 function actionsBoutons(liste) {
-  return '<div class="icos">' + liste.map(([act, icone, l, id, extra]) => '<button data-act="' + act + '" data-id="' + id + '"' + (extra || '') + '>' + ico(icone) + '<span>' + l + '</span></button>').join('') + '</div>';
+  return '<div class="icos">' + liste.map(([act, icone, l, id, extra]) => '<button data-act="' + act + '" data-id="' + id + '"' + (extra || '') + ' title="' + l + '" aria-label="' + l + '">' + ico(icone) + '</button>').join('') + '</div>';
 }
 async function avisFilm(id, k) {
   id = +id;
@@ -1923,7 +1930,7 @@ async function renderAccueil() {
     const [liste, groupes, enCours] = await Promise.all([
       DB.sel('liste', 'profil_id=eq.' + S.me.id + '&select=*,films(*)&order=ajoute_le.desc'),
       DB.sel('series_groupes', 'actif=eq.true&select=*,series(*)' + TF),
-      DB.sel('soirees', 'etat=in.(' + ACTIFS.join(',') + ')&select=id' + TF)
+      DB.sel('participants', 'profil_id=eq.' + S.me.id + '&select=soirees(etat,test)')
     ]);
     liste.forEach(r => { if (r.films) S.films[r.tmdb_id] = r.films; });
     S.liste = liste; S.mesIds = new Set(liste.map(r => r.tmdb_id));
@@ -1934,7 +1941,8 @@ async function renderAccueil() {
     mesGroupes.forEach(g => { S.series[g.tmdb_id] = g.series; });
     const dispoListe = envies.filter(r => dispo(S.films[r.tmdb_id])).slice(0, 6);
     app.innerHTML = '<h1 style="margin-bottom:4px">Bonjour ' + esc(S.me.nom) + '</h1>' +
-      (enCours.length ? '' : '<button class="btn red block" style="margin-top:12px;min-height:50px" data-act="nouvelle-soiree">' + ico('soiree') + ' Lancer une soirée films</button>') +
+      (enCours.some(x => x.soirees && ACTIFS.includes(x.soirees.etat) && (TEST || !x.soirees.test)) ? '' :
+        '<button class="organise" data-act="nouvelle-soiree"><i class="o1"></i><i class="o2">' + ico('popcorn') + '</i><i class="o3">' + ico('ajout') + '</i><b>Organise la prochaine soirée</b><i class="strip"></i></button>') +
 
       (mesGroupes.length ? '<div class="sec"><h3>Mes séries</h3><div class="stack">' + mesGroupes.map(g => carteGroupe(g)).join('') + '</div></div>' : '') +
       (histo.length ? '<div class="sec"><h3>Ça a bougé dans ma liste</h3><div class="stack">' + histo.map(h => { const f = S.films[h.tmdb_id] || {};
@@ -2254,6 +2262,7 @@ const ICO = {
   groupe: '<circle cx="9" cy="8.5" r="3"/><circle cx="16.5" cy="9.5" r="2.4"/><path d="M3.5 19c0-3.2 2.5-5 5.5-5s5.5 1.8 5.5 5M14.5 14.6c3 0 5.5 1.4 5.5 4.4"/>',
   proposer: '<path d="M4 11.5l15.5-6.5-5.8 15-2.6-6.2z"/><path d="M11.1 13.8l8.4-8.8"/>',
   fiche: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.4"/>',
+  ajout: '<path d="M12 5v14M5 12h14"/>',
   plus: '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
   ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   suivre: '<circle cx="10" cy="8.5" r="3.5"/><path d="M3.5 20c0-3.8 3-6 6.5-6s6.5 2.2 6.5 6M19 6.5v6M16 9.5h6"/>',
