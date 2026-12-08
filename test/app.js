@@ -365,16 +365,36 @@ async function veille() {
   } catch (e) { console.warn(e); }
 }
 
+const masques = () => { try { return JSON.parse(store.get('sf_masques') || '[]'); } catch (e) { return []; } };
+function masquer(k) {
+  const l = masques(); if (!l.includes(k)) l.push(k);
+  store.set('sf_masques', JSON.stringify(l.slice(-200)));
+  const el = bannerEl.querySelector('[data-mask="' + k + '"]');
+  if (el && el.classList.contains('banner')) { el.style.transition = 'transform .2s, opacity .2s, height .2s, margin .2s, padding .2s'; el.style.opacity = 0; setTimeout(drawBanner, 200); } else drawBanner();
+}
+// balayer un bandeau pour le masquer
+(() => {
+  let d = null, avale = false;
+  document.addEventListener('pointerdown', ev => { const b = ev.target.closest('#banner .banner'); if (!b || ev.target.closest('.bx')) return; d = { b, x: ev.clientX, y: ev.clientY, dx: 0 }; });
+  document.addEventListener('pointermove', ev => { if (!d) return; d.dx = ev.clientX - d.x; if (Math.abs(d.dx) > 8 && Math.abs(d.dx) > Math.abs(ev.clientY - d.y)) { d.b.style.transition = 'none'; d.b.style.transform = 'translateX(' + d.dx + 'px)'; d.b.style.opacity = String(1 - Math.min(.8, Math.abs(d.dx) / 300)); } });
+  const fin = () => { if (!d) return; const { b, dx } = d; d = null;
+    if (Math.abs(dx) > 90) { avale = true; b.style.transition = 'transform .2s, opacity .2s'; b.style.transform = 'translateX(' + (dx > 0 ? 120 : -120) + '%)'; b.style.opacity = 0; setTimeout(() => masquer(b.dataset.mask), 180); }
+    else { if (Math.abs(dx) > 8) avale = true; b.style.transition = 'transform .2s, opacity .2s'; b.style.transform = ''; b.style.opacity = ''; } };
+  document.addEventListener('pointerup', fin); document.addEventListener('pointercancel', fin);
+  document.addEventListener('click', ev => { if (avale) { avale = false; if (ev.target.closest('#banner')) { ev.stopPropagation(); ev.preventDefault(); } } }, true);
+})();
 function drawBanner() {
   if (S.tab === 'soiree' || S.tab === 'tv' || !S.me) { bannerEl.innerHTML = ''; return; }
   const ETAT = { propositions: 'Propose ton film', vote: 'Le vote est ouvert', resultat: 'Résultat disponible', en_cours: 'Film en cours', reserve: 'Tirage au sort en cours' };
   const passee = s => s.etat === 'resultat' && s.date_prevue && new Date(s.date_prevue) < new Date(new Date().setHours(0, 0, 0, 0));
-  bannerEl.innerHTML = S.actives.map(s => '<button class="banner" data-act="ouvrir-soiree" data-id="' + s.id + '"' + (s.etat === 'vote' ? ' data-k="vote"' : '') + '>' +
+  const M = masques(), X = k => '<span class="bx" data-act="masquer" data-mask="' + k + '" aria-label="Masquer">' + ico('croix') + '</span>';
+  const cle = s => 's:' + s.id + ':' + s.etat + (passee(s) ? ':p' : '');
+  bannerEl.innerHTML = S.actives.filter(s => !M.includes(cle(s))).map(s => '<button class="banner" data-mask="' + cle(s) + '" data-act="ouvrir-soiree" data-id="' + s.id + '"' + (s.etat === 'vote' ? ' data-k="vote"' : '') + '>' +
     '<span style="flex:1"><b>' + esc(s.titre || 'Soirée films') + ' : ' + (passee(s) ? 'elle a eu lieu ?' : ETAT[s.etat]) + '</b><span class="small">' +
-    esc(s.theme ? 'Thème : ' + s.theme + ' · ' : '') + esc(s.date_prevue ? fmtQuand(s.date_prevue) : 'Touche pour rejoindre') + '</span></span>›</button>').join('') +
-    (S.aConfirmer || []).map(s => '<button class="banner" data-act="confirmer" data-id="' + s.id + '"><span style="flex:1"><b>Soirée à confirmer</b><span class="small">' +
-      esc(profil((s.resultat && s.resultat.vu_par) || s.cree_par).nom) + ' dit que vous avez regardé un film ensemble</span></span>›</button>').join('') +
-    (S.ideesPour || []).map(i => '<button class="banner" data-act="ouvrir-idee" data-id="' + i.id + '"><span style="flex:1"><b>' + esc(profil(i.de).nom) + ' te propose ' + esc(titreIdee(i)) + '</b><span class="small">On le regarde ensemble ? Pas de date, pas de vote.</span></span>›</button>').join('') +
+    esc(s.theme ? 'Thème : ' + s.theme + ' · ' : '') + esc(s.date_prevue ? fmtQuand(s.date_prevue) : 'Touche pour rejoindre') + '</span></span>' + X(cle(s)) + '</button>').join('') +
+    (S.aConfirmer || []).filter(s => !M.includes('c:' + s.id)).map(s => '<button class="banner" data-mask="c:' + s.id + '" data-act="confirmer" data-id="' + s.id + '"><span style="flex:1"><b>Soirée à confirmer</b><span class="small">' +
+      esc(profil((s.resultat && s.resultat.vu_par) || s.cree_par).nom) + ' dit que vous avez regardé un film ensemble</span></span>' + X('c:' + s.id) + '</button>').join('') +
+    (S.ideesPour || []).filter(i => !M.includes('i:' + i.id)).map(i => '<button class="banner" data-mask="i:' + i.id + '" data-act="ouvrir-idee" data-id="' + i.id + '"><span style="flex:1"><b>' + esc(profil(i.de).nom) + ' te propose ' + esc(titreIdee(i)) + '</b><span class="small">On le regarde ensemble ?</span></span>' + X('i:' + i.id) + '</button>').join('') +
     (S.sortiesInv || []).map(c => '<button class="banner" data-act="sortie" data-id="' + c.id + '"><span style="flex:1"><b>Sortie ciné : ' + esc((S.films[c.tmdb_id] || {}).titre || 'un film') + '</b><span class="small">' +
       esc(profil(c.cree_par).nom) + ' t\'invite · ' + esc(c.cinema || '') + (c.seance ? ' · ' + fmtQuand(c.seance) : '') + '</span></span>›</button>').join('');
 }
@@ -2629,6 +2649,7 @@ const ACT = {
       toast('Soirée close'); majSoiree(true);
     } catch (e) { erreur(e); }
   },
+  masquer: el => masquer(el.dataset.mask),
   'histo-famille': () => { S.histoFamille = !S.histoFamille; renderSoirees(); },
   'annuler-soiree': () => majEtat('id=eq.' + S.soireeId, { etat: 'annulee' }),
   partager: async () => {
