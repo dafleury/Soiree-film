@@ -796,6 +796,8 @@ function offresHtml(f, compact) {
   });
   return html || '<p class="muted">Aucune offre en streaming en France pour l\'instant.</p>';
 }
+// taille du titre de fiche selon le mot le plus long, pour ne jamais couper un mot
+const titreTaille = t => { const m = Math.max(...String(t || '').split(/\s+/).map(w => w.length)), n = String(t || '').length; return m > 11 || n > 40 ? ' class="t-xs"' : m > 8 || n > 24 ? ' class="t-s"' : ''; };
 async function openFilm(id) {
   S.actionsOuvert = false;
   if (!S.modalOpen) openModal('<div class="loader">Chargement…</div>');
@@ -806,9 +808,10 @@ async function openFilm(id) {
     S.ficheFilm = mien || null;
     const on = !!mien;
     const props = propositionsDe(f.tmdb_id);
-    setSheet('<div class="hero">' + poster(f.affiche, 'w342') + '<div><h2>' + esc(f.titre) + '</h2>' +
+    setSheet('<div class="hero">' + poster(f.affiche, 'w342') + '<div><h2' + titreTaille(f.titre) + '>' + esc(f.titre) + '</h2>' +
       (f.titre_original && f.titre_original !== f.titre ? '<div class="small muted">' + esc(f.titre_original) + '</div>' : '') +
       '<div class="small muted" style="margin-top:6px">' + [annee(f), duree(f.duree), f.genres, CERTIF[f.certif]].filter(Boolean).map(esc).join(' · ') + '</div>' +
+      '<div class="small" id="realis"></div>' +
       '<div class="badges">' + badgeStatut(f) + '</div></div></div>' +
       avisBoutons('film', f.tmdb_id, mien ? (mien.vu ? 'vu' : 'envie') : null, mien && mien.avis) +
       bandeAnnonce(f.video) +
@@ -821,6 +824,10 @@ async function openFilm(id) {
       (props.length ? '<div class="sec"><h3>En soirée films</h3>' + props.map(p => '<div class="offre">' + av(profil(p.profil_id)) +
         '<span class="n">' + esc(fmtJour(p.soiree.cree_le)) + '<br><span class="small muted">proposé par ' + esc(profil(p.profil_id).nom) + ' · ' + p.points + ' pts</span></span><b>' + rangTxt(p.rang) + '</b></div>').join('') + '</div>' : '') +
       '<div class="sec" id="histo"></div>');
+    TMDB('/movie/' + f.tmdb_id + '/credits').then(c => {
+      const r = dedupe((c.crew || []).filter(x => x.job === 'Director'));
+      if (r.length && $('#realis')) $('#realis').innerHTML = 'Réalisé par ' + r.slice(0, 2).map(x => '<button class="lien" data-act="personne-fiche" data-id="' + x.id + '" data-f="' + f.tmdb_id + '">' + esc(x.name) + '</button>').join(' et ');
+    }).catch(() => {});
     const [envies, histo, mine] = await Promise.all([
       DB.sel('liste', 'tmdb_id=eq.' + f.tmdb_id + '&vu=eq.false&select=profil_id'),
       DB.sel('historique_offres', 'tmdb_id=eq.' + f.tmdb_id + '&order=date.desc&limit=10'),
@@ -2748,6 +2755,7 @@ const ACT = {
   plus: el => { el.disabled = true; S.sorties.page++; renderSorties(true); },
   'mode-recherche': el => { S.recherche = { q: '', items: [], mode: el.dataset.k }; renderChercher(); },
   personne: el => openPerson(el.dataset.id),
+  'personne-fiche': el => { const f = el.dataset.f, avant = S.apresFermeture; openPerson(el.dataset.id); S.apresFermeture = () => { openFilm(f); S.apresFermeture = avant; }; },
   suivre: suivre,
   'si-abo': modalSiAbo,
   'nouvelle-selection': el => modalNouvelleSelection(el.dataset.id),
