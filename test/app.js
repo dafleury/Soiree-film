@@ -1940,9 +1940,25 @@ document.addEventListener('keydown', ev => {
   else if (ev.key === 'ArrowLeft') { ev.preventDefault(); ev.stopImmediatePropagation(); baAller(-1); }
   else if (ev.key === 'Escape' || ev.key === 'Backspace' || ev.key === 'GoBack') { ev.preventDefault(); ev.stopImmediatePropagation(); fermerBA(); }
 }, true);
+// Appli Android TV (XGIMI) : navigation aux flèches de la télécommande partout, touche Retour gérée par la page
+const APP_TV = /SoireeFilmsTV/.test(navigator.userAgent);
+if (APP_TV) document.documentElement.classList.add('apptv');
+const visible = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+window.retourTV = () => {
+  if (S.ba) { fermerBA(); return true; }
+  if (S.modalOpen) { closeModal(); return true; }
+  if (S.tab !== 'tv') { location.href = location.pathname + '?tv=1'; return true; }
+  return false;
+};
 document.addEventListener('keydown', ev => {
-  if (S.tab !== 'tv' || S.modalOpen || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key)) return;
-  const tiles = [...document.querySelectorAll('.tv-tile')];
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key)) return;
+  const enTv = S.tab === 'tv' && !S.modalOpen;
+  if (!enTv && !APP_TV) return;
+  const cur0 = document.activeElement;
+  if (cur0 && /^(INPUT|TEXTAREA|SELECT)$/.test(cur0.tagName) && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) return;
+  const zone = S.modalOpen ? $('#modal .sheet') : document;
+  const tiles = enTv ? [...document.querySelectorAll('.tv-tile')] : [...zone.querySelectorAll('button:not([disabled]), a[href], input, select, textarea, [data-act]:not(.sheet-bg)')].filter(visible);
+  if (!enTv && !tiles.includes(cur0)) { const vu = tiles.find(t => { const r = t.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }) || tiles[0]; if (vu) { ev.preventDefault(); if (!vu.matches('button,a,input,select,textarea')) vu.tabIndex = 0; vu.focus(); } return; }
   const cur = document.activeElement, r0 = cur && tiles.includes(cur) ? cur.getBoundingClientRect() : null;
   if (!r0) { if (tiles[0]) tiles[0].focus(); return; }
   const c0 = { x: r0.left + r0.width / 2, y: r0.top + r0.height / 2 };
@@ -1956,8 +1972,11 @@ document.addEventListener('keydown', ev => {
     const d = Math.abs(dir[0] ? dx : dy) + 2 * Math.abs(dir[0] ? dy : dx);
     if (d < bd) { bd = d; best = t; }
   });
-  if (best) { ev.preventDefault(); best.focus(); best.scrollIntoView({ block: 'nearest' }); }
+  if (best) { ev.preventDefault(); if (!best.matches('button,a,input,select,textarea')) best.tabIndex = 0; best.focus(); best.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  else if (!enTv && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) { ev.preventDefault(); (S.modalOpen ? $('#modal .sheet') : window).scrollBy(0, (ev.key === 'ArrowDown' ? 1 : -1) * innerHeight * .5); }
 });
+// OK de la télécommande sur un élément cliquable qui n'est pas un bouton
+document.addEventListener('keydown', ev => { if (APP_TV && ev.key === 'Enter' && ev.target.matches('[data-act]:not(button):not(a):not(input)')) { ev.preventDefault(); ev.target.click(); } });
 
 /* ---------- Réglages ---------- */
 async function renderReglages() {

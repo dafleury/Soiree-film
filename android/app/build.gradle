@@ -1,0 +1,46 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'fr.fleury.soireefilms'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'fr.fleury.soireefilms.tv'
+        minSdk 24
+        targetSdk 34
+        versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
+        versionName '1.' + (System.getenv('VERSION_CODE') ?: '1')
+    }
+    signingConfigs {
+        famille {
+            storeFile file('../soiree-films-tv.keystore')
+            storePassword 'soireefilms'
+            keyAlias 'soireefilms'
+            keyPassword 'soireefilms'
+        }
+    }
+    buildFeatures { buildConfig true }
+    flavorDimensions 'version'
+    productFlavors {
+        officiel {
+            dimension 'version'
+            buildConfigField 'String', 'ADRESSE', '"https://dafleury.github.io/Soiree-film/?tv=1"'
+            resValue 'string', 'app_name', 'Soirée films'
+        }
+        essai {
+            dimension 'version'
+            applicationIdSuffix '.test'
+            buildConfigField 'String', 'ADRESSE', '"https://dafleury.github.io/Soiree-film/test/?tv=1"'
+            resValue 'string', 'app_name', 'Soirée films TEST'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.famille
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}

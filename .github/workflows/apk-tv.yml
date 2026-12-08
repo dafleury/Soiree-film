@@ -1,0 +1,37 @@
+# Fabrique l'appli Android TV (projecteur XGIMI) et la publie dans la version « tv » du dépôt
+name: Appli TV
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/apk-tv.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Construire
+        working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: gradle --no-daemon assembleOfficielRelease assembleEssaiRelease
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir sortie
+          cp android/app/build/outputs/apk/officiel/release/app-officiel-release.apk sortie/soiree-films-tv.apk
+          cp android/app/build/outputs/apk/essai/release/app-essai-release.apk sortie/soiree-films-tv-test.apk
+          gh release delete tv --yes --cleanup-tag || true
+          gh release create tv sortie/*.apk --title "Appli TV (XGIMI)" --notes "Appli Soirée films pour le projecteur. soiree-films-tv-test.apk = version de test ; soiree-films-tv.apk = version officielle."
