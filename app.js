@@ -635,33 +635,51 @@ function tuile(m) {
     (tv ? '<span class="badge b-abo tag-serie">Série</span>' : '') + (sous ? '<div class="m">' + esc(sous) + '</div>' : '') + '</button>' +
     qaBloc(tv ? 'serie' : 'film', m.id) + '</div>';
 }
+// Au cinéma : les 400 films les plus populaires (à l'affiche ou bientôt), puis triés par date
+const CINE_LOT = 24;
+async function cineTous(type) {
+  S.cineCache = S.cineCache || {};
+  const c = S.cineCache[type];
+  if (c && Date.now() - c.t < 30 * 6e4) return c.l;
+  const ep = type === 'now' ? '/movie/now_playing' : '/movie/upcoming';
+  const r1 = await TMDB(ep, { region: 'FR', page: 1 });
+  const n = Math.min(r1.total_pages || 1, 20), pages = [];
+  for (let i = 2; i <= n; i++) pages.push(i);
+  let l = r1.results || [];
+  for (let i = 0; i < pages.length; i += 5) {
+    const rs = await Promise.all(pages.slice(i, i + 5).map(pg => TMDB(ep, { region: 'FR', page: pg }).catch(() => ({}))));
+    rs.forEach(r => { l = l.concat(r.results || []); });
+  }
+  l = dedupe(l);
+  S.cineCache[type] = { t: Date.now(), l };
+  return l;
+}
 async function renderSorties(plus) {
   const so = S.sorties;
-  if (!plus) { so.page = 1; so.items = []; so.fin = false; }
   const box = $('#decouvrir'); if (!box) return;
-  if (!plus) box.innerHTML = '<h3 style="margin:18px 0 8px">Au cinéma</h3><div class="filters"><button class="' + (so.type === 'now' ? 'on' : '') + '" data-act="sorties" data-k="now">À l\'affiche</button>' +
-    '<button class="' + (so.type === 'up' ? 'on' : '') + '" data-act="sorties" data-k="up">Bientôt</button></div><div class="loader">Chargement…</div>';
+  const tete = '<h3 style="margin:4px 0 8px">Au cinéma</h3><div class="filters"><button class="' + (so.type === 'now' ? 'on' : '') + '" data-act="sorties" data-k="now">À l\'affiche</button>' +
+    '<button class="' + (so.type === 'up' ? 'on' : '') + '" data-act="sorties" data-k="up">Bientôt</button></div>';
+  if (!plus) { so.vus = CINE_LOT; box.innerHTML = tete + '<div class="loader">Chargement…</div>'; }
+  else so.vus += CINE_LOT;
   try {
-    const r = await TMDB(so.type === 'now' ? '/movie/now_playing' : '/movie/upcoming', { region: 'FR', page: so.page });
-    if (S.tab !== 'chercher' || !$('#decouvrir')) return;
-    const vus = new Set(so.items.map(m => m.id));
-    so.items = so.items.concat((r.results || []).filter(m => !vus.has(m.id)));
-    so.fin = so.page >= (r.total_pages || 1);
-    if (so.type === 'up') so.items.sort((a, b) => String(a.release_date).localeCompare(String(b.release_date)));
+    const type = so.type, tous = await cineTous(type);
+    if (S.tab !== 'chercher' || !$('#decouvrir') || so.type !== type) return;
     // ressorties : films anciens de nouveau en salle (la source ne fait pas la différence)
     const limite = isoJour(new Date(Date.now() - 90 * 864e5));
-    const neufs = so.items.filter(m => !m.release_date || m.release_date >= limite), anciens = so.items.filter(m => m.release_date && m.release_date < limite);
-    box.innerHTML = '<h3 style="margin:18px 0 8px">Au cinéma</h3>' + box.querySelector('.filters').outerHTML +
-      '<h3 style="margin:14px 0 8px">Nouveautés</h3>' + (neufs.length ? '<div class="grid">' + neufs.map(tuile).join('') + '</div>' : '<p class="muted">Rien pour l\'instant.</p>') +
-      (so.fin ? '' : '<div style="text-align:center;margin:14px 0 4px"><button class="btn ghost" data-act="plus">Voir plus</button></div>') +
-      (anciens.length ? '<h3 style="margin:22px 0 8px">Ressorties au cinéma</h3><div class="grid">' + anciens.map(m => tuile(Object.assign({}, m, { badge: String(m.release_date).slice(0, 4) }))).join('') + '</div>' : '');
+    const neufs = tous.filter(m => !m.release_date || m.release_date >= limite || type === 'up'), anciens = type === 'up' ? [] : tous.filter(m => m.release_date && m.release_date < limite);
+    neufs.sort((a, b) => type === 'up' ? String(a.release_date).localeCompare(String(b.release_date)) : String(b.release_date).localeCompare(String(a.release_date)));
+    const vis = neufs.slice(0, so.vus);
+    box.innerHTML = tete + (vis.length ? '<div class="grid">' + vis.map(m => tuile(Object.assign({}, m, { badge: m.release_date ? fmtDateCourte(m.release_date) : '' }))).join('') + '</div>' : '<p class="muted">Rien pour l\'instant.</p>') +
+      (neufs.length > so.vus ? '<div style="text-align:center;margin:14px 0 4px"><button class="btn ghost" data-act="plus">Voir plus</button></div>' : '') +
+      (anciens.length && neufs.length <= so.vus ? '<h3 style="margin:22px 0 8px">Ressorties au cinéma</h3><div class="grid">' + anciens.map(m => tuile(Object.assign({}, m, { badge: String(m.release_date).slice(0, 4) }))).join('') + '</div>' : '');
   } catch (e) { box.innerHTML += '<div class="err">' + esc(e.message) + '</div>'; }
 }
+const fmtDateCourte = iso => { const d = new Date(iso + 'T12:00:00'); return isNaN(d) ? '' : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''); };
 const ICONE_PERS = '<svg class="ico-pers" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>';
 function renderChercher() {
   app.innerHTML = '<div class="qrow"><input type="search" id="q" placeholder="Un film, une série, un réalisateur, un acteur…" value="' + esc(S.recherche.q) + '" autocomplete="off">' +
     '<button class="crit-b" data-act="crit-ouvrir" data-pf="c" title="Chercher par critères" aria-label="Chercher par critères">' + ico('criteres') + '</button></div><div id="crit-c" hidden></div>' +
-    '<div id="res" style="margin-top:14px"></div><div id="plats-ch" class="sec"' + (S.recherche.q ? ' hidden' : '') + '></div><div id="decouvrir"></div>';
+    '<div id="res" style="margin-top:14px"></div><div id="decouvrir"' + (S.recherche.q ? ' hidden' : '') + '></div><div id="plats-ch" class="sec"' + (S.recherche.q ? ' hidden' : '') + '></div>';
   drawPlats();
   const q = $('#q');
   q.addEventListener('input', () => { if ($('#crit-c') && !$('#crit-c').hidden) critOuvrir('c'); clearTimeout(S.timers.q); S.timers.q = setTimeout(() => chercher(q.value), 350); });
@@ -1762,7 +1780,7 @@ const GENRES_FR = [[35, 'Comédie'], [18, 'Drame'], [28, 'Action'], [12, 'Aventu
 const CRIT = {
   duree: [[90, '≤ 1 h 30'], [105, '≤ 1 h 45'], [120, '≤ 2 h']],
   age: [['U', 'Tout public'], ['10', '-10 ans'], ['12', '-12 ans']],
-  dispo: [['abo', 'Nos abonnements'], ['gratuit', 'Gratuit'], ['vod', 'Toute la VOD']],
+  dispo: [['abo', 'Nos abonnements'], ['gratuit', 'Gratuit'], ['vod', 'Toute la VOD'], ['cine', 'Au cinéma']],
   epoque: [['old', 'Avant 1970'], ['70', '1970-1990'], ['90', '1990-2010'], ['new', 'Depuis 2010']],
   note: [['bien', 'Bien noté']]
 };
@@ -1803,7 +1821,8 @@ async function rechercheCriteres(pf) {
   const combis = [];
   dispos.forEach(di => (plages.length ? plages : [{}]).forEach(pl => {
     const q = Object.assign({}, p);
-    if (di === 'plats') { q.with_watch_providers = (C.plats.length ? C.plats : S.abos).join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
+    if (di === 'cine') { q.region = 'FR'; q.with_release_type = '2|3'; q['release_date.gte'] = isoJour(new Date(Date.now() - 42 * 864e5)); q['release_date.lte'] = isoJour(new Date()); q['vote_count.gte'] = 0; }
+    else if (di === 'plats') { q.with_watch_providers = (C.plats.length ? C.plats : S.abos).join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
     else if (di === 'abo') { q.with_watch_providers = S.abos.join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
     else if (di === 'gratuit') q.with_watch_monetization_types = 'free|ads';
     else q.with_watch_monetization_types = 'flatrate|free|ads|rent|buy';
@@ -1812,7 +1831,7 @@ async function rechercheCriteres(pf) {
     combis.push(q);
   }));
   const sig = JSON.stringify(combis); S.critSig = sig;
-  S.critRes = { pf, sig, combis, page: 0, total: combis.map(() => 1), liste: [], vus: 0 };
+  S.critRes = { pf, sig, combis, page: 0, total: combis.map(() => 1), liste: [], vus: 0, parDate: dispos.length === 1 && dispos[0] === 'cine' };
   el.innerHTML = '<div class="loader">…</div>';
   critPlus(true);
 }
@@ -1823,7 +1842,7 @@ async function critPlus(debut) {
   const el = $('#crit-res-' + R.pf); if (!el) return;
   const vus = id => (S.etat[id] || {}).vu;
   try {
-    while (R.liste.length < R.vus + CRIT_LOT && R.total.some(t => t > R.page)) {
+    while ((R.parDate || R.liste.length < R.vus + CRIT_LOT) && R.total.some(t => t > R.page)) {
       R.page++;
       const rep = await Promise.all(R.combis.map((q, i) => R.total[i] >= R.page ? TMDB('/discover/movie', Object.assign({}, q, { page: R.page })).catch(() => ({})) : Promise.resolve({})));
       if (S.critRes !== R || S.critSig !== R.sig) return;
@@ -1833,6 +1852,7 @@ async function critPlus(debut) {
       R.liste = R.liste.concat(neufs);
       if (!neufs.length && rep.every(r => !(r.results || []).length)) break;
     }
+    if (R.parDate && !R.trie) { R.liste.sort((a, b) => String(b.release_date || '').localeCompare(String(a.release_date || ''))); R.trie = true; }
     const lot = R.liste.slice(R.vus, R.vus + CRIT_LOT); R.vus += lot.length;
     const html = lot.map(m => R.pf === 't'
       ? '<button class="tv-tile poster" data-act="film" data-id="' + m.id + '">' + poster(m.poster_path, 'w342') + '<div class="t">' + esc(m.title) + '</div><div class="m">' + esc(String(m.release_date || '').slice(0, 4)) + '</div></button>'
@@ -2845,7 +2865,7 @@ const ACT = {
   avec: el => basculerAvec(el.dataset.id),
   video: el => { el.outerHTML = '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + enc(el.dataset.k) + '?autoplay=1&rel=0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Bande-annonce"></iframe></div>'; },
   sorties: el => { S.sorties.type = el.dataset.k; renderSorties(); },
-  plus: el => { el.disabled = true; S.sorties.page++; renderSorties(true); },
+  plus: el => { el.disabled = true; renderSorties(true); },
   'mode-recherche': el => { S.recherche = { q: '', items: [], mode: el.dataset.k }; renderChercher(); },
   personne: el => openPerson(el.dataset.id),
   'personne-fiche': el => { const f = el.dataset.f, avant = S.apresFermeture; openPerson(el.dataset.id); S.apresFermeture = () => { openFilm(f); S.apresFermeture = avant; }; },
