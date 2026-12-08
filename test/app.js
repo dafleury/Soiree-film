@@ -175,7 +175,7 @@ function cadrage(v) {
   const [x, y, z] = (frag || '50,50,1').split(',').map(Number);
   return { u, x, y, z };
 }
-const avFond = v => { const c = cadrage(v); return '<i style="background-image:url(\'' + esc(imgUrl(c.u)) + '\');transform-origin:' + c.x + '% ' + c.y + '%;transform:scale(' + c.z + ')"></i>'; };
+const avFond = v => { const c = cadrage(v); return '<span class="avc"><i style="background-image:url(\'' + esc(imgUrl(c.u)) + '\');transform-origin:' + c.x + '% ' + c.y + '%;transform:scale(' + c.z + ')"></i></span>'; };
 const initiale = p => esc((p.nom || '?').replace(/_test$/, '')[0].toUpperCase());
 const av = (p, cls = '') => p.image ? '<span class="av img ' + cls + '" title="' + esc(p.nom) + '">' + avFond(p.image) + '<b style="background:' + esc(p.couleur) + '">' + initiale(p) + '</b></span>'
   : '<span class="av ' + cls + '" style="background:' + esc(p.couleur) + '" title="' + esc(p.nom) + '">' + initiale(p) + '</span>';
@@ -809,7 +809,7 @@ async function renderSoirees() {
       DB.sel('soirees', 'etat=in.(' + ACTIFS.join(',') + ')&order=cree_le.desc' + TF),
       DB.sel('soirees', 'etat=eq.terminee&order=cree_le.desc&limit=80' + TF),
       chargerIdees(),
-      DB.sel('participants', 'profil_id=eq.' + S.me.id + '&select=soiree_id')
+      DB.sel('participants', 'profil_id=eq.' + S.me.id + '&select=soiree_id,statut')
     ]);
     // soirées oubliées : closes toutes seules
     const j = 864e5, now = Date.now();
@@ -817,6 +817,8 @@ async function renderSoirees() {
     const vieilles = toutes.filter(oubliee);
     if (vieilles.length) DB.upd('soirees', 'id=in.(' + vieilles.map(x => x.id).join(',') + ')', { etat: 'annulee' }).catch(() => {});
     const miennes = new Set(mesP.map(p => p.soiree_id));
+    const vraiment = new Set(mesP.filter(p => p.statut !== 'refuse').map(p => p.soiree_id));
+    const histo = S.histoFamille ? passees : passees.filter(x => vraiment.has(x.id));
     const actives = toutes.filter(x => !oubliee(x) && miennes.has(x.id));
     const sorties = [];
     const idees = toutesIdees.filter(i => i.de === S.me.id || (i.pour || []).includes(S.me.id));
@@ -839,7 +841,8 @@ async function renderSoirees() {
         '<span style="flex:1"><b>' + esc(s.titre ? s.titre + ' · ' : '') + ETAT[s.etat] + (s.theme ? ' · ' + esc(s.theme) : '') + '</b><span class="small">par ' + esc(profil(s.cree_par).nom) + ' · ' +
         esc(s.date_prevue ? fmtQuand(s.date_prevue) : '') + '</span></span>›</button>').join('') + '</div></div>' : '') +
       (podium.length ? '<div class="sec"><h3>Victoires</h3><div class="who">' + podium.map(([id, n]) => '<span>' + av(profil(id)) + esc(profil(id).nom) + ' · ' + n + '</span>').join('') + '</div></div>' : '') +
-      '<div class="sec"><h3>Historique</h3>' + (passees.length ? '<div class="stack">' + passees.map(s => {
+      '<div class="sec"><div class="row"><h3 class="spacer">Historique</h3><button class="lien" data-act="histo-famille">' + (S.histoFamille ? 'Seulement les miennes' : 'Toute la famille') + '</button></div>' +
+      (histo.length ? '<div class="stack">' + histo.map(s => {
         const f = S.films[s.gagnant_tmdb] || {}; const m = moy(s);
         const quand = s.date_film ? fmtJourDate(s.date_film) : fmtJour(s.cree_le);
         const qui = s.formule === 'vue' ? 'vu sans vote' : s.formule === 'tirage' ? 'cycle familial' : s.formule === 'dictature' ? 'imposé par ' + profil(s.gagnant_profil).nom : (s.titre ? s.titre + ' · ' : '') + 'proposé par ' + profil(s.gagnant_profil).nom;
@@ -2626,6 +2629,7 @@ const ACT = {
       toast('Soirée close'); majSoiree(true);
     } catch (e) { erreur(e); }
   },
+  'histo-famille': () => { S.histoFamille = !S.histoFamille; renderSoirees(); },
   'annuler-soiree': () => majEtat('id=eq.' + S.soireeId, { etat: 'annulee' }),
   partager: async () => {
     const s = S.D.s, url = location.origin + location.pathname + '?s=' + s.id;
