@@ -16,6 +16,14 @@ jobs:
           DB: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           if [ -z "$DB" ]; then echo "Secret SUPABASE_DB_URL absent"; exit 1; fi
+          python3 - <<'PY'
+          import os, urllib.parse as u
+          d = u.urlparse(os.environ['DB'])
+          pw = d.password or ''
+          print('Diagnostic : utilisateur =', d.username, '| hôte =', d.hostname, '| port =', d.port, '| base =', d.path,
+                '| mot de passe :', len(pw), 'caractères', '| crochets présents' if ('[' in pw or ']' in pw or 'YOUR-PASSWORD' in pw) else '| sans crochets',
+                '| caractères spéciaux' if any(not c.isalnum() for c in pw) else '| lettres et chiffres seulement')
+          PY
           command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
           psql "$DB" -v ON_ERROR_STOP=1 -q -c "create table if not exists _migrations (nom text primary key, appliquee_le timestamptz not null default now()); alter table _migrations enable row level security;"
           for f in migrations/*.sql; do
