@@ -151,6 +151,8 @@ function statut(f) {
   return { code: 'indispo', label: 'Pas dispo en streaming', provs: [], rang: 5 };
 }
 const dispo = f => ['abo', 'gratuit'].includes(statut(f).code);
+// regardable à la maison : abonnement, gratuit, autre plateforme, location ou achat
+const regardable = f => ['abo', 'gratuit', 'autre', 'payant'].includes(statut(f).code);
 
 const RECHERCHE = [
   [/netflix/i, t => 'https://www.netflix.com/search?q=' + enc(t)],
@@ -945,7 +947,8 @@ async function modalNouvelleSoiree(filmInitial) {
   majProposeur();
 }
 async function dictChoisir(id, silencieux) {
-  const f = await getFilm(id);
+  const f = await getFilm(id, true);
+  if (!regardable(f)) { if (!silencieux) toast('Pas regardable à la maison pour l\'instant'); return; }
   S.nouvelle.film = f.tmdb_id;
   $('#dict-film').innerHTML = '<div class="hist" style="margin-bottom:8px">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b><br><span class="small muted">' + esc(annee(f)) + '</span></span></div>';
   if (!silencieux) { $('#dres').innerHTML = ''; $('#dq').value = ''; }
@@ -1021,8 +1024,7 @@ async function creerSoiree() {
     await notifier(Object.values(ids), (titre || 'Soirée films') + (quandTxt ? ' ' + quandTxt : ''), dict ? S.me.nom + ' a décidé : ce sera ' + ft + '. Pas de vote !' :
       S.me.nom + ' t\'invite' + (theme ? ' (thème : ' + theme + ')' : '') + '. ' + (formule === 'trois_films' ? 'Le vote ouvrira quand les films seront choisis.' : 'Choisis ton film !'), lienSoiree(s.id));
     await planifierLendemain(s.id, quand, Object.values(ids).filter(id => !profil(id).invite));
-    if (!dict && S.filmInitial && (formule !== 'trois_films' || ids[propKey] === S.me.id)) {
-      await getFilm(S.filmInitial);
+    if (!dict && S.filmInitial && (formule !== 'trois_films' || ids[propKey] === S.me.id) && regardable(await getFilm(S.filmInitial, true))) {
       await DB.ins('propositions', [{ soiree_id: s.id, profil_id: S.me.id, tmdb_id: S.filmInitial }]);
     }
     S.filmInitial = null;
@@ -1471,8 +1473,9 @@ async function choisirProp(tmdbId, pid, Dx) {
   tmdbId = +tmdbId;
   if (D.props.some(p => p.tmdb_id === tmdbId && p.profil_id !== pid)) { toast('Ce film est déjà proposé'); return; }
   try {
+    const fv = await getFilm(tmdbId, true);
+    if (!regardable(fv)) { toast('Pas regardable à la maison pour l\'instant'); return; }
     if (s.etat === 'vote') return await changerPendantVote(D, tmdbId, pid);
-    await getFilm(tmdbId);
     if (s.formule !== 'trois_films') {
       const tires = D.tirages.map(t => t.proposition_id);
       const ancienne = D.props.find(p => p.profil_id === pid && !tires.includes(p.id));
