@@ -1328,7 +1328,7 @@ function phaseResultat(D) {
     '<button class="btn ghost block" data-act="reporter">Reportée</button></div></div>';
   if (!r.impose) html += classementHtml(D);
   html += '<div class="sec"><h3>Où le regarder</h3>' + offresHtml(f, true) + '<p class="small"><a href="' + esc(lienOffres(f)) + '" target="_blank" rel="noopener">Toutes les offres</a></p></div>';
-  if (moi && !passee) html += '<p style="text-align:center;margin-top:16px"><button class="lien" data-act="on-la-vu">On l\'a regardé</button> · <button class="lien" data-act="reporter">' + (s.date_prevue ? 'Reporter' : 'Fixer une date') + '</button></p>';
+  if (moi && !passee) html += '<div class="act-ic"><button data-act="on-la-vu" title="On l\'a regardé" aria-label="On l\'a regardé">' + ico('vu') + '</button><button data-act="reporter" title="' + (s.date_prevue ? 'Reporter' : 'Fixer une date') + '" aria-label="' + (s.date_prevue ? 'Reporter' : 'Fixer une date') + '">' + ico('calendrier') + '</button></div>';
   return html;
 }
 function classementHtml(D) {
