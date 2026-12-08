@@ -39,8 +39,12 @@ async function envoyer() {
     sel('profils', 'id=in.(' + ids.join(',') + ')&select=id,prefs'),
     sel('push_abonnements', 'profil_id=in.(' + ids.join(',') + ')')
   ]);
+  // notifications conditionnelles : envoyées seulement si la soirée est encore dans l'état prévu
+  const cond = notifs.filter(n => n.si_etat && /[?&]s=([0-9a-f-]{36})/.test(n.url || ''));
+  const soirees = cond.length ? await sel('soirees', 'id=in.(' + [...new Set(cond.map(n => n.url.match(/[?&]s=([0-9a-f-]{36})/)[1]))].join(',') + ')&select=id,etat') : [];
   let ok = 0;
   for (const n of notifs) {
+    if (n.si_etat) { const m = (n.url || '').match(/[?&]s=([0-9a-f-]{36})/); const so = m && soirees.find(x => x.id === m[1]); if (!so || so.etat !== n.si_etat) continue; }
     const prefs = (profils.find(p => p.id === n.profil_id) || {}).prefs || {};
     if (prefs[n.type] === false) continue;
     for (const s of subs.filter(x => x.profil_id === n.profil_id)) {

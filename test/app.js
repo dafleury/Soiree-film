@@ -169,7 +169,9 @@ const lienOffres = f => (f.offres && f.offres.link) || 'https://www.themoviedb.o
 const poster = (path, size = 'w185') => path ? '<img src="' + IMG + size + esc(path) + '" alt="" loading="lazy">' : '<div class="ph"></div>';
 const logo = p => p.l ? '<img class="logo" src="' + IMG + 'w92' + esc(p.l) + '" alt="' + esc(p.n) + '" title="' + esc(p.n) + '">' : '';
 const profil = id => S.profils.find(p => p.id === id) || { nom: '?', couleur: '#555' };
-const av = (p, cls = '') => '<span class="av ' + cls + '" style="background:' + esc(p.couleur) + '">' + esc((p.nom || '?')[0].toUpperCase()) + '</span>';
+const imgUrl = v => !v ? '' : /^(https?:|data:)/.test(v) ? v : 'https://image.tmdb.org/t/p/w185' + v;
+const av = (p, cls = '') => p.image ? '<span class="av img ' + cls + '" style="background-image:url(\'' + esc(imgUrl(p.image)) + '\')">' + esc((p.nom || '?')[0].toUpperCase()) + '</span>'
+  : '<span class="av ' + cls + '" style="background:' + esc(p.couleur) + '">' + esc((p.nom || '?')[0].toUpperCase()) + '</span>';
 const BCLS = { abo: 'b-abo', gratuit: 'b-gratuit', autre: 'b-autre', payant: 'b-payant', salle: 'b-salle', indispo: 'b-payant' };
 function badgeStatut(f) {
   const st = statut(f);
@@ -197,6 +199,15 @@ function toast(msg) {
   t.className = 'toast'; t.textContent = msg;
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 2600);
+}
+function toastAction(msg, label, fn) {
+  document.querySelectorAll('.toast').forEach(t => t.remove());
+  const t = document.createElement('div');
+  t.className = 'toast'; t.textContent = msg;
+  const b = document.createElement('button'); b.textContent = label;
+  b.addEventListener('click', ev => { ev.stopPropagation(); t.remove(); fn(); });
+  t.appendChild(b); document.body.appendChild(t);
+  setTimeout(() => t.remove(), 6000);
 }
 function erreur(e) { console.error(e); toast(e.message || 'Erreur'); }
 
@@ -262,6 +273,7 @@ function showProfils() {
 async function startApp() {
   $('#top').hidden = false; $('#tabs').hidden = false;
   $('#me-chip').innerHTML = av(S.me) + '<span>' + esc(S.me.nom) + '</span>';
+  stripTest(); imagesParDefaut();
   await chargerMesIds();
   const s = PARAMS.get('s');
   const f = PARAMS.get('f'), t = PARAMS.get('t'), c = PARAMS.get('c'), iid = PARAMS.get('i');
@@ -293,14 +305,11 @@ function go(tab) {
 async function veille() {
   if (!S.me) return;
   try {
-    const r = await DB.sel('participants', 'profil_id=eq.' + S.me.id + '&select=soiree_id,statut,soirees(*)');
+    const [r, idees] = await Promise.all([DB.sel('participants', 'profil_id=eq.' + S.me.id + '&select=soiree_id,statut,soirees(*)'), chargerIdees()]);
     const mes = r.filter(x => x.soirees && (TEST || !x.soirees.test));
     S.actives = mes.map(x => x.soirees).filter(s => ACTIFS.includes(s.etat));
     S.aConfirmer = mes.filter(x => x.statut === 'en_attente').map(x => x.soirees);
-    const sp = await DB.sel('sorties_participants', 'profil_id=eq.' + S.me.id + '&reponse=eq.invite&select=sortie_id,sorties(*)');
-    S.sortiesInv = sp.map(x => x.sorties).filter(x => x && !x.annulee && (TEST || !x.test) && new Date(x.seance) > Date.now() - 3 * 3600e3);
-    await filmsEnCache(S.sortiesInv.map(x => x.tmdb_id));
-    const idees = await chargerIdees();
+    S.sortiesInv = [];
     S.ideesPour = idees.filter(i => (i.pour || []).includes(S.me.id) && !(i.reponses || {})[S.me.id]);
     drawBanner();
     if (S.modalOpen) return;
@@ -331,11 +340,12 @@ async function veille() {
 function drawBanner() {
   if (S.tab === 'soiree' || S.tab === 'tv' || !S.me) { bannerEl.innerHTML = ''; return; }
   const ETAT = { propositions: 'Propose ton film', vote: 'Le vote est ouvert', resultat: 'Résultat disponible', en_cours: 'Film en cours', reserve: 'Tirage au sort en cours' };
-  bannerEl.innerHTML = S.actives.map(s => '<button class="banner" data-act="ouvrir-soiree" data-id="' + s.id + '">' +
-    '<span style="flex:1"><b>Soirée films : ' + ETAT[s.etat] + '</b><span class="small">' +
+  const passee = s => s.etat === 'resultat' && s.date_prevue && new Date(s.date_prevue) < new Date(new Date().setHours(0, 0, 0, 0));
+  bannerEl.innerHTML = S.actives.map(s => '<button class="banner" data-act="ouvrir-soiree" data-id="' + s.id + '"' + (s.etat === 'vote' ? ' data-k="vote"' : '') + '>' +
+    '<span style="flex:1"><b>' + esc(s.titre || 'Soirée films') + ' : ' + (passee(s) ? 'elle a eu lieu ?' : ETAT[s.etat]) + '</b><span class="small">' +
     esc(s.theme ? 'Thème : ' + s.theme + ' · ' : '') + esc(s.date_prevue ? fmtQuand(s.date_prevue) : 'Touche pour rejoindre') + '</span></span>›</button>').join('') +
     (S.aConfirmer || []).map(s => '<button class="banner" data-act="confirmer" data-id="' + s.id + '"><span style="flex:1"><b>Soirée à confirmer</b><span class="small">' +
-      esc(profil(s.cree_par).nom) + ' dit que vous avez regardé un film ensemble</span></span>›</button>').join('') +
+      esc(profil((s.resultat && s.resultat.vu_par) || s.cree_par).nom) + ' dit que vous avez regardé un film ensemble</span></span>›</button>').join('') +
     (S.ideesPour || []).map(i => '<button class="banner" data-act="ouvrir-idee" data-id="' + i.id + '"><span style="flex:1"><b>' + esc(profil(i.de).nom) + ' te propose ' + esc(titreIdee(i)) + '</b><span class="small">On le regarde ensemble ? Pas de date, pas de vote.</span></span>›</button>').join('') +
     (S.sortiesInv || []).map(c => '<button class="banner" data-act="sortie" data-id="' + c.id + '"><span style="flex:1"><b>Sortie ciné : ' + esc((S.films[c.tmdb_id] || {}).titre || 'un film') + '</b><span class="small">' +
       esc(profil(c.cree_par).nom) + ' t\'invite · ' + esc(c.cinema || '') + (c.seance ? ' · ' + fmtQuand(c.seance) : '') + '</span></span>›</button>').join('');
@@ -568,39 +578,46 @@ async function openPerson(id) {
       '<p class="small muted">Suivre = être prévenu quand un de ses films arrive sur nos abonnements.</p></div></div>' +
       '<div id="filmo"><div class="loader">Je regarde où voir ses ' + films.length + ' films…</div></div>');
     // disponibilité de toute la filmographie (par paquets, sans écrire en base)
-    const res = {};
-    for (let i = 0; i < films.length; i += 8) {
-      await Promise.all(films.slice(i, i + 8).map(async m => {
+    const res = {}, tous = films;
+    await loadProviders().catch(() => {});
+    const dessiner = fini => {
+      let films;
+      const el = document.getElementById('filmo'); if (!el) return false;
+      // un paragraphe par plateforme : d'abord nos abonnements, puis les autres
+      const plats = {}, payant = [], rien = [];
+      films = tous.filter(m => res[m.id]);
+      const ajoute = (p, m, gratuit) => { (plats[p.id] = plats[p.id] || { p, gratuit, films: [] }).films.push(m); };
+      films.forEach(m => {
+        const o = res[m.id] || {};
+        const vus = new Set();
+        (o.flatrate || []).forEach(p => { if (!vus.has(p.id)) { vus.add(p.id); ajoute(p, m, false); } });
+        [...(o.free || []), ...(o.ads || [])].forEach(p => { if (!vus.has(p.id)) { vus.add(p.id); ajoute(p, m, true); } });
+        if (!vus.size) ((o.rent || []).length || (o.buy || []).length ? payant : rien).push(m);
+      });
+      const nomAbo = id => ((S.providers || []).find(p => p.provider_id === id) || {}).provider_name || '';
+      const logoAbo = id => ((S.providers || []).find(p => p.provider_id === id) || {}).logo_path;
+      const tete = (nom, logo, n, cls) => '<h3 class="plat-h">' + (logo ? '<img src="https://image.tmdb.org/t/p/w92' + logo + '" alt="">' : '') + '<span>' + esc(nom) + '</span><span class="cnt">' + n + '</span></h3>';
+      const grille = l => '<div class="grid">' + l.map(m => tuile({ ...m, badge: String(m.release_date).slice(0, 4) + ' · ' + m.role })).join('') + '</div>';
+      const nosAbos = S.abos.map(id => plats[id] || { p: { id, n: nomAbo(id), l: logoAbo(id) }, films: [] });
+      const avec = nosAbos.filter(x => x.films.length).sort((a, b) => b.films.length - a.films.length);
+      const sans = nosAbos.filter(x => !x.films.length && x.p.n);
+      const autres = Object.values(plats).filter(x => !S.abos.includes(x.p.id)).sort((a, b) => b.films.length - a.films.length);
+      el.innerHTML = '<div class="sec"><h3 class="titre-grp">Sur nos abonnements</h3>' +
+        (avec.length ? avec.map(x => '<div class="plat plat-abo">' + tete(x.p.n, x.p.l, x.films.length) + grille(x.films) + '</div>').join('') : '<p class="small muted">Aucun de ses films sur nos abonnements en ce moment.</p>') +
+        (sans.length ? '<p class="small muted" style="margin-top:8px">Rien sur ' + esc(sans.map(x => x.p.n).join(', ')) + '.</p>' : '') + '</div>' +
+        (autres.length ? '<div class="sec"><h3 class="titre-grp">Ailleurs</h3>' + autres.map(x => '<div class="plat">' + tete(x.p.n + (x.gratuit ? ' (gratuit)' : ''), x.p.l, x.films.length) + grille(x.films) + '</div>').join('') + '</div>' : '') +
+        (payant.length ? '<div class="sec"><div class="plat">' + tete('Location ou achat seulement', null, payant.length) + grille(payant) + '</div></div>' : '') +
+        (rien.length ? '<div class="sec"><div class="plat">' + tete('Pas dispo en streaming', null, rien.length) + grille(rien) + '</div></div>' : '') +
+        (fini ? '' : '<div class="loader">Vérification des autres films… (' + films.length + '/' + tous.length + ')</div>');
+      return true;
+    };
+    for (let i = 0; i < tous.length; i += 8) {
+      await Promise.all(tous.slice(i, i + 8).map(async m => {
         try { const w = await TMDB('/movie/' + m.id + '/watch/providers'); res[m.id] = compactOffres(w.results && w.results.FR); }
         catch (e) { res[m.id] = {}; }
       }));
+      if (!dessiner(i + 8 >= tous.length)) return;
     }
-    await loadProviders().catch(() => {});
-    const el = document.getElementById('filmo'); if (!el) return;
-    // un paragraphe par plateforme : d'abord nos abonnements, puis les autres
-    const plats = {}, payant = [], rien = [];
-    const ajoute = (p, m, gratuit) => { (plats[p.id] = plats[p.id] || { p, gratuit, films: [] }).films.push(m); };
-    films.forEach(m => {
-      const o = res[m.id] || {};
-      const vus = new Set();
-      (o.flatrate || []).forEach(p => { if (!vus.has(p.id)) { vus.add(p.id); ajoute(p, m, false); } });
-      [...(o.free || []), ...(o.ads || [])].forEach(p => { if (!vus.has(p.id)) { vus.add(p.id); ajoute(p, m, true); } });
-      if (!vus.size) ((o.rent || []).length || (o.buy || []).length ? payant : rien).push(m);
-    });
-    const nomAbo = id => ((S.providers || []).find(p => p.provider_id === id) || {}).provider_name || '';
-    const logoAbo = id => ((S.providers || []).find(p => p.provider_id === id) || {}).logo_path;
-    const tete = (nom, logo, n, cls) => '<h3 class="plat-h">' + (logo ? '<img src="https://image.tmdb.org/t/p/w92' + logo + '" alt="">' : '') + '<span>' + esc(nom) + '</span><span class="cnt">' + n + '</span></h3>';
-    const grille = l => '<div class="grid">' + l.map(m => tuile({ ...m, badge: String(m.release_date).slice(0, 4) + ' · ' + m.role })).join('') + '</div>';
-    const nosAbos = S.abos.map(id => plats[id] || { p: { id, n: nomAbo(id), l: logoAbo(id) }, films: [] });
-    const avec = nosAbos.filter(x => x.films.length).sort((a, b) => b.films.length - a.films.length);
-    const sans = nosAbos.filter(x => !x.films.length && x.p.n);
-    const autres = Object.values(plats).filter(x => !S.abos.includes(x.p.id)).sort((a, b) => b.films.length - a.films.length);
-    el.innerHTML = '<div class="sec"><h3 class="titre-grp">Sur nos abonnements</h3>' +
-      (avec.length ? avec.map(x => '<div class="plat plat-abo">' + tete(x.p.n, x.p.l, x.films.length) + grille(x.films) + '</div>').join('') : '<p class="small muted">Aucun de ses films sur nos abonnements en ce moment.</p>') +
-      (sans.length ? '<p class="small muted" style="margin-top:8px">Rien sur ' + esc(sans.map(x => x.p.n).join(', ')) + '.</p>' : '') + '</div>' +
-      (autres.length ? '<div class="sec"><h3 class="titre-grp">Ailleurs</h3>' + autres.map(x => '<div class="plat">' + tete(x.p.n + (x.gratuit ? ' (gratuit)' : ''), x.p.l, x.films.length) + grille(x.films) + '</div>').join('') + '</div>' : '') +
-      (payant.length ? '<div class="sec"><div class="plat">' + tete('Location ou achat seulement', null, payant.length) + grille(payant) + '</div></div>' : '') +
-      (rien.length ? '<div class="sec"><div class="plat">' + tete('Pas dispo en streaming', null, rien.length) + grille(rien) + '</div></div>' : '');
   } catch (e) { erreur(e); }
 }
 async function suivre() {
@@ -648,8 +665,7 @@ async function openFilm(id) {
       '<div class="badges">' + badgeStatut(f) + '</div></div></div>' +
       avisBoutons('film', f.tmdb_id, mien ? (mien.vu ? 'vu' : 'envie') : null, mien && mien.avis) +
       bandeAnnonce(f.video) +
-      actionsBoutons([['pour-soiree', 'soiree', 'Soirée', f.tmdb_id], ['idee', 'proposer', 'Proposer à…', f.tmdb_id, ' data-type="film"'], ['sortie-cine-film', 'cine', 'Ciné', f.tmdb_id], ['choix-selection', 'selection', 'Sélection', f.tmdb_id]]) +
-      '<p class="small" style="margin-top:8px"><a href="https://www.allocine.fr/rechercher/?q=' + enc(f.titre) + '" target="_blank" rel="noopener">Séances sur AlloCiné</a></p>' +
+      actionsBoutons([['pour-soiree', 'soiree', 'Soirée', f.tmdb_id], ['soiree-vue-film', 'groupe', 'Vu ensemble', f.tmdb_id], ['idee', 'proposer', 'Proposer à…', f.tmdb_id, ' data-type="film"'], ['choix-selection', 'selection', 'Sélection', f.tmdb_id]]) +
       '<div id="avec-zone"></div>' +
       (f.resume ? '<p>' + esc(f.resume) + '</p>' : '') +
       '<div class="sec"><h3>Où le voir</h3>' + offresHtml(f) +
@@ -719,12 +735,13 @@ async function modalSiAbo() {
 async function renderSoirees() {
   app.innerHTML = '<div class="loader">Chargement…</div>';
   try {
-    const [actives, passees, sorties] = await Promise.all([
+    const [actives, passees, toutesIdees] = await Promise.all([
       DB.sel('soirees', 'etat=in.(' + ACTIFS.join(',') + ')&order=cree_le.desc' + TF),
       DB.sel('soirees', 'etat=eq.terminee&order=cree_le.desc&limit=80' + TF),
-      DB.sel('sorties', 'annulee=eq.false&seance=gte.' + new Date(Date.now() - 3 * 3600e3).toISOString() + '&order=seance' + TF)
+      chargerIdees()
     ]);
-    const idees = (await chargerIdees()).filter(i => i.de === S.me.id || (i.pour || []).includes(S.me.id));
+    const sorties = [];
+    const idees = toutesIdees.filter(i => i.de === S.me.id || (i.pour || []).includes(S.me.id));
     await filmsEnCache(passees.map(s => s.gagnant_tmdb).concat(sorties.map(c => c.tmdb_id)));
     const notes = passees.length ? await DB.sel('notes', 'soiree_id=in.(' + passees.map(s => s.id).join(',') + ')') : [];
     if (S.tab !== 'soirees') return;
@@ -734,7 +751,6 @@ async function renderSoirees() {
     const podium = Object.entries(victoires).sort((a, b) => b[1] - a[1]);
     const ETAT = { propositions: 'Propositions', vote: 'Vote', resultat: 'Résultat', en_cours: 'Film en cours', reserve: 'Tirage au sort' };
     app.innerHTML = '<div class="stack"><button class="btn red block" data-act="nouvelle-soiree" style="min-height:54px">Nouvelle soirée films</button>' +
-      '<div class="row" style="flex-wrap:nowrap"><button class="btn block" data-act="soiree-vue">On a regardé un film</button><button class="btn block" data-act="sortie-cine">Sortie au cinéma</button></div>' +
       '<button class="btn block" data-act="idee">' + ico('proposer') + ' Juste une idée de film à voir ensemble</button></div>' +
       (idees.length ? '<div class="sec"><h3>Idées à voir ensemble</h3><div class="stack">' + idees.slice(0, 12).map(i => '<button class="hist" data-act="ouvrir-idee" data-id="' + i.id + '">' +
         poster(((i.type === 'serie' ? S.series : S.films)[i.tmdb_id] || {}).affiche, 'w92') + '<span><b>' + esc(titreIdee(i)) + '</b><br><span class="small muted">' + esc(profil(i.de).nom) + ' → ' + esc(noms(i.pour || [])) +
@@ -742,13 +758,13 @@ async function renderSoirees() {
       (sorties.length ? '<div class="sec"><h3>Sorties cinéma</h3><div class="stack">' + sorties.map(c => '<button class="hist" data-act="sortie" data-id="' + c.id + '">' + poster((S.films[c.tmdb_id] || {}).affiche, 'w92') +
         '<span><b>' + esc((S.films[c.tmdb_id] || {}).titre || 'Film') + '</b><br><span class="small muted">' + esc(c.cinema || '') + (c.seance ? ' · ' + esc(fmtQuand(c.seance)) : '') + '</span></span></button>').join('') + '</div></div>' : '') +
       (actives.length ? '<div class="sec"><h3>En cours</h3><div class="stack">' + actives.map(s => '<button class="banner" data-act="ouvrir-soiree" data-id="' + s.id + '">' +
-        '<span style="flex:1"><b>' + ETAT[s.etat] + (s.theme ? ' · ' + esc(s.theme) : '') + '</b><span class="small">par ' + esc(profil(s.cree_par).nom) + ' · ' +
+        '<span style="flex:1"><b>' + esc(s.titre ? s.titre + ' · ' : '') + ETAT[s.etat] + (s.theme ? ' · ' + esc(s.theme) : '') + '</b><span class="small">par ' + esc(profil(s.cree_par).nom) + ' · ' +
         esc(s.date_prevue ? fmtQuand(s.date_prevue) : fmtJour(s.cree_le)) + '</span></span>›</button>').join('') + '</div></div>' : '') +
       (podium.length ? '<div class="sec"><h3>Victoires</h3><div class="who">' + podium.map(([id, n]) => '<span>' + av(profil(id)) + esc(profil(id).nom) + ' · ' + n + '</span>').join('') + '</div></div>' : '') +
       '<div class="sec"><h3>Historique</h3>' + (passees.length ? '<div class="stack">' + passees.map(s => {
         const f = S.films[s.gagnant_tmdb] || {}; const m = moy(s);
         const quand = s.date_film ? fmtJourDate(s.date_film) : fmtJour(s.cree_le);
-        const qui = s.formule === 'vue' ? 'vu sans vote' : s.formule === 'tirage' ? 'tirage au sort' : 'proposé par ' + profil(s.gagnant_profil).nom;
+        const qui = s.formule === 'vue' ? 'vu sans vote' : s.formule === 'tirage' ? 'cycle familial' : s.formule === 'dictature' ? 'imposé par ' + profil(s.gagnant_profil).nom : (s.titre ? s.titre + ' · ' : '') + 'proposé par ' + profil(s.gagnant_profil).nom;
         return '<button class="hist" data-act="ouvrir-soiree" data-id="' + s.id + '">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre || (s.formule === 'tirage' ? 'Réserve de films' : 'Film')) + '</b><br>' +
           '<span class="small muted">' + esc(quand) + ' · ' + esc(qui) + (m ? ' · ★ ' + m : '') + '</span></span></button>';
       }).join('') + '</div>' : '<p class="muted">Aucune soirée pour l\'instant.</p>') + '</div>';
@@ -761,30 +777,45 @@ async function modalNouvelleSoiree(filmInitial) {
   const ps = famille();
   await chargerSelections().catch(() => []);
   S.nouvelle = { invites: [] };
-  const d = new Date(); d.setMinutes(0, 0, 0); if (d.getHours() < 20) d.setHours(21); else d.setHours(d.getHours() + 1);
-  const local = isoJour(d) + 'T' + String(d.getHours()).padStart(2, '0') + ':00';
+  const radio = (v, t, d, on) => '<label class="opt"><input type="radio" name="formule" value="' + v + '"' + (on ? ' checked' : '') + '><span><b>' + t + '</b><br><span class="small muted">' + d + '</span></span></label>';
   openModal('<h2>Nouvelle soirée films</h2>' +
-    '<div class="sec"><h3>Quand ?</h3><input type="datetime-local" id="ns-quand" value="' + local + '"></div>' +
+    '<div class="sec types"><h3>Quel genre de soirée ?</h3><div class="stack">' +
+    radio('un_chacun', 'Un film chacun et on vote', 'Chacun propose un film, on vote 3-2-1 pour les films des autres.', true) +
+    radio('trois_films', 'Le festival de…', 'Une personne choisit trois films, les autres votent.') +
+    radio('tirage', 'Cycle familial', 'Chacun met un film dans la réserve ; à chaque soirée du cycle, on en tire un au sort.') +
+    (S.me.parent ? radio('dictature', 'Dictature parentale', 'Vous choisissez le film, pas de vote : tout le monde le regarde.') : '') +
+    '</div><div id="prop-zone" hidden style="margin-top:10px"><select id="proposeur"></select><p class="small" id="titre-festival" style="margin-top:6px"></p></div>' +
+    '<div id="dict-zone" hidden style="margin-top:10px"><div id="dict-film"></div><input type="search" id="dq" placeholder="Chercher le film imposé…" autocomplete="off"><div id="dres"></div></div></div>' +
+    '<div class="sec"><h3>Quand ? (facultatif)</h3><div class="filters"><button data-act="ns-quand" data-k="soir">Ce soir 21 h</button><button data-act="ns-quand" data-k="demain">Demain 21 h</button><button data-act="ns-quand" data-k="">Pas de date</button></div>' +
+    '<input type="datetime-local" id="ns-quand" value=""></div>' +
     '<div class="sec"><h3>Qui est là ?</h3><div class="stack">' + ps.map(p => '<label class="opt"><input type="checkbox" name="part" value="' + p.id + '"' + (p.id === S.me.id ? ' checked' : '') + '>' + av(p) + esc(p.nom) + '</label>').join('') +
     '</div><div id="invites" class="who" style="margin-top:10px"></div>' +
     '<div class="row" style="margin-top:10px;flex-wrap:nowrap"><input type="text" id="inv" placeholder="Invité·e d\'un soir (prénom)"><button class="btn" data-act="ajout-invite">Ajouter</button></div>' +
     '<p class="small muted">Après la création, tu pourras aussi envoyer un lien d\'invitation par WhatsApp.</p></div>' +
-    '<div class="sec"><h3>Thème (facultatif)</h3><input type="text" id="ns-theme" placeholder="Ex. : comédie, films des années 80…" maxlength="60">' +
+    '<div class="sec" id="theme-zone"><h3>Thème (facultatif)</h3><input type="text" id="ns-theme" placeholder="Ex. : comédie, films des années 80…" maxlength="60">' +
     (S.selections.length ? '<select id="ns-sel" style="margin-top:8px"><option value="">Pas de sélection imposée</option>' + S.selections.map(s => '<option value="' + s.id + '">Sélection : ' + esc(s.nom) + '</option>').join('') + '</select>' : '') + '</div>' +
-    '<div class="sec"><h3>Formule</h3><div class="stack">' +
-    '<label class="opt"><input type="radio" name="formule" value="un_chacun" checked><span><b>Un film chacun</b><br><span class="small muted">Chacun propose un film, on vote 3-2-1 pour les films des autres.</span></span></label>' +
-    '<label class="opt"><input type="radio" name="formule" value="trois_films"><span><b>Trois films d\'un proposeur</b><br><span class="small muted">Une personne propose trois films, les autres votent 3-2-1.</span></span></label>' +
-    '<label class="opt"><input type="radio" name="formule" value="tirage"><span><b>Tirage au sort</b><br><span class="small muted">Chacun met un film dans la réserve ; chaque soir on tire un film parmi ceux qui restent.</span></span></label>' +
-    '</div><div id="prop-zone" hidden style="margin-top:10px"><select id="proposeur"></select></div></div>' +
     '<div id="vote-zone"><div class="sec"><h3>Comment on vote ?</h3><div class="stack">' +
     '<label class="opt"><input type="radio" name="mode" value="telephones" checked><span><b>Chacun sur son téléphone</b></span></label>' +
     '<label class="opt"><input type="radio" name="mode" value="appareil"><span><b>Un seul appareil qui tourne</b></span></label></div></div>' +
     '<div class="sec"><h3>Le résultat</h3><div class="stack">' +
     '<label class="opt"><input type="radio" name="revel" value="chacun" checked><span><b>Chacun le découvre</b><br><span class="small muted">Dès que tout le monde a voté.</span></span></label>' +
     '<label class="opt"><input type="radio" name="revel" value="organisateur"><span><b>Je le révèle à tous</b><br><span class="small muted">Pour le découvrir ensemble.</span></span></label></div></div></div>' +
-    (S.filmInitial ? '<p class="small" style="margin-top:16px">Ton film proposé : <b>' + esc((S.films[S.filmInitial] || {}).titre || '') + '</b></p>' : '') +
+    '<p class="small" id="film-initial" style="margin-top:16px"></p>' +
     '<button class="btn red block" data-act="creer-soiree" style="margin-top:20px">Créer la soirée</button>');
+  $('#dq').addEventListener('input', e => { clearTimeout(S.timers.dq); const v = e.target.value; S.timers.dq = setTimeout(() => rechercheMini(v, '#dres', 'dict-choisir'), 400); });
+  if (S.filmInitial) { await getFilm(S.filmInitial).catch(() => {}); if (S.me.parent) dictChoisir(S.filmInitial, true); }
   majProposeur();
+}
+async function dictChoisir(id, silencieux) {
+  const f = await getFilm(id);
+  S.nouvelle.film = f.tmdb_id;
+  $('#dict-film').innerHTML = '<div class="hist" style="margin-bottom:8px">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b><br><span class="small muted">' + esc(annee(f)) + '</span></span></div>';
+  if (!silencieux) { $('#dres').innerHTML = ''; $('#dq').value = ''; }
+}
+function quandRapide(k) {
+  const el = $('#ns-quand'); if (!k) { el.value = ''; return; }
+  const d = new Date(); if (k === 'demain') d.setDate(d.getDate() + 1);
+  el.value = isoJour(d) + 'T21:00';
 }
 function participantsChoisis() {
   const ids = [...document.querySelectorAll('input[name=part]:checked')].map(i => ({ key: i.value, nom: profil(i.value).nom }));
@@ -792,19 +823,34 @@ function participantsChoisis() {
 }
 function majProposeur() {
   const zone = $('#prop-zone'); if (!zone) return;
-  const f = document.querySelector('input[name=formule]:checked');
-  zone.hidden = !f || f.value !== 'trois_films';
-  $('#vote-zone').hidden = f && f.value === 'tirage';
+  const f = (document.querySelector('input[name=formule]:checked') || {}).value;
+  zone.hidden = f !== 'trois_films';
+  $('#dict-zone').hidden = f !== 'dictature';
+  $('#vote-zone').hidden = f === 'tirage' || f === 'dictature';
   const sel = $('#proposeur'), cur = sel.value;
-  sel.innerHTML = participantsChoisis().map(p => '<option value="' + esc(p.key) + '">' + esc(p.nom) + ' propose</option>').join('');
+  sel.innerHTML = participantsChoisis().map(p => '<option value="' + esc(p.key) + '">' + esc(p.nom) + ' choisit les films</option>').join('');
   if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+  const nomP = (participantsChoisis().find(p => p.key === sel.value) || {}).nom || '';
+  $('#titre-festival').textContent = nomP ? 'Titre : Le festival de ' + nomP : '';
+  $('#film-initial').innerHTML = S.filmInitial && f !== 'dictature' ? 'Ton film proposé : <b>' + esc((S.films[S.filmInitial] || {}).titre || '') + '</b>' : '';
   $('#invites').innerHTML = S.nouvelle.invites.map((n, i) => '<span>' + esc(n) + ' <button data-act="suppr-invite" data-k="' + i + '" aria-label="Retirer">✕</button></span>').join('');
+}
+// Le lendemain de la date prévue : « la soirée a eu lieu ? » (envoyé seulement si elle attend encore)
+async function planifierLendemain(sid, quand, ids) {
+  if (!quand) return;
+  const d = new Date(quand); d.setDate(d.getDate() + 1); d.setHours(10, 0, 0, 0);
+  try {
+    await DB.ins('notifications', [...new Set(ids)].map(id => ({ profil_id: id, type: 'soirees', titre: 'La soirée d\'hier a eu lieu ?', corps: 'Dis-nous si vous avez regardé le film (et note-le), ou si la soirée est reportée.',
+      url: lienSoiree(sid), envoyer_apres: d.toISOString(), si_etat: 'resultat' })));
+  } catch (e) { console.warn(e); }
 }
 async function creerSoiree() {
   const parts = participantsChoisis();
   if (parts.length < 2) { toast('Il faut au moins deux participants (ou ajoute-les ensuite par lien)'); }
   const formule = document.querySelector('input[name=formule]:checked').value;
-  const mode = formule === 'tirage' ? 'telephones' : document.querySelector('input[name=mode]:checked').value;
+  const dict = formule === 'dictature';
+  if (dict && !S.nouvelle.film) { toast('Choisis le film imposé'); return; }
+  const mode = formule === 'tirage' || dict ? 'telephones' : document.querySelector('input[name=mode]:checked').value;
   const revel = document.querySelector('input[name=revel]:checked').value;
   const propKey = $('#proposeur').value;
   const quand = $('#ns-quand').value ? new Date($('#ns-quand').value).toISOString() : null;
@@ -818,13 +864,19 @@ async function creerSoiree() {
       const crees = await DB.ins('profils', invites.map((p, i) => ({ nom: p.nom, invite: true, test: TEST, couleur: COULEURS[(i + 5) % COULEURS.length] })));
       crees.forEach((c, i) => { ids[invites[i].key] = c.id; S.profils.push(c); });
     }
-    const [s] = await DB.ins('soirees', [{ cree_par: S.me.id, formule, mode_vote: mode, revelation: revel, date_prevue: quand, theme, selection_id: selection, test: TEST,
-      proposeur_id: formule === 'trois_films' ? ids[propKey] : null }]);
+    const titre = formule === 'trois_films' ? 'Le festival de ' + profil(ids[propKey]).nom : dict ? 'Dictature parentale' : formule === 'tirage' ? 'Cycle familial' : null;
+    const ligne = { cree_par: S.me.id, formule, mode_vote: mode, revelation: revel, date_prevue: quand, theme, selection_id: selection, test: TEST, titre,
+      proposeur_id: formule === 'trois_films' ? ids[propKey] : null };
+    if (dict) Object.assign(ligne, { etat: 'resultat', gagnant_tmdb: S.nouvelle.film, gagnant_profil: S.me.id, resultat: { impose: true } });
+    const [s] = await DB.ins('soirees', [ligne]);
     await DB.ins('participants', Object.values(ids).map(id => ({ soiree_id: s.id, profil_id: id })));
-    const quandTxt = quand ? fmtQuand(quand) : 'bientôt';
-    await notifier(Object.values(ids), 'Soirée films ' + quandTxt, S.me.nom + ' t\'invite' + (theme ? ' (thème : ' + theme + ')' : '') + '. ' +
-      (formule === 'trois_films' ? 'Le vote ouvrira quand les films seront choisis.' : 'Choisis ton film !'), lienSoiree(s.id));
-    if (S.filmInitial && (formule !== 'trois_films' || ids[propKey] === S.me.id)) {
+    if (dict) await DB.ins('propositions', [{ soiree_id: s.id, profil_id: S.me.id, tmdb_id: S.nouvelle.film }]);
+    const quandTxt = quand ? fmtQuand(quand) : '';
+    const ft = dict ? S.films[S.nouvelle.film].titre : '';
+    await notifier(Object.values(ids), (titre || 'Soirée films') + (quandTxt ? ' ' + quandTxt : ''), dict ? S.me.nom + ' a décidé : ce sera ' + ft + '. Pas de vote !' :
+      S.me.nom + ' t\'invite' + (theme ? ' (thème : ' + theme + ')' : '') + '. ' + (formule === 'trois_films' ? 'Le vote ouvrira quand les films seront choisis.' : 'Choisis ton film !'), lienSoiree(s.id));
+    await planifierLendemain(s.id, quand, Object.values(ids).filter(id => !profil(id).invite));
+    if (!dict && S.filmInitial && (formule !== 'trois_films' || ids[propKey] === S.me.id)) {
       await getFilm(S.filmInitial);
       await DB.ins('propositions', [{ soiree_id: s.id, profil_id: S.me.id, tmdb_id: S.filmInitial }]);
     }
@@ -833,9 +885,47 @@ async function creerSoiree() {
     openSoiree(s.id);
   } catch (e) { erreur(e); }
 }
+// « On l'a vu » : la soirée est complétée avec ses éléments prévus, les autres confirment et notent
+async function onLaVu(s, silencieux) {
+  try {
+    const f = await getFilm(s.gagnant_tmdb);
+    const parts = await DB.sel('participants', 'soiree_id=eq.' + s.id);
+    const quand = s.date_prevue && new Date(s.date_prevue) < new Date() ? new Date(s.date_prevue) : new Date(Date.now() - (f.duree || 120) * 60e3);
+    const r = await DB.upd('soirees', 'id=eq.' + s.id + '&etat=eq.resultat', { etat: 'terminee', lancee_le: quand.toISOString(), fin_prevue: new Date(quand.getTime() + (f.duree || 120) * 60e3).toISOString(),
+      date_film: isoJour(quand), resultat: Object.assign({}, s.resultat || {}, { vu_par: S.me.id }) });
+    if (!r || !r.length) { if (!silencieux) majSoiree(true); return; }
+    const autres = parts.filter(p => p.profil_id !== S.me.id && p.statut !== 'refuse').map(p => p.profil_id);
+    const famille_ = autres.filter(id => !profil(id).invite);
+    await DB.upd('participants', 'soiree_id=eq.' + s.id + '&profil_id=eq.' + S.me.id, { statut: 'confirme' });
+    if (famille_.length) await DB.upd('participants', 'soiree_id=eq.' + s.id + '&profil_id=in.(' + famille_.join(',') + ')', { statut: 'en_attente' });
+    const invites = autres.filter(id => profil(id).invite);
+    if (invites.length) await DB.upd('profils', 'id=in.(' + invites.join(',') + ')', { actif: false });
+    await DB.ups('liste', [{ profil_id: S.me.id, tmdb_id: s.gagnant_tmdb, vu: true, vu_le: quand.toISOString(), vu_avec: autres }], 'profil_id,tmdb_id');
+    S.etat[s.gagnant_tmdb] = Object.assign({}, S.etat[s.gagnant_tmdb], { vu: true }); S.mesIds.add(s.gagnant_tmdb);
+    await notifier(famille_, 'Soirée à confirmer', S.me.nom + ' dit que vous avez regardé ' + f.titre + ' ensemble. Tu confirmes et tu notes ?', lienSoiree(s.id));
+    if (!silencieux) { await majSoiree(true); modalNote(Object.assign({}, s, { etat: 'terminee' }), S.me.id, s.gagnant_tmdb); }
+  } catch (e) { erreur(e); }
+}
+function modalReporter() {
+  const s = S.D.s;
+  openModal('<h2>Soirée reportée</h2><p class="muted">Le film reste le même. Nouvelle date (facultative) :</p>' +
+    '<input type="datetime-local" id="rep-quand" value=""><button class="btn red block" style="margin-top:16px" data-act="valider-report">Reporter</button>');
+  void s;
+}
+async function validerReport() {
+  const D = S.D, s = D.s;
+  const quand = $('#rep-quand').value ? new Date($('#rep-quand').value).toISOString() : null;
+  try {
+    await DB.upd('soirees', 'id=eq.' + s.id, { date_prevue: quand });
+    await notifier(D.parts, 'Soirée reportée', S.me.nom + ' a reporté la soirée' + (quand ? ' au ' + fmtQuand(quand) : '') + '.', lienSoiree(s.id));
+    await planifierLendemain(s.id, quand, D.parts.filter(id => !profil(id).invite));
+    closeModal(); toast('Soirée reportée'); majSoiree(true);
+  } catch (e) { erreur(e); }
+}
 
 /* Soirée déjà vue */
-function modalSoireeVue() {
+function modalSoireeVue(film) {
+  if (film && typeof film === 'object') film = null;
   S.vue = { tmdb: null, etoiles: 0, jour: 'hier' };
   openModal('<h2>On a regardé un film</h2>' +
     '<div class="sec"><h3>Quel film ?</h3><div id="vue-film"></div><input type="search" id="vq" placeholder="Chercher le film…" autocomplete="off"><div id="vres"></div>' +
@@ -848,8 +938,10 @@ function modalSoireeVue() {
   $('#vq').addEventListener('input', e => { clearTimeout(S.timers.vq); const v = e.target.value; S.timers.vq = setTimeout(() => rechercheMini(v, '#vres', 'vue-choisir'), 400); });
   DB.sel('liste', 'profil_id=eq.' + S.me.id + '&vu=eq.false&select=tmdb_id,films(titre,affiche)&order=ajoute_le.desc&limit=6').then(r => {
     const el = $('#vliste'); if (!el || !r.length) return;
+    if (S.vue.tmdb) return;
     el.innerHTML = '<span class="small muted">Dans ta liste :</span>' + r.map(x => '<button class="hist" data-act="vue-choisir" data-id="' + x.tmdb_id + '">' + poster(x.films && x.films.affiche, 'w92') + '<span><b>' + esc(x.films && x.films.titre) + '</b></span></button>').join('');
   }).catch(() => {});
+  if (film) vueChoisir(film);
 }
 async function vueChoisir(id) {
   try {
@@ -885,7 +977,7 @@ async function modalConfirmer(s) {
   const parts = await DB.sel('participants', 'soiree_id=eq.' + s.id);
   S.confirm = { s, parts };
   openModal('<div style="text-align:center"><h2>Soirée à confirmer</h2>' + '<div style="width:120px;margin:12px auto">' + poster(f.affiche, 'w342') + '</div>' +
-    '<p>' + esc(profil(s.cree_par).nom) + ' dit que vous avez regardé <b>' + esc(f.titre) + '</b> le ' + esc(fmtJourDate(s.date_film || s.lancee_le)) + '.</p>' +
+    '<p>' + esc(profil((s.resultat && s.resultat.vu_par) || s.cree_par).nom) + ' dit que vous avez regardé <b>' + esc(f.titre) + '</b> le ' + esc(fmtJourDate(s.date_film || s.lancee_le)) + '.</p>' +
     '<button class="btn red block" data-act="confirmer-oui">Oui, j\'y étais</button>' +
     '<button class="btn ghost block" style="margin-top:8px" data-act="confirmer-non">Non, ce n\'était pas moi</button></div>');
 }
@@ -936,6 +1028,13 @@ async function majSoiree(force) {
     S.soireeSig = sig; S.D = D;
     renderSoiree(D);
     autoAvance(D);
+    if (S.voterDirect === D.s.id) {
+      S.voterDirect = null;
+      if (D.s.etat === 'vote' && D.s.mode_vote === 'telephones' && !S.modalOpen) {
+        const att = Logic.votantsAttendus(D.s, D.parts, candidatsDe(D));
+        if (att.includes(S.me.id) && !D.votes.some(v => v.tour === D.s.tour && v.votant_id === S.me.id)) modalVote(S.me.id);
+      }
+    }
   } catch (e) { console.warn(e); }
 }
 // Quand toutes les propositions sont là : ouverture du vote (ou de la réserve) et notification
@@ -971,16 +1070,16 @@ function lienInvitation(s) {
 function renderSoiree(D) {
   const s = D.s;
   if (!s) { app.innerHTML = '<div class="empty">Soirée introuvable.</div>'; return; }
-  const vue = s.formule === 'vue', tir = s.formule === 'tirage';
-  const etapes = tir ? ['propositions', 'reserve'] : ['propositions', 'vote', 'resultat', 'en_cours'];
+  const vue = s.formule === 'vue', tir = s.formule === 'tirage', dict = s.formule === 'dictature';
+  const etapes = tir ? ['propositions', 'reserve'] : dict ? ['resultat'] : ['propositions', 'vote', 'resultat'];
   const idx = s.etat === 'terminee' ? 9 : etapes.indexOf(s.etat);
-  const titre = vue ? 'Soirée vue' : { propositions: tir ? 'La réserve' : 'Propositions', vote: s.tour > 1 ? 'Revote — tour ' + s.tour : 'Vote', resultat: 'Résultat', en_cours: 'Bon film !', reserve: 'Tirage au sort', terminee: 'Soirée terminée', annulee: 'Soirée annulée' }[s.etat];
-  const formule = vue ? 'Sans vote' : tir ? 'Tirage au sort' : s.formule === 'un_chacun' ? 'Un film chacun' : 'Trois films de ' + esc(profil(s.proposeur_id).nom);
+  const titre = vue ? 'Soirée vue' : { propositions: tir ? 'La réserve' : 'Propositions', vote: s.tour > 1 ? 'Revote — tour ' + s.tour : 'Vote', resultat: dict ? 'Le film imposé' : 'Résultat', en_cours: 'Bon film !', reserve: 'Tirage au sort', terminee: 'Soirée terminée', annulee: 'Soirée annulée' }[s.etat];
+  const formule = vue ? 'Sans vote' : tir ? 'Cycle familial' : dict ? 'Dictature parentale' : s.formule === 'un_chacun' ? 'Un film chacun et on vote' : esc(s.titre || 'Le festival de ' + profil(s.proposeur_id).nom);
   let html = '<div class="row"><button class="btn ghost" data-act="tab" data-k="soirees">← Soirées</button><span class="spacer"></span>' +
-    '<span class="small muted">' + formule + (vue || tir ? '' : ' · ' + (s.mode_vote === 'appareil' ? 'un appareil' : 'téléphones')) + '</span></div>' +
+    '<span class="small muted">' + formule + (vue || tir || dict ? '' : ' · ' + (s.mode_vote === 'appareil' ? 'un appareil' : 'téléphones')) + '</span></div>' +
     '<h1 style="margin-top:14px">' + titre + '</h1><div class="small muted">' + esc(vue ? fmtJourDate(s.date_film) : s.date_prevue ? fmtQuand(s.date_prevue) : fmtJour(s.cree_le)) +
     (s.theme ? ' · thème : ' + esc(s.theme) : '') + '</div>' +
-    (vue ? '' : '<div class="step">' + etapes.map((e, i) => '<i class="' + (i <= idx ? 'on' : '') + '"></i>').join('') + '</div>');
+    (vue || dict ? '' : '<div class="step">' + etapes.map((e, i) => '<i class="' + (i <= idx ? 'on' : '') + '"></i>').join('') + '</div>');
   if (!vue && ['propositions', 'vote', 'reserve'].includes(s.etat)) {
     html += '<a class="btn ghost block" href="' + esc(lienInvitation(s)) + '" target="_blank" rel="noopener" style="margin-bottom:14px">Inviter par WhatsApp</a>';
     if (!D.parts.includes(S.me.id) && ['propositions', 'reserve'].includes(s.etat) && s.mode_vote !== 'appareil')
@@ -1021,7 +1120,7 @@ function phaseVote(D) {
   const ontVote = new Set(D.votes.filter(v => v.tour === s.tour).map(v => v.votant_id));
   const A = acteurs(D).filter(id => attendus.includes(id) && !ontVote.has(id));
   let html = (s.tour > 1 ? '<p class="muted">Égalité au tour précédent : on revote entre les ex-aequo.</p>' : '') +
-    '<div class="stack">' + cands.map(p => candCard(p)).join('') + '</div>' +
+    '<div class="stack">' + cands.map(p => candCard(p, acteurs(D).includes(p.profil_id) ? '<span class="btn ghost" data-act="proposer" data-p="' + p.profil_id + '" data-r="' + p.id + '">Changer</span>' : '')).join('') + '</div>' +
     '<div class="sec"><h3>' + [...ontVote].filter(id => attendus.includes(id)).length + ' / ' + attendus.length + ' ont voté</h3><div class="who">' +
     attendus.map(id => '<span class="' + (ontVote.has(id) ? 'done' : '') + '">' + av(profil(id)) + esc(profil(id).nom) + '</span>').join('') + '</div></div>';
   if (A.length) html += '<div class="stack" style="margin-top:16px">' + A.map(id => '<button class="btn red block" style="min-height:52px" data-act="voter" data-p="' + id + '">' +
@@ -1039,12 +1138,16 @@ function phaseResultat(D) {
   const s = D.s, r = s.resultat || {};
   const f = S.films[s.gagnant_tmdb] || {};
   let html = '<div class="winner">' + poster(f.affiche, 'w342') + '<div><div class="small" style="font-weight:600;letter-spacing:2px;text-transform:uppercase">Le film du soir</div>' +
-    '<h2 style="margin-top:6px">' + esc(f.titre) + '</h2><div class="small">proposé par ' + esc(profil(s.gagnant_profil).nom) + '</div>' +
+    '<h2 style="margin-top:6px">' + esc(f.titre) + '</h2><div class="small">' + (r.impose ? 'imposé par ' : 'proposé par ') + esc(profil(s.gagnant_profil).nom) + '</div>' +
     (r.tirage ? '<div class="small">départagé par tirage au sort</div>' : '') +
     (f.video ? '<button class="btn" style="margin-top:10px;background:var(--bg)" data-act="film" data-id="' + f.tmdb_id + '">Fiche et bande-annonce</button>' : '') + '</div></div>';
-  html += classementHtml(D);
+  const moi = D.parts.includes(S.me.id) || s.mode_vote === 'appareil';
+  const passee = s.date_prevue && new Date(s.date_prevue) < new Date();
+  if (moi && passee) html += '<div class="sec" style="text-align:center"><h3>La soirée a eu lieu ?</h3><div class="row" style="flex-wrap:nowrap"><button class="btn red block" data-act="on-la-vu">Oui, on l\'a vu</button>' +
+    '<button class="btn ghost block" data-act="reporter">Reportée</button></div></div>';
+  if (!r.impose) html += classementHtml(D);
   html += '<div class="sec"><h3>Où le regarder</h3>' + offresHtml(f, true) + '<p class="small"><a href="' + esc(lienOffres(f)) + '" target="_blank" rel="noopener">Toutes les offres</a></p></div>';
-  if (D.parts.includes(S.me.id) || s.mode_vote === 'appareil') html += '<button class="btn red block" style="margin-top:16px;min-height:54px" data-act="lancer-film">▶ On lance le film !</button>';
+  if (moi && !passee) html += '<p style="text-align:center;margin-top:16px"><button class="lien" data-act="on-la-vu">On l\'a regardé</button> · <button class="lien" data-act="reporter">' + (s.date_prevue ? 'Reporter' : 'Fixer une date') + '</button></p>';
   return html;
 }
 function classementHtml(D) {
@@ -1098,11 +1201,11 @@ function phaseReserve(D) {
     html += '<div class="winner">' + poster(f.affiche, 'w342') + '<div><div class="small" style="font-weight:600;letter-spacing:2px;text-transform:uppercase">Tiré au sort ce soir</div>' +
       '<h2 style="margin-top:6px">' + esc(f.titre) + '</h2><div class="small">proposé par ' + esc(profil(dernier.profil_id).nom) + '</div></div></div>' +
       '<div class="sec"><h3>Où le regarder</h3>' + offresHtml(f, true) + '</div>' +
-      '<button class="btn red block" style="min-height:54px" data-act="lancer-tirage" data-id="' + dernier.id + '">▶ On lance le film !</button>';
+      '<button class="btn red block" style="min-height:54px" data-act="lancer-tirage" data-id="' + dernier.id + '">On l\'a regardé</button>';
   } else if (s.etat === 'reserve' && restantes.length) {
     html += '<div class="winner" style="grid-template-columns:1fr;text-align:center"><div><h2>' + restantes.length + ' film' + (restantes.length > 1 ? 's' : '') + ' dans la réserve</h2>' +
       '<p class="small">Les films restants sont cachés jusqu\'au tirage.</p>' +
-      (D.parts.includes(S.me.id) ? '<button class="btn" style="background:var(--ink);color:var(--bg);margin-top:8px" data-act="tirer">Tirer le film du soir</button>' : '') + '</div></div>';
+      (D.parts.includes(S.me.id) ? '<button class="btn" style="background:var(--ink);color:var(--bg);margin-top:8px" data-act="tirer">Tirer le film de cette soirée</button>' : '') + '</div></div>';
     const mien = restantes.find(p => p.profil_id === S.me.id);
     if (mien) html += '<div class="sec"><h3>Ton film dans la réserve</h3>' + candCard(mien, '<span class="btn ghost" data-act="proposer" data-p="' + S.me.id + '">Changer</span>') + '</div>';
   }
@@ -1118,22 +1221,26 @@ function phaseReserve(D) {
 }
 
 /* Proposer un film (avec suggestions et filtres) */
-async function modalProposer(pid) {
+async function modalProposer(pid, remplace) {
   const D = S.D, p = profil(pid), s = D.s;
-  S.prop = { pid, duree: 0, age: false, rows: [], scores: {} };
-  openModal('<h2>Proposition de ' + esc(p.nom) + '</h2>' +
-    '<input type="search" id="pq" placeholder="Chercher un autre film…" style="margin-top:14px" autocomplete="off"><div id="pres"></div>' +
+  S.prop = { pid, duree: 0, age: false, rows: [], scores: {}, fam: [], remplace: remplace || null };
+  openModal('<h2>' + (s.etat === 'vote' ? 'Changer le film de ' : 'Proposition de ') + esc(p.nom) + '</h2>' +
+    (s.etat === 'vote' ? '<p class="small muted">Les votes déjà faits seront annulés et tout le monde sera prévenu qu\'il faut revoter.</p>' : '') +
+    '<input type="search" id="pq" placeholder="Chercher n\'importe quel film…" style="margin-top:14px" autocomplete="off"><div id="pres"></div>' +
     '<div class="filters" style="margin-top:12px"><button data-act="pf-duree" data-k="0" class="on">Toutes durées</button><button data-act="pf-duree" data-k="105">≤ 1 h 45</button><button data-act="pf-duree" data-k="120">≤ 2 h</button>' +
     '<button data-act="pf-age">Adapté aux -12 ans</button></div>' +
     '<div id="psel"></div><div id="psug"></div>' +
     (p.invite ? '' : '<div class="sec"><div class="row"><h3 class="spacer">Sa liste</h3><label class="small"><input type="checkbox" id="pdispo" checked> dispo seulement</label></div><div id="pliste" class="stack"><div class="loader">…</div></div></div>'));
-  $('#pq').addEventListener('input', e => { clearTimeout(S.timers.pq); const v = e.target.value; S.timers.pq = setTimeout(() => rechercheMini(v, '#pres', 'choisir-prop', pid), 400); });
+  $('#pq').addEventListener('input', e => { clearTimeout(S.timers.pq); const v = e.target.value; S.timers.pq = setTimeout(() => rechercheProp(v, pid), 350); });
   try {
     const autres = D.parts.filter(x => x !== pid);
-    const [rows, selFilms] = await Promise.all([
+    const [rows, selFilms, fam] = await Promise.all([
       p.invite ? Promise.resolve([]) : DB.sel('liste', 'profil_id=eq.' + pid + '&vu=eq.false&select=*,films(*)'),
-      s.selection_id ? DB.sel('selection_films', 'selection_id=eq.' + s.selection_id + '&select=*,films(*)') : Promise.resolve([])
+      s.selection_id ? DB.sel('selection_films', 'selection_id=eq.' + s.selection_id + '&select=*,films(*)') : Promise.resolve([]),
+      DB.sel('liste', 'vu=eq.false&select=profil_id,tmdb_id,films(*)')
     ]);
+    S.prop.fam = fam.filter(r => r.films && famille().some(x => x.id === r.profil_id));
+    S.prop.fam.forEach(r => { S.films[r.tmdb_id] = S.films[r.tmdb_id] || r.films; });
     rows.concat(selFilms).forEach(r => { if (r.films) S.films[r.tmdb_id] = r.films; });
     S.prop.rows = rows; S.prop.sel = selFilms;
     if (rows.length && autres.length) {
@@ -1172,11 +1279,38 @@ function drawPropositions() {
   const liste = P.rows.filter(r => (!seul || dispo(S.films[r.tmdb_id])) && filtreProp(S.films[r.tmdb_id])).sort((a, b) => statut(S.films[a.tmdb_id]).rang - statut(S.films[b.tmdb_id]).rang);
   el.innerHTML = liste.length ? liste.map(r => ligneProp(S.films[r.tmdb_id], pid)).join('') : '<p class="muted">Rien ici. Décoche « dispo seulement », change les filtres ou cherche un film.</p>';
 }
+const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+async function rechercheProp(q, pid) {
+  const el = $('#pres'); if (!el) return;
+  if (q.trim().length < 2) { el.innerHTML = ''; return; }
+  const n = norm(q), par = {};
+  (S.prop.fam || []).filter(r => norm(r.films.titre).includes(n)).forEach(r => { (par[r.tmdb_id] = par[r.tmdb_id] || []).push(r.profil_id); });
+  const ids = Object.keys(par).map(Number).sort((a, b) => (par[b].includes(pid) - par[a].includes(pid)) || par[b].length - par[a].length);
+  const html1 = ids.length ? '<div class="sec"><h3>Dans vos listes</h3><div class="stack">' + ids.slice(0, 8).map(id => ligneProp(S.films[id], pid, '<span class="badge b-gratuit">Liste de ' + esc(noms(par[id])) + '</span>')).join('') + '</div></div>' : '';
+  el.innerHTML = html1 + '<div class="sec"><h3>Tous les films</h3><div class="loader">…</div></div>';
+  try {
+    const r = await TMDB('/search/movie', { query: q, include_adult: 'false' });
+    if ($('#pq').value !== q) return;
+    el.innerHTML = html1 + '<div class="sec"><h3>Tous les films</h3><div class="stack">' + (r.results || []).filter(m => !par[m.id]).slice(0, 8).map(m => '<button class="hist" data-act="choisir-prop" data-id="' + m.id + '" data-p="' + esc(pid) + '">' +
+      poster(m.poster_path, 'w92') + '<span><b>' + esc(m.title) + '</b><br><span class="small muted">' + esc(String(m.release_date || '').slice(0, 4)) + '</span></span></button>').join('') + '</div></div>';
+  } catch (e) { erreur(e); }
+}
+async function changerPendantVote(D, tmdbId, pid) {
+  const s = D.s;
+  const old = D.props.find(p => p.id === S.prop.remplace) || D.props.find(p => p.profil_id === pid && (s.candidats || []).includes(p.id));
+  if (!old) { toast('Proposition introuvable'); return; }
+  const f = await getFilm(tmdbId);
+  await DB.upd('propositions', 'id=eq.' + old.id, { tmdb_id: tmdbId });
+  await DB.del('votes', 'soiree_id=eq.' + s.id + '&tour=eq.' + s.tour);
+  await notifier(D.parts, profil(pid).nom + ' a changé son film', 'Nouveau film : ' + f.titre + '. Les votes sont remis à zéro : il faut revoter.', lienSoiree(s.id));
+  closeModal(); toast('Film changé, les votes repartent à zéro'); majSoiree(true);
+}
 async function choisirProp(tmdbId, pid, Dx) {
   const D = Dx || S.D, s = D.s;
   tmdbId = +tmdbId;
   if (D.props.some(p => p.tmdb_id === tmdbId && p.profil_id !== pid)) { toast('Ce film est déjà proposé'); return; }
   try {
+    if (s.etat === 'vote') return await changerPendantVote(D, tmdbId, pid);
     await getFilm(tmdbId);
     if (s.formule !== 'trois_films') {
       const tires = D.tirages.map(t => t.proposition_id);
@@ -1257,13 +1391,14 @@ async function tirer() {
 }
 async function lancerTirage(id) {
   const D = S.D, t = D.tirages.find(x => x.id === id), f = S.films[t.tmdb_id] || {};
-  const now = Date.now(), fin = new Date(now + (f.duree || 120) * 60e3);
+  const fin = Date.now(), now = fin - (f.duree || 120) * 60e3;
   try {
-    await DB.upd('tirages', 'id=eq.' + id, { lancee_le: new Date(now).toISOString(), fin_prevue: fin.toISOString() });
-    await notifier(D.parts, 'Alors, ce film ?', 'Note ' + f.titre + ' dans Soirée films.', lienSoiree(D.s.id), 'soirees', new Date(fin.getTime() + 30 * 60e3).toISOString());
+    await DB.upd('tirages', 'id=eq.' + id, { lancee_le: new Date(now).toISOString(), fin_prevue: new Date(fin).toISOString() });
+    await notifier(D.parts, 'Alors, ce film ?', S.me.nom + ' dit que vous avez regardé ' + f.titre + '. Note-le dans Soirée films.', lienSoiree(D.s.id));
     await DB.upd('liste', 'tmdb_id=eq.' + t.tmdb_id + '&profil_id=in.(' + D.parts.join(',') + ')', { vu: true, vu_le: new Date(now).toISOString() });
     if (D.tirages.length >= D.props.length) await DB.upd('soirees', 'id=eq.' + D.s.id, { etat: 'terminee' });
-    majSoiree(true);
+    await majSoiree(true);
+    modalNote(D.s, S.me.id, t.tmdb_id);
   } catch (e) { erreur(e); }
 }
 
@@ -1461,9 +1596,12 @@ async function majAbo(el) {
 function modalProfil(id) {
   const invitation = !id && !S.me && PARAMS.get('s');
   const p = id ? profil(id) : { nom: '', couleur: COULEURS[S.profils.length % COULEURS.length] };
-  S.edition = { id, couleur: p.couleur, invitation };
+  S.edition = { id, couleur: p.couleur, invitation, image: undefined, base: p };
   openModal('<h2>' + (id ? 'Modifier le profil' : invitation ? 'Bienvenue !' : 'Nouveau profil') + '</h2>' +
     '<input type="text" id="pnom" placeholder="Prénom" value="' + esc(p.nom) + '" style="margin-top:14px" maxlength="30">' +
+    '<div class="sec"><h3>Mon image</h3><div class="row" style="flex-wrap:nowrap;align-items:center"><span id="img-ap">' + av(p, 'big') + '</span>' +
+    '<div class="filters" style="margin:0"><button data-act="img-film">Image de film</button><button data-act="img-photo">Photo</button><button data-act="img-init">Initiale</button></div></div>' +
+    '<input type="file" id="img-file" accept="image/*" hidden><div id="img-zone"></div></div>' +
     '<div class="sec"><h3>Couleur</h3><div class="colors">' + COULEURS.map(c => '<button data-act="couleur" data-k="' + c + '" class="' + (c === p.couleur ? 'on' : '') + '" style="background:' + c + '" aria-label="Couleur"></button>').join('') + '</div></div>' +
     (invitation ? '<label class="opt" style="margin-top:12px"><input type="checkbox" id="pperm"> Je fais partie de la famille (profil permanent)</label>' : '') +
     '<button class="btn red block" data-act="sauver-profil" style="margin-top:20px">' + (invitation ? 'Rejoindre la soirée' : 'Enregistrer') + '</button>' +
@@ -1475,11 +1613,13 @@ async function sauverProfil() {
   const e = S.edition;
   try {
     if (e.id) {
-      const [p] = await DB.upd('profils', 'id=eq.' + e.id, { nom, couleur: e.couleur });
+      const patch = { nom, couleur: e.couleur };
+      if (e.image !== undefined) { patch.image = e.image; patch.prefs = Object.assign({}, profil(e.id).prefs || {}, { imgInit: true }); }
+      const [p] = await DB.upd('profils', 'id=eq.' + e.id, patch);
       Object.assign(profil(e.id), p);
     } else {
       const invite = e.invitation && !($('#pperm') && $('#pperm').checked);
-      const [p] = await DB.ins('profils', [{ nom, couleur: e.couleur, invite, test: TEST }]);
+      const [p] = await DB.ins('profils', [Object.assign({ nom, couleur: e.couleur, invite, test: TEST }, e.image ? { image: e.image } : {})]);
       S.profils.push(p);
       if (e.invitation) {
         await DB.ins('participants', [{ soiree_id: PARAMS.get('s'), profil_id: p.id }]).catch(() => {});
@@ -1489,6 +1629,71 @@ async function sauverProfil() {
     closeModal();
     if (!S.me) showProfils(); else { $('#me-chip').innerHTML = av(S.me) + '<span>' + esc(S.me.nom) + '</span>'; if (S.tab === 'reglages') renderReglages(); }
   } catch (err) { erreur(err); }
+}
+function majApercu() {
+  const e = S.edition;
+  $('#img-ap').innerHTML = av(Object.assign({}, e.base, { couleur: e.couleur, nom: $('#pnom').value || e.base.nom, image: e.image !== undefined ? e.image : e.base.image }), 'big');
+}
+function imgFilm() {
+  $('#img-zone').innerHTML = '<input type="search" id="img-q" placeholder="Film ou série (ex. Retour vers le futur)" style="margin-top:10px" autocomplete="off"><div id="img-res"></div>';
+  $('#img-q').focus();
+  $('#img-q').addEventListener('input', ev => { clearTimeout(S.timers.iq2); const v = ev.target.value; S.timers.iq2 = setTimeout(async () => {
+    const el = $('#img-res'); if (!el || v.trim().length < 2) return;
+    const r = await TMDB('/search/multi', { query: v, include_adult: 'false' });
+    el.innerHTML = '<div class="stack" style="margin-top:8px">' + (r.results || []).filter(m => m.media_type === 'movie' || m.media_type === 'tv').slice(0, 6).map(m =>
+      '<button class="hist" data-act="img-titre" data-type="' + m.media_type + '" data-id="' + m.id + '">' + poster(m.poster_path, 'w92') + '<span><b>' + esc(m.title || m.name) + '</b><br><span class="small muted">' +
+      esc(String(m.release_date || m.first_air_date || '').slice(0, 4)) + '</span></span></button>').join('') + '</div>';
+  }, 350); });
+}
+async function imgTitre(type, id) {
+  const el = $('#img-res'); el.innerHTML = '<div class="loader">…</div>';
+  try {
+    const r = await TMDB('/' + type + '/' + id + '/images', { include_image_language: 'fr,en,null' });
+    const l = (r.posters || []).slice(0, 8).map(x => 'https://image.tmdb.org/t/p/w185' + x.file_path).concat((r.backdrops || []).slice(0, 16).map(x => 'https://image.tmdb.org/t/p/w300' + x.file_path));
+    el.innerHTML = l.length ? '<p class="small muted" style="margin-top:8px">Touche l\'image qui te ressemble :</p><div class="imgs">' + l.map(u => '<button data-act="img-pick" data-v="' + esc(u) + '"><img src="' + esc(u) + '" alt="" loading="lazy"></button>').join('') + '</div>'
+      : '<p class="muted">Pas d\'image trouvée.</p>';
+  } catch (e) { erreur(e); }
+}
+function imgFichier(file) {
+  if (!file) return;
+  const rd = new FileReader();
+  rd.onload = () => { const im = new Image(); im.onload = () => {
+    const c = document.createElement('canvas'), t = 192; c.width = c.height = t;
+    const m = Math.min(im.width, im.height);
+    c.getContext('2d').drawImage(im, (im.width - m) / 2, (im.height - m) / 2, m, m, 0, 0, t, t);
+    S.edition.image = c.toDataURL('image/jpeg', 0.8); majApercu();
+  }; im.src = rd.result; };
+  rd.readAsDataURL(file);
+}
+const IMG_DEF = { David: ['movie', 'Retour vers le futur', '1985'], Paul: ['movie', 'Flow', '2024'], Marianne: ['movie', 'Dirty Dancing', '1987'], Anna: ['movie', 'Hunger Games', '2012'], Lucien: ['tv', 'Blue Eye Samurai'] };
+async function imagesParDefaut() {
+  for (const p of S.profils) {
+    const def = IMG_DEF[String(p.nom).replace(/_test$/, '')];
+    if (!def || p.image || (p.prefs || {}).imgInit) continue;
+    try {
+      const r = await TMDB('/search/' + def[0], Object.assign({ query: def[1] }, def[2] ? { year: def[2] } : {}));
+      const path = ((r.results || [])[0] || {}).poster_path; if (!path) continue;
+      const [n] = await DB.upd('profils', 'id=eq.' + p.id, { image: path, prefs: Object.assign({}, p.prefs || {}, { imgInit: true }) });
+      Object.assign(p, n || { image: path });
+    } catch (e) { console.warn(e); }
+  }
+  if (S.me) $('#me-chip').innerHTML = av(S.me) + '<span>' + esc(S.me.nom) + '</span>';
+  stripTest();
+}
+// Version de test : passer d'un profil test à l'autre d'un toucher
+function stripTest() {
+  const el = $('#test-strip'); if (!el) return;
+  if (!TEST || !S.me) { el.innerHTML = ''; return; }
+  el.innerHTML = S.profils.filter(p => p.test && p.actif && !p.invite).map(p => '<button class="' + (p.id === S.me.id ? 'on' : '') + '" data-act="test-moi" data-id="' + p.id + '" title="' + esc(p.nom) + '">' + av(p) + '</button>').join('');
+}
+async function devenir(id) {
+  const p = profil(id); if (!p.id || p.id === S.me.id) return;
+  S.me = p; store.set('sf_me', p.id);
+  $('#me-chip').innerHTML = av(S.me) + '<span>' + esc(S.me.nom) + '</span>';
+  stripTest(); closeModal();
+  await chargerMesIds();
+  if (S.tab === 'soiree') majSoiree(true); else go(S.tab);
+  veille(); toast('Tu es ' + p.nom);
 }
 async function archiverProfil() {
   try { await DB.upd('profils', 'id=eq.' + S.edition.id, { actif: false }); profil(S.edition.id).actif = false; closeModal(); renderReglages(); } catch (e) { erreur(e); }
@@ -1516,6 +1721,7 @@ async function avisFilm(id, k) {
   try {
     await appliquerAvisFilm(id, k);
     majQA('film', id);
+    if (k === 'vu' && etatOn('film', id, 'vu')) apresVu(id);
     if (S.actionsOuvert) { closeModal(); toast(etatOn('film', id, k) ? LIB[k] + ' ✓' : 'Retiré'); } else openFilm(id);
     if (S.tab === 'liste' && S.vueListe === 'liste') renderListe();
   } catch (e) { erreur(e); }
@@ -1526,9 +1732,10 @@ async function renderAccueil() {
   app.innerHTML = '<div class="loader">Chargement…</div>';
   try {
     const depuis = new Date(Date.now() - 14 * 864e5).toISOString();
-    const [liste, groupes] = await Promise.all([
+    const [liste, groupes, enCours] = await Promise.all([
       DB.sel('liste', 'profil_id=eq.' + S.me.id + '&select=*,films(*)&order=ajoute_le.desc'),
-      DB.sel('series_groupes', 'actif=eq.true&select=*,series(*)' + TF)
+      DB.sel('series_groupes', 'actif=eq.true&select=*,series(*)' + TF),
+      DB.sel('soirees', 'etat=in.(' + ACTIFS.join(',') + ')&select=id' + TF)
     ]);
     liste.forEach(r => { if (r.films) S.films[r.tmdb_id] = r.films; });
     S.liste = liste; S.mesIds = new Set(liste.map(r => r.tmdb_id));
@@ -1539,6 +1746,7 @@ async function renderAccueil() {
     mesGroupes.forEach(g => { S.series[g.tmdb_id] = g.series; });
     const dispoListe = envies.filter(r => dispo(S.films[r.tmdb_id])).slice(0, 6);
     app.innerHTML = '<h1 style="margin-bottom:4px">Bonjour ' + esc(S.me.nom) + '</h1>' +
+      (enCours.length ? '' : '<button class="btn red block" style="margin-top:12px;min-height:50px" data-act="nouvelle-soiree">' + ico('soiree') + ' Lancer une soirée films</button>') +
 
       (mesGroupes.length ? '<div class="sec"><h3>Mes séries</h3><div class="stack">' + mesGroupes.map(g => carteGroupe(g)).join('') + '</div></div>' : '') +
       (histo.length ? '<div class="sec"><h3>Ça a bougé dans ma liste</h3><div class="stack">' + histo.map(h => { const f = S.films[h.tmdb_id] || {};
@@ -1587,27 +1795,26 @@ async function chargerRecos() {
     Object.entries(fam).forEach(([id, qui]) => { const ps = Object.keys(qui); ajoute(id, (ps.length > 1 ? noms(ps) + ' ont aimé' : noms(ps) + (qui[ps[0]] >= 5 ? ' a adoré' : ' a aimé')), 10 + 3 * ps.length); });
     const graines = [...new Set(mesListe.filter(r => r.avis === 'aime').map(r => r.tmdb_id).concat(mesNotes.map(n => n.tmdb_id)))].slice(0, 3);
     await filmsEnCache(graines.concat(Object.keys(fam).map(Number)));
-    for (const g of graines) {
-      try {
-        const r = await TMDB('/movie/' + g + '/recommendations');
-        (r.results || []).slice(0, 8).forEach((m, i) => ajoute(m.id, 'Parce que tu as aimé ' + ((S.films[g] || {}).titre || 'un film'), 6 - i * 0.5, m));
-      } catch (e) { /* rien */ }
-    }
+    const recs = await Promise.all(graines.map(g => TMDB('/movie/' + g + '/recommendations').catch(() => ({}))));
+    graines.forEach((g, k) => (recs[k].results || []).slice(0, 8).forEach((m, i) => ajoute(m.id, 'Parce que tu as aimé ' + ((S.films[g] || {}).titre || 'un film'), 6 - i * 0.5, m)));
     const top = Object.values(cand).sort((a, b) => b.score - a.score).slice(0, 8);
-    for (const c of top) {
+    await Promise.all(top.map(async c => {
       try {
         if (!S.films[c.id]) { const w = await TMDB('/movie/' + c.id + '/watch/providers'); c.offres = compactOffres(w.results && w.results.FR); }
         else c.offres = S.films[c.id].offres;
       } catch (e) { c.offres = {}; }
       c.st = statut({ offres: c.offres, sortie: (c.base && c.base.release_date) || (S.films[c.id] || {}).sortie });
-    }
+    }));
     const liste = top.sort((a, b) => (a.st.rang - b.st.rang) || (b.score - a.score)).slice(0, 5);
     if (!$('#reco')) return;
     $('#reco').innerHTML = liste.length ? '<div class="stack">' + liste.map(c => {
       const f = S.films[c.id] || {}, titre = f.titre || (c.base && c.base.title), aff = f.affiche || (c.base && c.base.poster_path);
       return '<div class="reco"><button class="hist" data-act="film" data-id="' + c.id + '">' + poster(aff, 'w92') + '<span><b>' + esc(titre) + '</b><br><span class="small">' + esc(c.raisons.slice(0, 2).join(' · ')) +
         '</span><span class="badges"><span class="badge ' + BCLS[c.st.code] + '">' + esc(c.st.label) + '</span>' + c.st.provs.slice(0, 3).map(logo).join('') + '</span></span></button>' +
-        '<div class="reco-actions"><button class="btn" data-act="reco-envie" data-id="' + c.id + '">+ Envie</button><button class="btn ghost" data-act="ecarter" data-id="' + c.id + '">Pas pour moi</button></div></div>';
+        '<div class="reco-ic"><button data-act="reco-envie" data-id="' + c.id + '" title="Il me fait envie" aria-label="Il me fait envie">' + ico('pouce') + '</button>' +
+        '<button data-act="reco-avis" data-k="vu" data-id="' + c.id + '" title="Déjà vu" aria-label="Déjà vu">' + ico('vu') + '</button>' +
+        '<button data-act="reco-avis" data-k="aime" data-id="' + c.id + '" title="Vu et aimé" aria-label="Vu et aimé">' + ico('aime') + '</button>' +
+        '<button data-act="ecarter" data-id="' + c.id + '" title="Pas pour moi" aria-label="Pas pour moi">' + ico('pouce_bas') + '</button></div></div>';
     }).join('') + '</div>' : '<p class="muted">Marque des films « Aimé » ou note-les après vos soirées : les recommandations apparaîtront ici, avec leur raison.</p>';
   } catch (e) { if ($('#reco')) $('#reco').innerHTML = '<p class="muted">Recommandations indisponibles pour l\'instant.</p>'; console.warn(e); }
 }
@@ -1822,7 +2029,7 @@ async function modalActions(type, id) {
     const tete = '<div class="mini">' + poster(o.affiche, 'w92') + '<div><b>' + esc(o.titre) + '</b><div class="small muted">' + (type === 'serie' ? 'Série' : [annee(o), duree(o.duree)].filter(Boolean).join(' · ')) + '</div></div></div>';
     setSheet(tete + avisBoutons(type, id, e ? (type === 'film' ? (e.vu ? 'vu' : 'envie') : e.statut) : null, e && e.avis) +
       (type === 'film'
-        ? actionsBoutons([['pour-soiree', 'soiree', 'Soirée', id], ['idee', 'proposer', 'Proposer à…', id, ' data-type="film"'], ['sortie-cine-film', 'cine', 'Ciné', id], ['choix-selection', 'selection', 'Sélection', id], ['film', 'fiche', 'Fiche', id]])
+        ? actionsBoutons([['pour-soiree', 'soiree', 'Soirée', id], ['soiree-vue-film', 'groupe', 'Vu ensemble', id], ['idee', 'proposer', 'Proposer à…', id, ' data-type="film"'], ['choix-selection', 'selection', 'Sélection', id], ['film', 'fiche', 'Fiche', id]])
         : actionsBoutons([['serie-groupe', 'groupe', 'Ensemble', id], ['idee', 'proposer', 'Proposer à…', id, ' data-type="serie"'], ['serie', 'fiche', 'Fiche', id]])));
   } catch (e) { erreur(e); }
 }
@@ -1862,6 +2069,8 @@ const ICO = {
   plus: '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
   ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   suivre: '<circle cx="10" cy="8.5" r="3.5"/><path d="M3.5 20c0-3.8 3-6 6.5-6s6.5 2.2 6.5 6M19 6.5v6M16 9.5h6"/>',
+  pouce: '<path d="M7.5 10.5v9h-3v-9z"/><path d="M7.5 10.5l3.6-6.2a1.6 1.6 0 0 1 2.9 1.2l-.9 3.5h5a1.8 1.8 0 0 1 1.8 2.1l-1.2 6.5a1.8 1.8 0 0 1-1.8 1.4H7.5"/>',
+  pouce_bas: '<path d="M7.5 13.5v-9h-3v9z"/><path d="M7.5 13.5l3.6 6.2a1.6 1.6 0 0 0 2.9-1.2l-.9-3.5h5a1.8 1.8 0 0 0 1.8-2.1l-1.2-6.5a1.8 1.8 0 0 0-1.8-1.4H7.5"/>',
   popcorn: '<path d="M6.5 10h11l-1.6 10.5H8.1z"/><path d="M10.2 10l.6 10.5M13.8 10l-.6 10.5"/><path d="M7 10a2.3 2.3 0 0 1 1.7-3.9 2.8 2.8 0 0 1 5.2-1 2.4 2.4 0 0 1 3.1 4.9"/>'
 };
 const ico = n => '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICO[n] || '') + '</svg>';
@@ -1919,15 +2128,37 @@ async function appliquerAvisSerie(id, k) {
   else await DB.ups('liste_series', [{ profil_id: S.me.id, tmdb_id: id, statut: k }], 'profil_id,tmdb_id');
   return rafraichirEtat('serie', id);
 }
+function etatPrevu(type, id, k) {
+  const M = type === 'film' ? S.etat : S.etatS, e = M[id] ? { ...M[id] } : null;
+  if (type === 'film') {
+    if (k === 'envie') return e && !e.vu ? null : { vu: false, avis: null };
+    if (k === 'vu') return e && e.vu ? { vu: false, avis: null } : { vu: true, avis: e ? e.avis : null };
+    return { vu: true, avis: e && e.avis === k ? null : k };
+  }
+  if (k === 'aime' || k === 'pas_aime') return { statut: (e && e.statut) || 'vu', avis: e && e.avis === k ? null : k };
+  return e && e.statut === k ? null : { statut: k, avis: e ? e.avis : null };
+}
 async function quickAvis(type, id, k) {
   id = +id;
+  const M = type === 'film' ? S.etat : S.etatS, avant = M[id];
+  const apres = etatPrevu(type, id, k);
+  if (apres) M[id] = apres; else delete M[id];
+  majQA(type, id);
+  const actif = etatOn(type, id, k);
   try {
-    const n = type === 'film' ? await appliquerAvisFilm(id, k) : await appliquerAvisSerie(id, k);
+    if (type === 'film' && k === 'vu' && actif) apresVu(id); else toast(actif ? (LIB[k] + (type === 'serie' && k !== 'en_cours' && k !== 'envie' ? 'e' : '') + ' ✓') : 'Retiré');
+    if (type === 'film') await appliquerAvisFilm(id, k); else await appliquerAvisSerie(id, k);
     majQA(type, id);
-    const actif = etatOn(type, id, k);
-    toast(actif ? (LIB[k] + (type === 'serie' && k !== 'en_cours' && k !== 'envie' ? 'e' : '') + ' ✓') : 'Retiré');
-    void n;
-  } catch (e) { erreur(e); }
+  } catch (e) { if (avant) M[id] = avant; else delete M[id]; majQA(type, id); erreur(e); }
+}
+// Après « déjà vu » : soirée prévue avec ce film → on la complète ; sinon, lien discret
+async function apresVu(id) {
+  try {
+    const r = await DB.sel('participants', 'profil_id=eq.' + S.me.id + '&select=soiree_id,soirees(*)');
+    const x = r.find(p => p.soirees && p.soirees.etat === 'resultat' && p.soirees.gagnant_tmdb === +id && (TEST || !p.soirees.test));
+    if (x) { await onLaVu(x.soirees, true); toast('Soirée complétée : les autres vont confirmer'); return; }
+  } catch (e) { console.warn(e); }
+  toastAction('Déjà vu ✓', 'Vu en soirée ?', () => modalSoireeVue(id));
 }
 
 /* ---------- Idées de film à regarder ensemble (sans vote ni date) ---------- */
@@ -2069,6 +2300,11 @@ const ACT = {
   'choix-selection': el => modalChoixSelection(el.dataset.id),
   'suppr-selection': async el => { try { await DB.del('selections', 'id=eq.' + el.dataset.id); closeModal(); renderListe(); } catch (e) { erreur(e); } },
   'nouvelle-soiree': () => modalNouvelleSoiree(),
+  'ns-quand': el => quandRapide(el.dataset.k),
+  'dict-choisir': el => dictChoisir(el.dataset.id),
+  'on-la-vu': () => onLaVu(S.D.s),
+  reporter: modalReporter,
+  'valider-report': validerReport,
   'ajout-invite': () => { const i = $('#inv'); const n = i.value.trim(); if (!n) return; S.nouvelle.invites.push(n); i.value = ''; majProposeur(); },
   'suppr-invite': el => { S.nouvelle.invites.splice(+el.dataset.k, 1); majProposeur(); },
   'creer-soiree': creerSoiree,
@@ -2080,9 +2316,9 @@ const ACT = {
   confirmer: el => modalConfirmer(el.dataset.id),
   'confirmer-oui': () => confirmer(true),
   'confirmer-non': () => confirmer(false),
-  'ouvrir-soiree': el => openSoiree(el.dataset.id),
+  'ouvrir-soiree': el => { if (el.dataset.k === 'vote') S.voterDirect = el.dataset.id; openSoiree(el.dataset.id); },
   rejoindre: async () => { try { await DB.ins('participants', [{ soiree_id: S.soireeId, profil_id: S.me.id }]); toast('Tu as rejoint la soirée'); majSoiree(true); } catch (e) { erreur(e); } },
-  proposer: el => modalProposer(el.dataset.p),
+  proposer: el => modalProposer(el.dataset.p, el.dataset.r),
   'choisir-prop': el => choisirProp(el.dataset.id, el.dataset.p),
   'retirer-prop': async el => { try { await DB.del('propositions', 'id=eq.' + el.dataset.id); majSoiree(true); } catch (e) { erreur(e); } },
   'pf-duree': el => { S.prop.duree = +el.dataset.k; document.querySelectorAll('[data-act="pf-duree"]').forEach(b => b.classList.toggle('on', b === el)); drawPropositions(); },
@@ -2121,6 +2357,12 @@ const ACT = {
   'idee-choisir': el => ideeChoisir(el.dataset.type, el.dataset.id),
   'idee-pour': el => { const I = S.idee, id = el.dataset.id; I.pour = I.pour.includes(id) ? I.pour.filter(x => x !== id) : [...I.pour, id]; el.classList.toggle('on', I.pour.includes(id)); },
   'creer-idee': creerIdee,
+  'img-film': imgFilm,
+  'img-titre': el => imgTitre(el.dataset.type, el.dataset.id),
+  'img-pick': el => { S.edition.image = el.dataset.v; document.querySelectorAll('.imgs button').forEach(b => b.classList.toggle('on', b === el)); majApercu(); },
+  'img-photo': () => $('#img-file').click(),
+  'img-init': () => { S.edition.image = null; majApercu(); },
+  'test-moi': el => devenir(el.dataset.id),
   'ouvrir-idee': el => openIdee(el.dataset.id),
   'idee-rep': el => repondreIdee(el.dataset.id, el.dataset.k),
   'pour-soiree': el => pourSoiree(el.dataset.id),
@@ -2134,6 +2376,8 @@ const ACT = {
   'grp-membre': el => { const G = S.groupe, id = el.dataset.id; G.membres = G.membres.includes(id) ? G.membres.filter(x => x !== id) : [...G.membres, id]; el.classList.toggle('on', G.membres.includes(id)); },
   'grp-sauver': sauverGroupe,
   'grp-arreter': async () => { try { await DB.upd('series_groupes', 'id=eq.' + S.groupe.id, { actif: false }); toast('Groupe arrêté'); openSerie(S.groupe.tmdb); } catch (e) { erreur(e); } },
+  'reco-avis': async el => { const id = +el.dataset.id, k = el.dataset.k; el.closest('.reco').remove(); try { await appliquerAvisFilm(id, k); majQA('film', id); toast(LIB[k] + ' ✓'); } catch (e) { erreur(e); } },
+  'soiree-vue-film': el => { closeModal(); setTimeout(() => modalSoireeVue(el.dataset.id), 60); },
   'reco-envie': async el => { try { await getFilm(el.dataset.id); await DB.ups('liste', [{ profil_id: S.me.id, tmdb_id: +el.dataset.id, vu: false }], 'profil_id,tmdb_id'); S.mesIds.add(+el.dataset.id); el.closest('.reco').remove(); toast('Ajouté à ta liste'); } catch (e) { erreur(e); } },
   ecarter: async el => { try { await DB.ups('ecartes', [{ profil_id: S.me.id, tmdb_id: +el.dataset.id, type: 'film' }], 'profil_id,tmdb_id,type'); el.closest('.reco').remove(); toast('Noté, on ne te le proposera plus'); } catch (e) { erreur(e); } },
   'sortie-cine': () => modalSortieCine(),
@@ -2161,6 +2405,7 @@ document.addEventListener('change', ev => {
   const a = ev.target.dataset && ev.target.dataset.act;
   if (a === 'abo') majAbo(ev.target);
   else if (a === 'pref') majPref(ev.target);
+  else if (ev.target.id === 'img-file') imgFichier(ev.target.files[0]);
   else if ($('#prop-zone')) majProposeur();
 });
 document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'inv') ACT['ajout-invite'](); });

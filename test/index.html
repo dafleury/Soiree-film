@@ -276,11 +276,43 @@ svg.i{width:20px;height:20px;flex:none;vertical-align:-4px}
 .sec-abo{border:2px solid var(--ink);padding:12px;background:var(--bg2)}
 .sec-abo h3{color:var(--red2,#C7361C)}
 .cnt{display:inline-block;min-width:22px;text-align:center;background:var(--ink);color:var(--bg);font-size:12px;padding:1px 6px;margin-left:6px;vertical-align:2px}
+
+/* v6 : barres plus fines, arrondi autour du popcorn */
+body{padding-bottom:calc(62px + env(safe-area-inset-bottom))}
+header{padding:calc(5px + env(safe-area-inset-top)) 14px 5px;gap:8px}
+header h1{font-size:18px!important;letter-spacing:.5px}
+.chip-me{padding:3px 10px 3px 3px!important;font-size:13px!important;min-height:0!important}
+.chip-me .av{width:24px!important;height:24px!important;font-size:12px!important}
+nav.tabs{grid-template-columns:repeat(5,minmax(0,84px))!important;justify-content:center;border-top:2px solid var(--ink)}
+nav.tabs button{min-height:50px;padding:6px 0 4px;font-size:11px;gap:1px}
+nav.tabs button svg{width:22px;height:22px}
+nav.tabs button.centre{position:relative}
+nav.tabs button.centre::before{content:'';position:absolute;left:50%;top:-17px;width:56px;height:56px;transform:translateX(-50%);border-radius:50%;background:var(--bg);border:2px solid var(--ink);box-sizing:border-box;clip-path:inset(0 0 calc(100% - 18px) 0)}
+nav.tabs button.centre .pop{position:relative;width:28px;height:28px;margin-top:-13px}
+.banner{padding:8px 12px;margin-bottom:10px}
+.banner b{font-size:14px!important}
+.av.img{background-size:cover!important;background-position:center!important;color:transparent!important}
+.reco{position:relative}
+.reco .hist{padding-bottom:40px}
+.reco-ic{position:absolute;right:6px;bottom:4px;display:flex;gap:2px}
+.reco-ic button{width:36px;height:34px;display:grid;place-items:center;color:var(--ink)}
+.reco-ic button svg.i{width:21px;height:21px}
+.reco-ic button.on{color:var(--bg);background:var(--ink)}
+.imgs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.imgs button img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+.imgs button.on{outline:3px solid var(--red)}
+.lien{background:none;border:0;padding:0;color:var(--red2);text-decoration:underline;font-size:13px}
+.toast button{margin-left:10px;color:inherit;text-decoration:underline;font-weight:700;background:none;border:0}
+.types .opt b{font-family:Oswald,sans-serif;text-transform:uppercase;letter-spacing:.5px;font-weight:500}
+.av.big{width:64px!important;height:64px!important;font-size:26px!important}
+.ts{display:flex;gap:2px;flex:none}.ts button{padding:1px;opacity:.45;border:0;background:none}.ts button.on{opacity:1;box-shadow:0 0 0 2px var(--red)}
+.ts .av{width:24px!important;height:24px!important;font-size:11px!important}
 </style>
 </head>
 <body>
 <header id="top" hidden>
   <h1>Soirée <span>films</span></h1>
+  <div id="test-strip" class="ts"></div>
   <button class="chip-me" style="flex:none" data-act="profils" id="me-chip" aria-label="Changer de profil"></button>
   
 </header>
@@ -288,11 +320,11 @@ svg.i{width:20px;height:20px;flex:none;vertical-align:-4px}
 <main><div id="banner"></div><div id="app"><div class="loader">Chargement…</div></div></main>
 
 <nav class="tabs" id="tabs" hidden>
-  <button data-tab="chercher"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Chercher</button>
-  <button data-tab="liste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Mes listes</button>
+  <button data-tab="chercher"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Chercher</button>
+  <button data-tab="liste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Mes listes</button>
   <button data-tab="accueil" class="centre" aria-label="Accueil"><svg class="pop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 10h11l-1.6 10.5H8.1z"/><path d="M10.2 10l.6 10.5M13.8 10l-.6 10.5"/><path d="M7 10a2.3 2.3 0 0 1 1.7-3.9 2.8 2.8 0 0 1 5.2-1 2.4 2.4 0 0 1 3.1 4.9"/></svg><span>Accueil</span></button>
-  <button data-tab="soirees"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.5 7L12 17.6 5.7 21l1.5-7L2 9.3l7-.8z"/></svg>Soirées</button>
-  <button data-tab="reglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Réglages</button>
+  <button data-tab="soirees"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.5 7L12 17.6 5.7 21l1.5-7L2 9.3l7-.8z"/></svg>Soirées</button>
+  <button data-tab="reglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Réglages</button>
 </nav>
 
 <div id="modal"></div>
