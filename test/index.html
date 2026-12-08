@@ -532,6 +532,15 @@ h1.seance{font-size:30px;line-height:1;margin:4px 0 12px}h1.seance span{color:va
   nav.tabs button.centre .pop{width:23px!important;height:23px!important}
   body{padding-bottom:calc(50px + env(safe-area-inset-bottom))!important}
 }
+/* croix de fermeture : plus de flottant qui rétrécit le contenu */
+.sheet .close{float:none!important;position:sticky;top:0;display:grid;margin:-4px -4px -44px auto!important;z-index:6;background:var(--bg)}
+.sheet .hero>div{padding-right:48px;min-width:0}
+@media (max-width:520px){
+  .hero{grid-template-columns:96px 1fr!important;gap:12px!important}
+  .hero>.aff{width:92px!important;height:138px!important}
+  .sheet .hero h2{font-size:24px;line-height:1.05;overflow-wrap:anywhere}
+  .sheet .hero .small{font-size:13px}
+}
 </style>
 </head>
 <body>
@@ -556,7 +565,7 @@ h1.seance{font-size:30px;line-height:1;margin:4px 0 12px}h1.seance span{color:va
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1796751297"></script>
-<script src="app.js?v=1796751297"></script>
+<script src="logic.js?v=1796751365"></script>
+<script src="app.js?v=1796751365"></script>
 </body>
 </html>
