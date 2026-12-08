@@ -643,11 +643,12 @@ async function renderSorties(plus) {
 }
 const ICONE_PERS = '<svg class="ico-pers" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>';
 function renderChercher() {
-  app.innerHTML = '<input type="search" id="q" placeholder="Un film, une série, un réalisateur, un acteur…" value="' + esc(S.recherche.q) + '" autocomplete="off">' +
+  app.innerHTML = '<div class="qrow"><input type="search" id="q" placeholder="Un film, une série, un réalisateur, un acteur…" value="' + esc(S.recherche.q) + '" autocomplete="off">' +
+    '<button class="crit-b" data-act="crit-ouvrir" data-pf="c" title="Chercher par critères" aria-label="Chercher par critères">' + ico('criteres') + '</button></div><div id="crit-c" hidden></div>' +
     '<div id="res" style="margin-top:14px"></div><div id="plats-ch" class="sec"' + (S.recherche.q ? ' hidden' : '') + '></div><div id="decouvrir"></div>';
   drawPlats();
   const q = $('#q');
-  q.addEventListener('input', () => { clearTimeout(S.timers.q); S.timers.q = setTimeout(() => chercher(q.value), 350); });
+  q.addEventListener('input', () => { if ($('#crit-c') && !$('#crit-c').hidden) critOuvrir('c'); clearTimeout(S.timers.q); S.timers.q = setTimeout(() => chercher(q.value), 350); });
   if (S.recherche.items.length) drawRecherche();
   else if (S.recherche.q) chercher(S.recherche.q);
   else renderSorties();
@@ -1391,10 +1392,11 @@ async function modalProposer(pid, remplace) {
   S.prop = { pid, duree: 0, age: false, abo: false, rows: [], fam: [], recos: [], remplace: remplace || null };
   openModal('<h2>' + (s.etat === 'vote' ? 'Changer le film de ' : 'Le film de ') + esc(p.nom.replace(/_test$/, '')) + '</h2>' +
     (s.etat === 'vote' ? '<p class="small muted">Les votes repartiront à zéro.</p>' : '') +
-    '<input type="search" id="pq" placeholder="Chercher un film" style="margin-top:12px" autocomplete="off"><div id="pres"></div>' +
+    '<div class="qrow" style="margin-top:12px"><input type="search" id="pq" placeholder="Chercher un film" autocomplete="off"><button class="crit-b" data-act="crit-ouvrir" data-pf="p" title="Chercher par critères" aria-label="Chercher par critères">' + ico('criteres') + '</button></div>' +
+    '<div id="crit-p" hidden></div><div id="pres"></div>' +
     '<div id="pzone"><div class="filters chips-f" style="margin-top:12px"><button data-act="pf-duree" data-k="105">≤ 1 h 45</button><button data-act="pf-duree" data-k="120">≤ 2 h</button>' +
     '<button data-act="pf-age">Tout public</button><button data-act="pf-abo">Sur nos abonnements</button></div><div id="prangs"><div class="loader">…</div></div></div>');
-  $('#pq').addEventListener('input', e => { clearTimeout(S.timers.pq); const v = e.target.value; $('#pzone').hidden = v.trim().length >= 2; S.timers.pq = setTimeout(() => rechercheProp(v, pid), 350); });
+  $('#pq').addEventListener('input', e => { if (!$('#crit-p').hidden) critOuvrir('p'); clearTimeout(S.timers.pq); const v = e.target.value; $('#pzone').hidden = v.trim().length >= 2; S.timers.pq = setTimeout(() => rechercheProp(v, pid), 350); });
   try {
     const [rows, selFilms, fam] = await Promise.all([
       p.invite ? Promise.resolve([]) : DB.sel('liste', 'profil_id=eq.' + pid + '&vu=eq.false&select=*,films(*)'),
@@ -1727,6 +1729,65 @@ async function pagePlateforme(pid) {
   app.innerHTML = '<button class="btn ghost" data-act="tab" data-k="chercher">← Chercher</button><div id="platv" style="margin-top:12px"></div>';
   await loadProviders().catch(() => {});
   vuePlateforme(+pid, $('#platv'), false);
+}
+
+/* ---------- Recherche par critères ---------- */
+const GENRES_FR = [[35, 'Comédie'], [18, 'Drame'], [28, 'Action'], [12, 'Aventure'], [16, 'Animation'], [10751, 'Familial'], [80, 'Policier'], [53, 'Thriller'], [878, 'SF'], [14, 'Fantastique'], [27, 'Horreur'], [10749, 'Romance'], [9648, 'Mystère'], [36, 'Histoire'], [10752, 'Guerre'], [37, 'Western'], [10402, 'Musique'], [99, 'Documentaire']];
+const CRIT = {
+  duree: [[90, '≤ 1 h 30'], [105, '≤ 1 h 45'], [120, '≤ 2 h']],
+  age: [['U', 'Tout public'], ['10', '-10 ans'], ['12', '-12 ans']],
+  dispo: [['abo', 'Nos abonnements'], ['gratuit', 'Gratuit'], ['vod', 'Toute la VOD']],
+  epoque: [['old', 'Avant 1970'], ['70', '1970-1990'], ['90', '1990-2010'], ['new', 'Depuis 2010']],
+  note: [['bien', 'Bien noté']]
+};
+function critPanel(pf) {
+  const C = S.crit[pf], on = (g, k) => g === 'genre' ? C.genres.includes(+k) : String(C[g]) === String(k);
+  const pastilles = (g, l) => l.map(([k, t]) => '<button class="' + (on(g, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + g + '" data-k="' + k + '">' + t + '</button>').join('');
+  return '<div class="crit"><div class="filters crit-l">' + pastilles('genre', GENRES_FR) + '</div>' +
+    '<div class="filters crit-l">' + pastilles('dispo', CRIT.dispo) + pastilles('duree', CRIT.duree) + pastilles('age', CRIT.age) + '</div>' +
+    '<div class="filters crit-l">' + pastilles('note', CRIT.note) + pastilles('epoque', CRIT.epoque) + '</div></div><div id="crit-res-' + pf + '"><div class="loader">…</div></div>';
+}
+function critToggle(pf, g, k) {
+  const C = S.crit[pf];
+  if (g === 'genre') C.genres = C.genres.includes(+k) ? C.genres.filter(x => x !== +k) : C.genres.concat(+k);
+  else C[g] = String(C[g]) === String(k) ? (g === 'dispo' ? 'vod' : '') : k;
+  $('#crit-' + pf).innerHTML = critPanel(pf);
+  rechercheCriteres(pf);
+}
+async function rechercheCriteres(pf) {
+  const C = S.crit[pf], el = $('#crit-res-' + pf); if (!el) return;
+  const p = { sort_by: 'popularity.desc', watch_region: 'FR', include_adult: 'false', 'vote_count.gte': 30 };
+  if (C.genres.length) p.with_genres = C.genres.join('|');
+  if (C.duree) p['with_runtime.lte'] = C.duree;
+  if (C.age) { p.certification_country = 'FR'; p['certification.lte'] = C.age; }
+  if (C.dispo === 'abo') { p.with_watch_providers = S.abos.join('|'); p.with_watch_monetization_types = 'flatrate|free|ads'; }
+  else if (C.dispo === 'gratuit') p.with_watch_monetization_types = 'free|ads';
+  else p.with_watch_monetization_types = 'flatrate|free|ads|rent|buy';
+  if (C.epoque === 'old') p['primary_release_date.lte'] = '1969-12-31';
+  if (C.epoque === '70') { p['primary_release_date.gte'] = '1970-01-01'; p['primary_release_date.lte'] = '1989-12-31'; }
+  if (C.epoque === '90') { p['primary_release_date.gte'] = '1990-01-01'; p['primary_release_date.lte'] = '2009-12-31'; }
+  if (C.epoque === 'new') p['primary_release_date.gte'] = '2010-01-01';
+  if (C.note) { p['vote_average.gte'] = 7; p['vote_count.gte'] = 300; }
+  const sig = JSON.stringify(p); S.critSig = sig;
+  try {
+    const [r1, r2] = await Promise.all([TMDB('/discover/movie', p), TMDB('/discover/movie', Object.assign({}, p, { page: 2 })).catch(() => ({}))]);
+    if (S.critSig !== sig || !$('#crit-res-' + pf)) return;
+    const vus = id => (S.etat[id] || {}).vu;
+    const l = dedupe((r1.results || []).concat(r2.results || [])).sort((a, b) => (vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0));
+    $('#crit-res-' + pf).innerHTML = l.length ? '<div class="grid">' + l.map(m => pf === 'p'
+      ? '<div class="poster"><button class="affc" data-act="choisir-prop" data-id="' + m.id + '" data-p="' + esc(S.prop.pid) + '" aria-label="' + esc(m.title) + '">' + affiche(m.poster_path, 'w342', m.title) + '</button></div>'
+      : tuile(Object.assign({}, m, { badge: String(m.release_date || '').slice(0, 4) }))).join('') + '</div>' : '<p class="muted">Aucun film ne coche toutes ces cases.</p>';
+  } catch (e) { $('#crit-res-' + pf).innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+function critOuvrir(pf) {
+  S.crit = S.crit || {};
+  S.crit[pf] = S.crit[pf] || { genres: [], duree: 0, age: '', dispo: 'abo', epoque: '', note: '' };
+  const z = $('#crit-' + pf), ouvert = !z.hidden && z.innerHTML;
+  z.hidden = !!ouvert; z.innerHTML = ouvert ? '' : critPanel(pf);
+  const autres = pf === 'c' ? ['#res', '#plats-ch', '#decouvrir'] : ['#pres', '#pzone'];
+  autres.forEach(sel => { const e = $(sel); if (e) e.hidden = !ouvert ? true : false; });
+  document.querySelectorAll('[data-act=crit-ouvrir][data-pf="' + pf + '"]').forEach(b => b.classList.toggle('on', !ouvert));
+  if (!ouvert) rechercheCriteres(pf);
 }
 
 /* ---------- Écran noir (vidéoprojecteur) ---------- */
@@ -2414,6 +2475,7 @@ async function proposerDirect(soireeId, tmdbId) {
 
 /* ---------- Icônes (trait fin, géométrie simple, esprit années 50) ---------- */
 const ICO = {
+  criteres: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   chercher: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',
   partage: '<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/>',
   croix: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -2692,6 +2754,8 @@ const ACT = {
   proposer: el => modalProposer(el.dataset.p, el.dataset.r),
   'mon-film': el => monFilm(el.dataset.p, el.dataset.r),
   'changer-prop': el => { closeModal(); setTimeout(() => modalProposer(el.dataset.id, el.dataset.r), 60); },
+  'crit-ouvrir': el => critOuvrir(el.dataset.pf),
+  crit: el => critToggle(el.dataset.pf, el.dataset.g, el.dataset.k),
   'pas-vod': () => toast('Pas disponible en VOD'),
   'fiche-vote': el => { const b = S.bulletin; S.retourBulletin = { pid: b.pid, ordre: b.ordre.slice() }; openFilm(el.dataset.id); S.apresFermeture = () => { const r = S.retourBulletin; S.retourBulletin = null; if (r && S.tab === 'soiree') modalVote(r.pid, r.ordre); }; },
   'ba-film': el => { const f = S.films[el.dataset.id]; if (f && f.video) lancerBA([f]); else toast('Pas de bande-annonce'); },
