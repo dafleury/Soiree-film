@@ -391,14 +391,27 @@ function masquer(k) {
 // balayer un bandeau pour le masquer
 (() => {
   let d = null, avale = false;
-  document.addEventListener('pointerdown', ev => { const b = ev.target.closest('#banner .banner'); if (!b || ev.target.closest('.bx')) return; d = { b, x: ev.clientX, y: ev.clientY, dx: 0 }; });
+  document.addEventListener('pointerdown', ev => { const b = ev.target.closest('#banner .banner, .encours .banner'); if (!b || ev.target.closest('.bx')) return; d = { b, x: ev.clientX, y: ev.clientY, dx: 0 }; });
   document.addEventListener('pointermove', ev => { if (!d) return; d.dx = ev.clientX - d.x; if (Math.abs(d.dx) > 8 && Math.abs(d.dx) > Math.abs(ev.clientY - d.y)) { d.b.style.transition = 'none'; d.b.style.transform = 'translateX(' + d.dx + 'px)'; d.b.style.opacity = String(1 - Math.min(.8, Math.abs(d.dx) / 300)); } });
   const fin = () => { if (!d) return; const { b, dx } = d; d = null;
-    if (Math.abs(dx) > 90) { avale = true; b.style.transition = 'transform .2s, opacity .2s'; b.style.transform = 'translateX(' + (dx > 0 ? 120 : -120) + '%)'; b.style.opacity = 0; setTimeout(() => masquer(b.dataset.mask), 180); }
+    if (Math.abs(dx) > 90 && b.closest('.encours')) { avale = true; balayerSoiree(b, dx); }
+    else if (Math.abs(dx) > 90) { avale = true; b.style.transition = 'transform .2s, opacity .2s'; b.style.transform = 'translateX(' + (dx > 0 ? 120 : -120) + '%)'; b.style.opacity = 0; setTimeout(() => masquer(b.dataset.mask), 180); }
     else { if (Math.abs(dx) > 8) avale = true; b.style.transition = 'transform .2s, opacity .2s'; b.style.transform = ''; b.style.opacity = ''; } };
   document.addEventListener('pointerup', fin); document.addEventListener('pointercancel', fin);
-  document.addEventListener('click', ev => { if (avale) { avale = false; if (ev.target.closest('#banner')) { ev.stopPropagation(); ev.preventDefault(); } } }, true);
+  document.addEventListener('click', ev => { if (avale) { avale = false; if (ev.target.closest('#banner, .encours')) { ev.stopPropagation(); ev.preventDefault(); } } }, true);
 })();
+// Page Soirées : balayer une soirée « En cours » = l'annuler (si je l'ai créée), sinon masquer son bandeau
+function balayerSoiree(b, dx) {
+  const s = (S.enCours || []).concat(S.actives || []).find(x => String(x.id) === b.dataset.id);
+  const revenir = () => { b.style.transition = 'transform .2s, opacity .2s'; b.style.transform = ''; b.style.opacity = ''; };
+  const partir = fn => { b.style.transition = 'transform .2s, opacity .2s'; b.style.transform = 'translateX(' + (dx > 0 ? 120 : -120) + '%)'; b.style.opacity = 0; setTimeout(fn, 180); };
+  if (!s) return revenir();
+  if (s.cree_par !== S.me.id) return partir(() => { masquer(b.dataset.mask); toast('Bandeau masqué'); renderSoirees(); });
+  revenir();
+  openModal('<h2>Annuler cette soirée ?</h2><p class="muted">' + esc((s.titre || 'Soirée films') + (s.date_prevue ? ' · ' + fmtJourDate(s.date_prevue) : '')) + '</p>' +
+    '<div class="stack" style="margin-top:16px"><button class="btn red block" data-act="annuler-balaye" data-id="' + s.id + '">Annuler la soirée</button>' +
+    '<button class="btn ghost block" data-act="fermer">Garder</button></div>');
+}
 // État d'une soirée vu par moi : à moi d'agir (rouge), résultat (noir), en attente (crème)
 function etatSoiree(s) {
   const moiProp = (S.dejaProp || new Set()).has(s.id), moiVote = (S.dejaVote || new Set()).has(s.id + ':' + s.tour);
@@ -424,7 +437,7 @@ function bandeauSoiree(s, fin) {
 }
 const cleSoiree = s => 's:' + s.id + ':' + s.etat + ':' + etatSoiree(s)[0];
 function drawBanner() {
-  if (S.tab === 'soiree' || S.tab === 'tv' || !S.me) { bannerEl.innerHTML = ''; return; }
+  if (S.tab === 'soiree' || S.tab === 'soirees' || S.tab === 'tv' || !S.me) { bannerEl.innerHTML = ''; return; }
   const M = masques(), X = k => '<span class="bx" data-act="masquer" data-mask="' + k + '" aria-label="Masquer">' + ico('croix') + '</span>';
   const rang = s => ({ action: 0, resultat: 1, attente: 2 })[etatSoiree(s)[0]];
   bannerEl.innerHTML = S.actives.filter(s => !M.includes(cleSoiree(s))).sort((a, b) => rang(a) - rang(b)).map(s => bandeauSoiree(s, X(cleSoiree(s)))).join('') +
@@ -886,6 +899,7 @@ async function renderSoirees() {
     const histo = (S.histoFamille ? passees : passees.filter(x => vraiment.has(x.id))).slice().sort((a, b) => String(quandVu(b)).localeCompare(String(quandVu(a))));
     const partsH = histo.length ? await DB.sel('participants', 'soiree_id=in.(' + histo.map(x => x.id).join(',') + ')&select=soiree_id,profil_id,statut') : [];
     const actives = toutes.filter(x => !oubliee(x) && miennes.has(x.id));
+    S.enCours = actives;
     await chargerMesActions(actives.map(x => x.id)).catch(() => {});
     const sorties = [];
     const idees = toutesIdees.filter(i => i.de === S.me.id || (i.pour || []).includes(S.me.id));
@@ -904,7 +918,7 @@ async function renderSoirees() {
         ' · ' + Object.values(i.reponses || {}).filter(v => v === 'oui').length + ' partant(s)</span></span></button>').join('') + '</div></div>' : '') +
       (sorties.length ? '<div class="sec"><h3>Sorties cinéma</h3><div class="stack">' + sorties.map(c => '<button class="hist" data-act="sortie" data-id="' + c.id + '">' + poster((S.films[c.tmdb_id] || {}).affiche, 'w92') +
         '<span><b>' + esc((S.films[c.tmdb_id] || {}).titre || 'Film') + '</b><br><span class="small muted">' + esc(c.cinema || '') + (c.seance ? ' · ' + esc(fmtQuand(c.seance)) : '') + '</span></span></button>').join('') + '</div></div>' : '') +
-      (actives.length ? '<div class="sec"><h3>En cours</h3><div class="stack">' + actives.map(s => bandeauSoiree(s)).join('') + '</div></div>' : '') +
+      (actives.length ? '<div class="sec encours"><h3>En cours</h3><div class="stack">' + actives.map(s => bandeauSoiree(s)).join('') + '</div></div>' : '') +
       (podium.length ? '<div class="sec"><h3>Victoires</h3><div class="who">' + podium.map(([id, n]) => '<span>' + av(profil(id)) + esc(profil(id).nom) + ' · ' + n + '</span>').join('') + '</div></div>' : '') +
       '<div class="sec"><div class="row"><h3 class="spacer">Historique</h3><button class="lien" data-act="histo-famille">' + (S.histoFamille ? 'Seulement les miennes' : 'Toute la famille') + '</button></div>' +
       (histo.length ? '<div class="stack">' + histo.map(s => {
@@ -2793,6 +2807,7 @@ const ACT = {
   masquer: el => masquer(el.dataset.mask),
   'histo-famille': () => { S.histoFamille = !S.histoFamille; renderSoirees(); },
   'annuler-soiree': () => majEtat('id=eq.' + S.soireeId, { etat: 'annulee' }),
+  'annuler-balaye': async el => { try { await DB.upd('soirees', 'id=eq.' + el.dataset.id, { etat: 'annulee' }); closeModal(); toast('Soirée annulée'); S.actives = (S.actives || []).filter(x => String(x.id) !== el.dataset.id); drawBanner(); renderSoirees(); } catch (e) { erreur(e); } },
   partager: async () => {
     const s = S.D.s, url = location.origin + location.pathname + '?s=' + s.id;
     const txt = (s.titre || 'Soirée films') + (s.date_prevue ? ' ' + fmtQuand(s.date_prevue) : '') + ' : choisis ton film et vote !';
