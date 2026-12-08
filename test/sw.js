@@ -1,7 +1,12 @@
 // Soirée films — service worker (installation + notifications)
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
-self.addEventListener('fetch', () => {});
+// toujours la dernière version de la page et des scripts (pas de vieille version en cache)
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  if (e.request.mode === 'navigate' || /\.(js|html|webmanifest)$/.test(u.pathname)) e.respondWith(fetch(e.request, { cache: 'no-cache' }).catch(() => fetch(e.request)));
+});
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { titre: 'Soirée films', corps: e.data && e.data.text() }; }

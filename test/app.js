@@ -270,7 +270,7 @@ async function init() {
   if (TEST) { document.querySelector('header h1').innerHTML = 'Soirée <span>TEST</span>'; document.title = 'TEST Soirée films'; }
   try { await loadBase(); }
   catch (e) { app.innerHTML = '<div class="err">Impossible de charger les données. ' + esc(e.message) + '</div>'; return; }
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   const id = store.get('sf_me');
   S.me = S.profils.find(p => p.id === id && p.actif) || null;
   if (PARAMS.get('tv')) return modeTele();
