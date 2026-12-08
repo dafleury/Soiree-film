@@ -6,7 +6,7 @@
 <title>Soirée films</title>
 <meta name="theme-color" content="#F0E9DC">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
+<link rel="icon" href="favicon.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -428,6 +428,16 @@ header h1{min-width:0;font-size:17px!important}
 .mini{display:flex;align-items:center;gap:12px}
 .av.img>b{transform:none!important;font-size:.62em!important}
 .affv,.affv .affc{width:100%}
+.affc .lecture{left:auto!important;top:auto!important;right:12px;bottom:12px;transform:none!important;width:34px!important;height:34px!important;background:var(--bg)!important;border:2px solid var(--ink);box-sizing:border-box}
+.affc .lecture svg{width:18px!important;height:18px!important;fill:var(--ink)}
+#ba-player .ba-x{position:absolute;top:14px;right:14px;width:52px;height:52px;border-radius:50%;background:#F0E9DC;color:#141414;border:0;display:grid;place-items:center;z-index:2}
+#ba-player .ba-x svg{width:26px;height:26px}
+.pres.prog .av{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--red)!important}
+.pres.prog::after{content:'';position:absolute;left:50%;top:-8px;width:26px;height:18px;margin-left:-13px;background:var(--red);clip-path:polygon(0 100%,0 25%,25% 60%,50% 0,75% 60%,100% 25%,100% 100%)}
+.festival-info{margin:10px 0 0;font:700 18px Oswald,sans-serif;text-transform:uppercase;letter-spacing:.5px;color:var(--red2)}
+.festival-info:empty{display:none}
+.presents{display:flex}
+.affv .affc .lecture{bottom:52px!important;right:16px!important}
 </style>
 </head>
 <body>

@@ -7,7 +7,7 @@ const CFG = {
   vapid: 'BJmXzM5Er1pYSQ8-vKxNZ-cIwa7W_hwdoz48vmDrR28mJ8GuJn8jZMQFMPlBYdz-FDIsGjqyLrsRNn8aC_SAClM'
 };
 const TEST = /\/test\//.test(location.pathname);
-const TF = TEST ? '' : '&test=is.false';
+const TF = TEST ? '&test=is.true' : '&test=is.false';
 const IMG = 'https://image.tmdb.org/t/p/';
 const COULEURS = ['#e4572e', '#2e86ab', '#76b041', '#f2a541', '#a14ebf', '#e84a8a', '#17bebb', '#8d99ae'];
 const ACTIFS = ['propositions', 'vote', 'resultat', 'en_cours', 'reserve'];
@@ -805,11 +805,19 @@ async function modalSiAbo() {
 async function renderSoirees() {
   app.innerHTML = '<div class="loader">Chargement…</div>';
   try {
-    const [actives, passees, toutesIdees] = await Promise.all([
+    const [toutes, passees, toutesIdees, mesP] = await Promise.all([
       DB.sel('soirees', 'etat=in.(' + ACTIFS.join(',') + ')&order=cree_le.desc' + TF),
       DB.sel('soirees', 'etat=eq.terminee&order=cree_le.desc&limit=80' + TF),
-      chargerIdees()
+      chargerIdees(),
+      DB.sel('participants', 'profil_id=eq.' + S.me.id + '&select=soiree_id')
     ]);
+    // soirées oubliées : closes toutes seules
+    const j = 864e5, now = Date.now();
+    const oubliee = x => x.date_prevue ? now - new Date(x.date_prevue) > 3 * j : now - new Date(x.cree_le) > (x.etat === 'resultat' ? 7 : 14) * j;
+    const vieilles = toutes.filter(oubliee);
+    if (vieilles.length) DB.upd('soirees', 'id=in.(' + vieilles.map(x => x.id).join(',') + ')', { etat: 'annulee' }).catch(() => {});
+    const miennes = new Set(mesP.map(p => p.soiree_id));
+    const actives = toutes.filter(x => !oubliee(x) && miennes.has(x.id));
     const sorties = [];
     const idees = toutesIdees.filter(i => i.de === S.me.id || (i.pour || []).includes(S.me.id));
     await filmsEnCache(passees.map(s => s.gagnant_tmdb).concat(sorties.map(c => c.tmdb_id)));
@@ -821,7 +829,7 @@ async function renderSoirees() {
     const podium = Object.entries(victoires).sort((a, b) => b[1] - a[1]);
     const ETAT = { propositions: 'Propositions', vote: 'Vote', resultat: 'Résultat', en_cours: 'Film en cours', reserve: 'Tirage au sort' };
     app.innerHTML = '<div class="stack"><button class="btn red block" data-act="nouvelle-soiree" style="min-height:54px">Nouvelle soirée films</button>' +
-      '<button class="btn block" data-act="idee">' + ico('proposer') + ' Juste une idée de film à voir ensemble</button></div>' +
+      '</div>' +
       (idees.length ? '<div class="sec"><h3>Idées à voir ensemble</h3><div class="stack">' + idees.slice(0, 12).map(i => '<button class="hist" data-act="ouvrir-idee" data-id="' + i.id + '">' +
         poster(((i.type === 'serie' ? S.series : S.films)[i.tmdb_id] || {}).affiche, 'w92') + '<span><b>' + esc(titreIdee(i)) + '</b><br><span class="small muted">' + esc(profil(i.de).nom) + ' → ' + esc(noms(i.pour || [])) +
         ' · ' + Object.values(i.reponses || {}).filter(v => v === 'oui').length + ' partant(s)</span></span></button>').join('') + '</div></div>' : '') +
@@ -829,7 +837,7 @@ async function renderSoirees() {
         '<span><b>' + esc((S.films[c.tmdb_id] || {}).titre || 'Film') + '</b><br><span class="small muted">' + esc(c.cinema || '') + (c.seance ? ' · ' + esc(fmtQuand(c.seance)) : '') + '</span></span></button>').join('') + '</div></div>' : '') +
       (actives.length ? '<div class="sec"><h3>En cours</h3><div class="stack">' + actives.map(s => '<button class="banner" data-act="ouvrir-soiree" data-id="' + s.id + '">' +
         '<span style="flex:1"><b>' + esc(s.titre ? s.titre + ' · ' : '') + ETAT[s.etat] + (s.theme ? ' · ' + esc(s.theme) : '') + '</b><span class="small">par ' + esc(profil(s.cree_par).nom) + ' · ' +
-        esc(s.date_prevue ? fmtQuand(s.date_prevue) : fmtJour(s.cree_le)) + '</span></span>›</button>').join('') + '</div></div>' : '') +
+        esc(s.date_prevue ? fmtQuand(s.date_prevue) : '') + '</span></span>›</button>').join('') + '</div></div>' : '') +
       (podium.length ? '<div class="sec"><h3>Victoires</h3><div class="who">' + podium.map(([id, n]) => '<span>' + av(profil(id)) + esc(profil(id).nom) + ' · ' + n + '</span>').join('') + '</div></div>' : '') +
       '<div class="sec"><h3>Historique</h3>' + (passees.length ? '<div class="stack">' + passees.map(s => {
         const f = S.films[s.gagnant_tmdb] || {}; const m = moy(s);
@@ -846,14 +854,15 @@ async function modalNouvelleSoiree(filmInitial) {
   S.filmInitial = filmInitial ? +filmInitial : null;
   const ps = famille();
   await chargerSelections().catch(() => []);
-  S.nouvelle = { invites: [] };
+  S.nouvelle = { invites: [], ordre: [S.me.id] };
   const radio = (v, t, d, on) => '<label class="opt"><input type="radio" name="formule" value="' + v + '"' + (on ? ' checked' : '') + '><span><b>' + t + '</b><br><span class="small muted">' + d + '</span></span></label>';
   const tuileT = (v, icone, t, on) => '<label class="tt-type"><input type="radio" name="formule" value="' + v + '"' + (on ? ' checked' : '') + '>' + ico(icone) + '<b>' + t + '</b></label>';
   openModal('<h2>Nouvelle soirée</h2>' +
     '<div class="types">' + tuileT('un_chacun', 'urne', 'Un film chacun', true) + tuileT('trois_films', 'festival', 'Le festival de…') + tuileT('tirage', 'cycle', 'Cycle familial') +
     (S.me.parent ? tuileT('dictature', 'couronne', 'On choisit le film') : '') + '</div>' +
-    '<div id="prop-zone" hidden style="margin-top:10px"><select id="proposeur"></select></div>' +
+    '<div id="prop-zone" hidden><select id="proposeur"></select></div>' +
     '<div id="dict-zone" hidden style="margin-top:10px"><div id="dict-film"></div><input type="search" id="dq" placeholder="Le film" autocomplete="off"><div id="dres"></div></div>' +
+    '<p id="festival-info" class="festival-info"></p>' +
     '<label class="quand">' + ico('calendrier') + '<input type="datetime-local" id="ns-quand" value="" aria-label="Quand"></label>' +
     '<div class="presents">' + ps.map(p => '<label class="pres" title="' + esc(p.nom) + '"><input type="checkbox" name="part" value="' + p.id + '"' + (p.id === S.me.id ? ' checked' : '') + '>' + av(p, 'big') + '</label>').join('') +
     '<button class="pres plus" data-act="toggle-inv" aria-label="Invité d\'un soir">' + ico('ajout') + '</button></div>' +
@@ -862,8 +871,7 @@ async function modalNouvelleSoiree(filmInitial) {
     '<details class="opts"><summary>Options</summary>' +
     '<input type="text" id="ns-theme" placeholder="Thème" maxlength="60" style="margin-top:10px">' +
     (S.selections.length ? '<select id="ns-sel" style="margin-top:8px"><option value="">Sélection imposée : aucune</option>' + S.selections.map(s => '<option value="' + s.id + '">' + esc(s.nom) + '</option>').join('') + '</select>' : '') +
-    '<div id="vote-zone"><div class="filters" style="margin-top:10px"><label><input type="radio" name="mode" value="telephones" checked> Chacun son téléphone</label><label><input type="radio" name="mode" value="appareil"> Un seul appareil</label></div>' +
-    '<div class="filters"><label><input type="radio" name="revel" value="chacun" checked> Résultat pour chacun</label><label><input type="radio" name="revel" value="organisateur"> Je le révèle</label></div></div></details>' +
+    '<div id="vote-zone" hidden><input type="radio" name="mode" value="telephones" checked><input type="radio" name="revel" value="organisateur" checked></div></details>' +
     '<p class="small" id="film-initial" style="margin-top:12px"></p>' +
     '<button class="btn red block" data-act="creer-soiree" style="margin-top:14px;min-height:54px">C\'est parti</button>');
   $('#dq').addEventListener('input', e => { clearTimeout(S.timers.dq); const v = e.target.value; S.timers.dq = setTimeout(() => rechercheMini(v, '#dres', 'dict-choisir'), 400); });
@@ -888,12 +896,18 @@ function participantsChoisis() {
 function majProposeur() {
   const zone = $('#prop-zone'); if (!zone) return;
   const f = (document.querySelector('input[name=formule]:checked') || {}).value;
-  zone.hidden = f !== 'trois_films';
+  zone.hidden = true;
+  const coches = [...document.querySelectorAll('input[name=part]')].filter(i => i.checked).map(i => i.value);
+  S.nouvelle.ordre = S.nouvelle.ordre.filter(id => coches.includes(id)).concat(coches.filter(id => !S.nouvelle.ordre.includes(id)));
+  const prog = f === 'trois_films' ? S.nouvelle.ordre[0] : null;
+  document.querySelectorAll('label.pres').forEach(l => { const v = l.querySelector('input').value; l.classList.toggle('prog', v === prog); l.style.order = v === prog ? -1 : 0; });
+  $('#festival-info').textContent = f === 'trois_films' ? (prog ? 'Le festival de ' + profil(prog).nom : 'Touche d\'abord le programmateur') : '';
   $('#dict-zone').hidden = f !== 'dictature';
-  $('#vote-zone').hidden = f === 'tirage' || f === 'dictature';
+  $('#vote-zone').hidden = true;
   const sel = $('#proposeur'), cur = sel.value;
   sel.innerHTML = participantsChoisis().map(p => '<option value="' + esc(p.key) + '">' + esc(p.nom) + ' choisit les films</option>').join('');
   if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+  if (prog) sel.value = prog;
   const nomP = (participantsChoisis().find(p => p.key === sel.value) || {}).nom || '';
   [...sel.options].forEach(o => { o.textContent = 'Le festival de ' + o.textContent.replace(/ choisit les films$/, ''); });
   void nomP;
@@ -1019,7 +1033,6 @@ async function vueChoisir(id) {
 async function creerVue() {
   const v = S.vue;
   if (!v.tmdb) { toast('Choisis le film'); return; }
-  if (!v.etoiles) { toast('Donne ta note'); return; }
   const date = $('#vue-date').value || isoJour(new Date());
   const autres = [...document.querySelectorAll('input[name=vue-part]:checked')].map(i => i.value);
   try {
@@ -1028,12 +1041,12 @@ async function creerVue() {
     const [s] = await DB.ins('soirees', [{ cree_par: S.me.id, formule: 'vue', mode_vote: 'telephones', etat: 'terminee', test: TEST, date_film: date,
       gagnant_tmdb: v.tmdb, lancee_le: lance.toISOString(), fin_prevue: new Date(lance.getTime() + (f.duree || 120) * 60e3).toISOString() }]);
     await DB.ins('participants', [{ soiree_id: s.id, profil_id: S.me.id, statut: 'confirme' }].concat(autres.map(id => ({ soiree_id: s.id, profil_id: id, statut: 'en_attente' }))));
-    await DB.ins('notes', [{ soiree_id: s.id, profil_id: S.me.id, tmdb_id: v.tmdb, etoiles: v.etoiles }]);
+    if (v.etoiles) await DB.ins('notes', [{ soiree_id: s.id, profil_id: S.me.id, tmdb_id: v.tmdb, etoiles: v.etoiles }]);
     await DB.ups('liste', [{ profil_id: S.me.id, tmdb_id: v.tmdb, vu: true, vu_le: lance.toISOString(), vu_avec: autres }], 'profil_id,tmdb_id');
     await notifier(autres, 'Soirée à confirmer', S.me.nom + ' dit que vous avez regardé ' + f.titre + ' le ' + fmtDate(date) + '. Tu confirmes et tu notes ?', lienSoiree(s.id));
     closeModal(); toast('Soirée enregistrée');
     S.mesIds.add(v.tmdb);
-    go('soirees');
+    if (S.tab === 'soirees') renderSoirees(); else if (S.tab === 'liste') renderListe(); else if (S.tab === 'accueil') renderAccueil();
   } catch (e) { erreur(e); }
 }
 async function modalConfirmer(s) {
@@ -1153,17 +1166,17 @@ function renderSoiree(D) {
   const formule = vue ? 'Sans vote' : tir ? 'Cycle familial' : dict ? 'Dictature parentale' : s.formule === 'un_chacun' ? 'Un film chacun et on vote' : esc(s.titre || 'Le festival de ' + profil(s.proposeur_id).nom);
   let html = '<div class="row"><button class="btn ghost" data-act="tab" data-k="soirees">← Soirées</button><span class="spacer"></span>' +
     '<span class="small muted">' + formule + (vue || tir || dict ? '' : ' · ' + (s.mode_vote === 'appareil' ? 'un appareil' : 'téléphones')) + '</span></div>' +
-    '<h1 style="margin-top:14px">' + titre + '</h1><div class="small muted">' + esc(vue ? fmtJourDate(s.date_film) : s.date_prevue ? fmtQuand(s.date_prevue) : fmtJour(s.cree_le)) +
+    '<h1 style="margin-top:14px">' + titre + '</h1><div class="small muted">' + esc(vue ? fmtJourDate(s.date_film) : s.date_prevue ? fmtQuand(s.date_prevue) : '') +
     (s.theme ? ' · thème : ' + esc(s.theme) : '') + '</div>' +
     (vue || dict ? '' : '<div class="step">' + etapes.map((e, i) => '<i class="' + (i <= idx ? 'on' : '') + '"></i>').join('') + '</div>');
   if (!vue && ['propositions', 'vote', 'reserve'].includes(s.etat)) {
-    html += '<a class="btn ghost block" href="' + esc(lienInvitation(s)) + '" target="_blank" rel="noopener" style="margin-bottom:14px">Inviter par WhatsApp</a>';
+    html += '<div style="display:flex;justify-content:flex-end;margin:-6px 0 10px"><button class="hd-ic partage" data-act="partager" title="Partager le lien de la soirée" aria-label="Partager le lien de la soirée">' + ico('partage') + '</button></div>';
     if (!D.parts.includes(S.me.id) && ['propositions', 'reserve'].includes(s.etat) && s.mode_vote !== 'appareil')
       html += '<button class="btn red block" data-act="rejoindre" style="margin-bottom:14px">Rejoindre la soirée</button>';
   }
   const PH = { propositions: phasePropositions, vote: phaseVote, resultat: phaseResultat, en_cours: phaseFilm, terminee: tir ? phaseReserve : phaseFilm, reserve: phaseReserve, annulee: () => '<p class="muted">Cette soirée a été annulée.</p>' };
   html += PH[s.etat](D);
-  if (['propositions', 'vote', 'reserve'].includes(s.etat) && (s.cree_par === S.me.id)) html += '<div style="margin-top:28px;text-align:center"><button class="btn ghost" data-act="annuler-soiree">Annuler la soirée</button></div>';
+  if (['propositions', 'vote', 'reserve', 'resultat'].includes(s.etat) && (s.cree_par === S.me.id)) html += '<div style="margin-top:28px;text-align:center"><button class="btn ghost" data-act="annuler-soiree">Annuler la soirée</button></div>';
   app.innerHTML = html;
 }
 
@@ -1419,7 +1432,7 @@ function drawBulletin() {
     const i = b.ordre.indexOf(p.id), pts = i >= 0 ? b.bar[i] : null;
     const f = S.films[p.tmdb_id] || {};
     return '<div class="affv"><button class="affc" data-act="ba-film" data-id="' + p.tmdb_id + '" aria-label="Bande-annonce de ' + esc(f.titre) + '">' + poster(f.affiche, 'w342') +
-      (f.video ? '<span class="lecture">' + ico('encours') + '</span>' : '') + '<span class="t">' + esc(f.titre) + '</span></button>' +
+      (f.video ? '<span class="lecture">' + ico('lecture') + '</span>' : '') + '<span class="t">' + esc(f.titre) + '</span></button>' +
       '<button class="rond' + (pts ? ' p' + pts : '') + '" data-act="bul" data-id="' + p.id + '" aria-label="Points pour ' + esc(f.titre) + '">' + (pts || '') + '</button></div>';
   }).join('');
   $('#valider-vote').disabled = b.ordre.length !== b.bar.length;
@@ -1716,9 +1729,11 @@ function dessinerBA() {
   const f = B.liste[B.i];
   el.innerHTML = (f.video ? '<iframe src="https://www.youtube-nocookie.com/embed/' + enc(f.video) + '?autoplay=1&rel=0&hl=fr" allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Bande-annonce"></iframe>'
     : '<div class="ba-vide">' + poster(f.affiche, 'w342') + '<p>Pas de bande-annonce pour ce film.</p></div>') +
-    '<div class="ba-bar"><button class="tv-tile btn" data-act="ba-prec"' + (B.i ? '' : ' disabled') + '>◀</button><span><b>' + (B.i + 1) + ' / ' + B.liste.length + '</b> · ' + esc(f.titre) + '</span>' +
-    '<button class="tv-tile btn" data-act="ba-suiv">' + (B.i < B.liste.length - 1 ? '▶ Suivante' : 'Terminer') + '</button><button class="tv-tile btn" data-act="ba-fermer">Fermer</button></div>';
-  const b = el.querySelector('[data-act=ba-suiv]'); if (b) b.focus();
+    '<button class="tv-tile ba-x" data-act="ba-fermer" aria-label="Fermer">' + ico('croix') + '</button>' +
+    '<div class="ba-bar">' + (B.liste.length > 1 ? '<button class="tv-tile btn" data-act="ba-prec" aria-label="Précédente"' + (B.i ? '' : ' disabled') + '>◀</button>' : '') +
+    '<span>' + (B.liste.length > 1 ? '<b>' + (B.i + 1) + ' / ' + B.liste.length + '</b> · ' : '') + esc(f.titre) + '</span>' +
+    (B.i < B.liste.length - 1 ? '<button class="tv-tile btn" data-act="ba-suiv" aria-label="Suivante">▶</button>' : '') + '</div>';
+  const b = el.querySelector('[data-act=ba-suiv]') || el.querySelector('[data-act=ba-fermer]'); if (b) b.focus();
 }
 function baAller(d) {
   const B = S.ba; if (!B) return;
@@ -1831,7 +1846,7 @@ function modalProfil(id) {
   S.edition = { id, couleur: p.couleur, invitation, image: undefined, base: p };
   openModal('<h2>' + (id ? 'Modifier le profil' : invitation ? 'Bienvenue !' : 'Nouveau profil') + '</h2>' +
     '<input type="text" id="pnom" placeholder="Prénom" value="' + esc(p.nom) + '" style="margin-top:14px" maxlength="30">' +
-    '<div class="sec"><h3>Mon image</h3><div class="row" style="flex-wrap:nowrap;align-items:center"><span id="img-ap">' + av(p, 'big') + '</span>' +
+    '<div class="sec"><h3>Mon image</h3><div class="row" style="flex-wrap:nowrap;align-items:center"><span id="img-ap" data-act="img-cadre" title="Recadrer" style="cursor:pointer">' + av(p, 'big') + '</span>' +
     '<div class="filters" style="margin:0"><button data-act="img-film">Image de film</button><button data-act="img-photo">Photo</button>' + (p.image ? '<button data-act="img-cadre">Recadrer</button>' : '') + '<button data-act="img-init">Initiale</button></div></div>' +
     '<input type="file" id="img-file" accept="image/*" hidden><div id="img-zone"></div></div>' +
     '<div class="sec"><h3>Couleur</h3><div class="colors">' + COULEURS.map(c => '<button data-act="couleur" data-k="' + c + '" class="' + (c === p.couleur ? 'on' : '') + '" style="background:' + c + '" aria-label="Couleur"></button>').join('') + '</div></div>' +
@@ -2303,6 +2318,9 @@ async function proposerDirect(soireeId, tmdbId) {
 
 /* ---------- Icônes (trait fin, géométrie simple, esprit années 50) ---------- */
 const ICO = {
+  partage: '<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/>',
+  croix: '<path d="M6 6l12 12M18 6L6 18"/>',
+  lecture: '<path d="M8.5 6.5l10 5.5-10 5.5z"/>',
   urne: '<rect x="4" y="11" width="16" height="9.5" rx="1"/><path d="M9 11V4h6v7M7.5 14.5h9"/>',
   festival: '<path d="M12 3l2.6 5.5 6 .7-4.4 4.1 1.2 5.9L12 16.3 6.6 19.2l1.2-5.9L3.4 9.2l6-.7z"/>',
   cycle: '<path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4M6 21v-4h4"/>',
@@ -2609,6 +2627,12 @@ const ACT = {
     } catch (e) { erreur(e); }
   },
   'annuler-soiree': () => majEtat('id=eq.' + S.soireeId, { etat: 'annulee' }),
+  partager: async () => {
+    const s = S.D.s, url = location.origin + location.pathname + '?s=' + s.id;
+    const txt = (s.titre || 'Soirée films') + (s.date_prevue ? ' ' + fmtQuand(s.date_prevue) : '') + ' : choisis ton film et vote !';
+    try { if (navigator.share) { await navigator.share({ title: s.titre || 'Soirée films', text: txt, url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(txt + ' ' + url); toast('Lien copié'); } catch (e) { window.open('https://wa.me/?text=' + enc(txt + ' ' + url), '_blank'); }
+  },
   'avis-film': el => avisFilm(el.dataset.id, el.dataset.k),
   actions: el => modalActions(el.dataset.type, el.dataset.id),
   qa: el => quickAvis(el.dataset.type, el.dataset.id, el.dataset.k),
