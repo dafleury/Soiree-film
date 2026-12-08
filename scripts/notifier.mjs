@@ -1,0 +1,133 @@
+// Soirée films — robot : envoi des notifications (toutes les 10 min) et vérification quotidienne des disponibilités
+import webpush from 'web-push';
+
+const SUPA = 'https://uulxfdsyxdkrjntndpql.supabase.co/rest/v1/';
+const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV1bHhmZHN5eGRrcmpudG5kcHFsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2NjQ4MzQsImV4cCI6MjExMjI0MDgzNH0.bQaPva7OjIATJJOIIDeERVTkCxc9tXyvL-0v3aAtq6Q';
+const TMDB_KEY = '3cec9c1b5efd8809678b1f5f99a4329a';
+const VAPID_PUBLIC = 'BJmXzM5Er1pYSQ8-vKxNZ-cIwa7W_hwdoz48vmDrR28mJ8GuJn8jZMQFMPlBYdz-FDIsGjqyLrsRNn8aC_SAClM';
+const MODE = process.env.MODE || 'envoi';
+
+async function db(method, path, body, prefer) {
+  const headers = { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' };
+  if (prefer) headers.Prefer = prefer;
+  const r = await fetch(SUPA + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const t = await r.text();
+  if (!r.ok) throw new Error(method + ' ' + path + ' → ' + r.status + ' ' + t.slice(0, 200));
+  return t ? JSON.parse(t) : null;
+}
+const sel = (t, q) => db('GET', t + '?' + q);
+const ins = (t, rows, prefer = 'return=minimal') => db('POST', t, rows, prefer);
+const upd = (t, q, patch) => db('PATCH', t + '?' + q, patch, 'return=minimal');
+async function tmdb(path, params = {}) {
+  const u = new URL('https://api.themoviedb.org/3' + path);
+  u.searchParams.set('api_key', TMDB_KEY); u.searchParams.set('language', 'fr-FR');
+  Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v));
+  const r = await fetch(u);
+  if (!r.ok) throw new Error('TMDB ' + path + ' ' + r.status);
+  return r.json();
+}
+
+/* --- Envoi de la file de notifications --- */
+async function envoyer() {
+  if (!process.env.VAPID_PRIVATE) { console.log('VAPID_PRIVATE absent : envoi impossible'); return; }
+  webpush.setVapidDetails('mailto:soiree-films@users.noreply.github.com', VAPID_PUBLIC, process.env.VAPID_PRIVATE);
+  const now = new Date().toISOString();
+  const notifs = await sel('notifications', 'envoye_le=is.null&envoyer_apres=lte.' + now + '&order=id&limit=300');
+  if (!notifs.length) { console.log('Rien à envoyer'); return; }
+  const ids = [...new Set(notifs.map(n => n.profil_id))];
+  const [profils, subs] = await Promise.all([
+    sel('profils', 'id=in.(' + ids.join(',') + ')&select=id,prefs'),
+    sel('push_abonnements', 'profil_id=in.(' + ids.join(',') + ')')
+  ]);
+  let ok = 0;
+  for (const n of notifs) {
+    const prefs = (profils.find(p => p.id === n.profil_id) || {}).prefs || {};
+    if (prefs[n.type] === false) continue;
+    for (const s of subs.filter(x => x.profil_id === n.profil_id)) {
+      try {
+        await webpush.sendNotification(s.abonnement, JSON.stringify({ titre: n.titre, corps: n.corps, url: n.url, tag: 'n' + n.id }), { TTL: 86400 });
+        ok++;
+      } catch (e) {
+        if (e.statusCode === 404 || e.statusCode === 410) await db('DELETE', 'push_abonnements?endpoint=eq.' + encodeURIComponent(s.endpoint));
+        else console.log('Échec envoi', e.statusCode || e.message);
+      }
+    }
+  }
+  await upd('notifications', 'id=in.(' + notifs.map(n => n.id).join(',') + ')', { envoye_le: now });
+  console.log(notifs.length + ' notifications traitées, ' + ok + ' envois');
+}
+
+/* --- Vérification quotidienne --- */
+const CATS = [['flatrate', 'abonnement'], ['free', 'gratuit'], ['ads', 'gratuit avec pub'], ['rent', 'location'], ['buy', 'achat']];
+const compact = fr => {
+  if (!fr) return {};
+  const m = a => (a || []).map(p => ({ id: p.provider_id, n: p.provider_name, l: p.logo_path }));
+  return { link: fr.link, flatrate: m(fr.flatrate), free: m(fr.free), ads: m(fr.ads), rent: m(fr.rent), buy: m(fr.buy) };
+};
+function diff(a, b) {
+  const parts = [];
+  CATS.forEach(([k, lab]) => {
+    const av = (a[k] || []).map(p => p.n), bv = (b[k] || []).map(p => p.n);
+    bv.filter(n => !av.includes(n)).forEach(n => parts.push('+ ' + n + ' (' + lab + ')'));
+    av.filter(n => !bv.includes(n)).forEach(n => parts.push('− ' + n + ' (' + lab + ')'));
+  });
+  return parts.join(' · ');
+}
+// Plateforme qui rend le film visible pour nous (abonnement du foyer ou gratuit), sinon null
+function ouVoir(o, abos) {
+  const p = (o.flatrate || []).find(x => abos.includes(x.id)) || (o.free || [])[0] || (o.ads || [])[0];
+  return p ? p.n : null;
+}
+
+async function quotidien() {
+  const reg = await sel('reglages', 'cle=eq.abonnements');
+  const abos = (reg[0] && reg[0].valeur) || [];
+  const liste = await sel('liste', 'vu=eq.false&select=profil_id,tmdb_id');
+  const filmIds = [...new Set(liste.map(l => l.tmdb_id))];
+  const films = filmIds.length ? await sel('films', 'tmdb_id=in.(' + filmIds.join(',') + ')') : [];
+  const aEnvoyer = [];
+  for (const f of films) {
+    try {
+      const w = await tmdb('/movie/' + f.tmdb_id + '/watch/providers');
+      const nouv = compact(w.results && w.results.FR), anc = f.offres || {};
+      const resume = diff(anc, nouv);
+      if (resume) await ins('historique_offres', [{ tmdb_id: f.tmdb_id, resume, avant: anc, apres: nouv }]);
+      await upd('films', 'tmdb_id=eq.' + f.tmdb_id, { offres: nouv, offres_maj: new Date().toISOString() });
+      const avant = ouVoir(anc, abos), apres = ouVoir(nouv, abos);
+      if (!avant && apres) liste.filter(l => l.tmdb_id === f.tmdb_id).forEach(l => aEnvoyer.push({
+        profil_id: l.profil_id, type: 'dispo', titre: f.titre + ' est disponible', corps: 'Le film de ta liste est maintenant sur ' + apres + '.', url: '?f=' + f.tmdb_id }));
+    } catch (e) { console.log(e.message); }
+  }
+  // Personnes suivies
+  const suivis = await sel('suivis', 'select=*');
+  const dejaAlertes = suivis.length ? await sel('suivi_alertes', 'select=*') : [];
+  const providersCache = {};
+  for (const pid of [...new Set(suivis.map(s => s.personne_id))]) {
+    try {
+      const c = await tmdb('/person/' + pid + '/movie_credits');
+      const tous = [...(c.crew || []).filter(x => x.job === 'Director'), ...(c.cast || [])].filter(m => m.release_date && m.release_date <= new Date().toISOString().slice(0, 10));
+      const top = [...new Map(tous.map(m => [m.id, m])).values()].sort((a, b) => b.popularity - a.popularity).slice(0, 30);
+      for (const m of top) {
+        if (!(m.id in providersCache)) {
+          const w = await tmdb('/movie/' + m.id + '/watch/providers');
+          providersCache[m.id] = ouVoir(compact(w.results && w.results.FR), abos);
+        }
+        const ou = providersCache[m.id];
+        if (!ou) continue;
+        for (const s of suivis.filter(x => x.personne_id === pid)) {
+          if (dejaAlertes.some(a => a.profil_id === s.profil_id && a.tmdb_id === m.id)) continue;
+          dejaAlertes.push({ profil_id: s.profil_id, tmdb_id: m.id });
+          await ins('suivi_alertes', [{ profil_id: s.profil_id, tmdb_id: m.id }], 'return=minimal,resolution=ignore-duplicates').catch(() => {});
+          const recent = Date.now() - new Date(s.cree_le).getTime() < 26 * 3600e3;
+          if (!recent) aEnvoyer.push({ profil_id: s.profil_id, type: 'suivis', titre: (m.title || '') + ' est disponible',
+            corps: 'Un film de ' + s.nom + ' est maintenant sur ' + ou + '.', url: '?f=' + m.id });
+        }
+      }
+    } catch (e) { console.log(e.message); }
+  }
+  if (aEnvoyer.length) await ins('notifications', aEnvoyer);
+  console.log(films.length + ' films vérifiés, ' + aEnvoyer.length + ' alertes');
+}
+
+if (MODE === 'quotidien') await quotidien();
+await envoyer();

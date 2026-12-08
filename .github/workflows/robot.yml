@@ -1,0 +1,24 @@
+name: Robot Soirée films
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'envoi ou quotidien'
+        default: 'envoi'
+jobs:
+  robot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install web-push@3.6.7 --no-save --no-audit --no-fund
+      - run: node scripts/notifier.mjs
+        env:
+          VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
+          MODE: ${{ github.event.schedule == '17 5 * * *' && 'quotidien' || inputs.mode || 'envoi' }}
