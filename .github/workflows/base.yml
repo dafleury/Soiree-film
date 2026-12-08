@@ -1,3 +1,4 @@
+# Applique les scripts de migrations/ dans Supabase (une seule fois chacun)
 name: Base de données
 on:
   push:
