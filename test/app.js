@@ -241,7 +241,19 @@ async function loadBase() {
     S.abos = S.providers.filter(p => /^(netflix|canal\+|amazon prime video|arte)$/i.test(p.provider_name)).map(p => p.provider_id);
     await DB.ups('reglages', [{ cle: 'abonnements', valeur: S.abos }], 'cle');
   }
+  majAbosV2();
   await loadHist();
+}
+async function majAbosV2() {
+  try {
+    const [f] = await DB.sel('reglages', 'cle=eq.abos_v2');
+    if (f) return;
+    await loadProviders();
+    const re = /^(netflix|netflix (basic|standard) with ads|canal\+|canal\+ s[ée]ries|amazon prime video|amazon prime video with ads|apple tv\+?|paramount\+|paramount plus|hbo max|max|ocs|ocs go|cin[ée]\+ ocs|arte)$/i;
+    const ajout = S.providers.filter(p => re.test(p.provider_name)).map(p => p.provider_id);
+    S.abos = [...new Set([...S.abos, ...ajout])];
+    await DB.ups('reglages', [{ cle: 'abonnements', valeur: S.abos }, { cle: 'abos_v2', valeur: true }], 'cle');
+  } catch (e) { console.warn(e); }
 }
 async function loadHist() {
   S.hist = await DB.sel('soirees', 'etat=in.(en_cours,terminee)&formule=in.(un_chacun,trois_films)&select=id,resultat,gagnant_tmdb,gagnant_profil,cree_le,lancee_le&order=cree_le.desc' + TF);
@@ -292,10 +304,19 @@ async function chargerMesIds() {
   S.etatS = Object.fromEntries(rs.map(x => [x.tmdb_id, { statut: x.statut, avis: x.avis }]));
 }
 
+function placerBosse() {
+  const nav = $('#tabs'), b = nav && nav.querySelector('button.on'), el = $('#bosse');
+  if (!el) return;
+  if (!b) { el.style.opacity = 0; return; }
+  el.style.opacity = 1;
+  el.style.left = (b.offsetLeft + b.offsetWidth / 2) + 'px';
+}
+window.addEventListener('resize', placerBosse);
 function go(tab) {
   S.tab = tab;
   clearInterval(S.timers.soiree);
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab || (tab === 'stats' && b.dataset.tab === 'accueil')));
+  placerBosse();
   window.scrollTo(0, 0);
   drawBanner();
   ({ accueil: renderAccueil, liste: renderListe, chercher: renderChercher, soirees: renderSoirees, reglages: renderReglages, stats: renderStats }[tab] || renderAccueil)();
@@ -519,19 +540,30 @@ async function renderSorties(plus) {
     so.items = so.items.concat((r.results || []).filter(m => !vus.has(m.id)));
     so.fin = so.page >= (r.total_pages || 1);
     if (so.type === 'up') so.items.sort((a, b) => String(a.release_date).localeCompare(String(b.release_date)));
-    box.innerHTML = '<h3 style="margin:18px 0 8px">Au cinéma</h3>' + box.querySelector('.filters').outerHTML + '<div class="grid">' + so.items.map(tuile).join('') + '</div>' +
+    // ressorties : films anciens de nouveau en salle (la source ne fait pas la différence)
+    const limite = isoJour(new Date(Date.now() - 90 * 864e5));
+    const neufs = so.items.filter(m => !m.release_date || m.release_date >= limite), anciens = so.items.filter(m => m.release_date && m.release_date < limite);
+    box.innerHTML = '<h3 style="margin:18px 0 8px">Au cinéma</h3>' + box.querySelector('.filters').outerHTML +
+      '<h3 style="margin:14px 0 8px">Nouveautés</h3>' + (neufs.length ? '<div class="grid">' + neufs.map(tuile).join('') + '</div>' : '<p class="muted">Rien pour l\'instant.</p>') +
+      (anciens.length ? '<h3 style="margin:22px 0 8px">Ressorties au cinéma</h3><div class="grid">' + anciens.map(m => tuile(Object.assign({}, m, { badge: 'Film de ' + String(m.release_date).slice(0, 4) }))).join('') + '</div>' : '') +
       (so.fin ? '' : '<div style="text-align:center;margin-top:16px"><button class="btn ghost" data-act="plus">Voir plus</button></div>');
   } catch (e) { box.innerHTML += '<div class="err">' + esc(e.message) + '</div>'; }
 }
 const ICONE_PERS = '<svg class="ico-pers" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>';
 function renderChercher() {
   app.innerHTML = '<input type="search" id="q" placeholder="Un film, une série, un réalisateur, un acteur…" value="' + esc(S.recherche.q) + '" autocomplete="off">' +
-    '<div id="res" style="margin-top:14px"></div><div id="decouvrir"></div>';
+    '<div id="res" style="margin-top:14px"></div><div id="plats-ch" class="sec"' + (S.recherche.q ? ' hidden' : '') + '></div><div id="decouvrir"></div>';
+  drawPlats();
   const q = $('#q');
   q.addEventListener('input', () => { clearTimeout(S.timers.q); S.timers.q = setTimeout(() => chercher(q.value), 350); });
   if (S.recherche.items.length) drawRecherche();
   else if (S.recherche.q) chercher(S.recherche.q);
   else { drawSuivis(); renderSorties(); }
+}
+async function drawPlats() {
+  await loadProviders().catch(() => {});
+  const el = $('#plats-ch'); if (!el) return;
+  el.innerHTML = '<h3>Sur nos abonnements</h3>' + plateformesHtml(false);
 }
 async function drawSuivis() {
   const s = await DB.sel('suivis', 'profil_id=eq.' + S.me.id + '&order=cree_le.desc');
@@ -542,8 +574,9 @@ async function drawSuivis() {
 async function chercher(q) {
   S.recherche.q = q;
   const dec = $('#decouvrir');
-  if (q.trim().length < 2) { S.recherche.items = []; const el = $('#res'); if (el) el.innerHTML = ''; drawSuivis(); if (dec && !dec.innerHTML) renderSorties(); else if (dec) dec.hidden = false; return; }
+  if (q.trim().length < 2) { S.recherche.items = []; const el = $('#res'); if (el) el.innerHTML = ''; drawSuivis(); if (dec && !dec.innerHTML) renderSorties(); else if (dec) dec.hidden = false; if ($('#plats-ch')) $('#plats-ch').hidden = false; return; }
   if (dec) dec.hidden = true;
+  if ($('#plats-ch')) $('#plats-ch').hidden = true;
   try {
     const r = await TMDB('/search/multi', { query: q, include_adult: 'false' });
     if (S.recherche.q !== q) return;
@@ -1012,6 +1045,7 @@ function openSoiree(id) {
   S.soireeId = id; S.soireeSig = '';
   S.tab = 'soiree';
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === 'soirees'));
+  placerBosse();
   drawBanner();
   app.innerHTML = '<div class="loader">Chargement de la soirée…</div>';
   window.scrollTo(0, 0);
@@ -1477,31 +1511,185 @@ async function renderStats() {
 }
 
 /* ---------- Mode télé ---------- */
+/* ---------- Vue par abonnement (téléphone et Écran noir) ---------- */
+const nomProv = id => ((S.providers || []).find(p => p.provider_id === id) || {}).provider_name || '';
+const logoProv = id => ((S.providers || []).find(p => p.provider_id === id) || {}).logo_path;
+function plateformesHtml(tv) {
+  return '<div class="plats">' + S.abos.map(id => '<button class="' + (tv ? 'tv-tile ' : '') + 'plat-b" data-act="plat" data-id="' + id + '" title="' + esc(nomProv(id)) + '">' +
+    (logoProv(id) ? '<img src="' + IMG + 'w154' + esc(logoProv(id)) + '" alt="">' : '') + '<span>' + esc(nomProv(id)) + '</span></button>').join('') + '</div>';
+}
+function quiHtml(tv) {
+  const qui = S.qui || new Set(famille().filter(p => !p.test || TEST).map(p => p.id));
+  S.qui = qui;
+  return '<div class="qui"><span class="small">Qui regarde ce soir ?</span>' + famille().map(p => '<button class="' + (tv ? 'tv-tile ' : '') + (qui.has(p.id) ? 'on' : '') + '" data-act="qui" data-id="' + p.id + '">' + av(p) + '<span>' + esc(p.nom) + '</span></button>').join('') + '</div>';
+}
+let GENRES = null;
+async function genresFilm() {
+  if (GENRES) return GENRES;
+  const r = await TMDB('/genre/movie/list');
+  GENRES = Object.fromEntries((r.genres || []).map(g => [g.name, g.id]));
+  GENRES._nom = Object.fromEntries((r.genres || []).map(g => [g.id, g.name]));
+  return GENRES;
+}
+async function donneesPlateforme(pid) {
+  const qui = [...(S.qui || [])];
+  const ids = famille().map(p => p.id);
+  const [rows, notes, G] = await Promise.all([
+    DB.sel('liste', 'profil_id=in.(' + ids.join(',') + ')&select=profil_id,tmdb_id,vu,avis,films(*)'),
+    DB.sel('notes', 'etoiles=gte.4&profil_id=in.(' + ids.join(',') + ')&select=profil_id,tmdb_id'),
+    genresFilm().catch(() => ({ _nom: {} }))
+  ]);
+  rows.forEach(r => { if (r.films) S.films[r.tmdb_id] = r.films; });
+  // 1. dans vos listes, dispo sur cette plateforme
+  const par = {};
+  rows.filter(r => !r.vu && r.films && ((r.films.offres || {}).flatrate || []).some(p => p.id === pid)).forEach(r => { (par[r.tmdb_id] = par[r.tmdb_id] || []).push(r.profil_id); });
+  const liste = Object.keys(par).map(Number).sort((a, b) => par[b].filter(x => qui.includes(x)).length - par[a].filter(x => qui.includes(x)).length)
+    .map(id => ({ id, title: S.films[id].titre, poster_path: S.films[id].affiche, badge: noms(par[id]) }));
+  // 2. goûts : genres des films aimés ou bien notés, par personne présente
+  const aimes = {};
+  rows.filter(r => r.avis === 'aime').concat(notes).forEach(r => { if (qui.includes(r.profil_id)) (aimes[r.profil_id] = aimes[r.profil_id] || new Set()).add(r.tmdb_id); });
+  await filmsEnCache([...new Set(Object.values(aimes).flatMap(s => [...s]))]);
+  const gouts = {};
+  Object.entries(aimes).forEach(([p, set]) => {
+    const c = {};
+    set.forEach(id => String((S.films[id] || {}).genres || '').split(', ').filter(Boolean).forEach(g => { c[g] = (c[g] || 0) + 1; }));
+    gouts[p] = Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => G[x[0]]).filter(Boolean);
+  });
+  const vus = new Set(rows.filter(r => r.vu && qui.includes(r.profil_id)).map(r => r.tmdb_id));
+  const tousGenres = [...new Set(Object.values(gouts).flat())];
+  const base = { watch_region: 'FR', with_watch_providers: pid, with_watch_monetization_types: 'flatrate' };
+  const [pop, pourV] = await Promise.all([
+    TMDB('/discover/movie', Object.assign({ sort_by: 'popularity.desc' }, base)).catch(() => ({})),
+    tousGenres.length ? TMDB('/discover/movie', Object.assign({ sort_by: 'vote_average.desc', 'vote_count.gte': 300, with_genres: tousGenres.join('|') }, base)).catch(() => ({})) : Promise.resolve({})
+  ]);
+  const pourVous = (pourV.results || []).filter(m => !vus.has(m.id) && !par[m.id]).map(m => {
+    const pour = Object.keys(gouts).filter(p => gouts[p].some(g => (m.genre_ids || []).includes(g)));
+    const gs = [...new Set(pour.flatMap(p => gouts[p]).filter(g => (m.genre_ids || []).includes(g)))].map(g => G._nom[g]).slice(0, 2);
+    return Object.assign({}, m, { pour, badge: pour.length ? 'Pour ' + noms(pour) + (gs.length ? ' · ' + gs.join(', ').toLowerCase() : '') : '' });
+  }).filter(m => m.pour.length).sort((a, b) => b.pour.length - a.pour.length).slice(0, 18);
+  const populaire = (pop.results || []).filter(m => !vus.has(m.id)).slice(0, 18).map(m => Object.assign({}, m, { badge: String(m.release_date || '').slice(0, 4) }));
+  return { liste, pourVous, populaire, sansGouts: !tousGenres.length };
+}
+function rangee(titre, items, tv, vide) {
+  return '<div class="sec"><h3>' + titre + '</h3>' + (items.length ? '<div class="rangee">' + items.map(m => tv
+    ? '<button class="tv-tile poster" data-act="film" data-id="' + m.id + '">' + poster(m.poster_path, 'w342') + '<div class="t">' + esc(m.title) + '</div><div class="m">' + esc(m.badge || '') + '</div></button>'
+    : tuile(m)).join('') + '</div>' : '<p class="muted">' + vide + '</p>') + '</div>';
+}
+async function vuePlateforme(pid, el, tv) {
+  S.plat = pid;
+  el.innerHTML = '<div class="plat-tete">' + (logoProv(pid) ? '<img src="' + IMG + 'w154' + esc(logoProv(pid)) + '" alt="">' : '') + '<h2>' + esc(nomProv(pid)) + '</h2></div>' + quiHtml(tv) + '<div class="loader">…</div>';
+  try {
+    const d = await donneesPlateforme(pid);
+    if (S.plat !== pid) return;
+    el.innerHTML = '<div class="plat-tete">' + (logoProv(pid) ? '<img src="' + IMG + 'w154' + esc(logoProv(pid)) + '" alt="">' : '') + '<h2>' + esc(nomProv(pid)) + '</h2></div>' + quiHtml(tv) +
+      rangee('Dans vos listes', d.liste, tv, 'Aucun film de vos listes sur cette plateforme en ce moment.') +
+      rangee('Pour vous', d.pourVous, tv, d.sansGouts ? 'Marquez des films « Aimé » ou notez-les : les suggestions apparaîtront ici.' : 'Rien qui corresponde aux goûts des présents.') +
+      rangee('Populaire en ce moment', d.populaire, tv, 'Rien trouvé.');
+    if (tv) { const t = el.querySelector('.tv-tile'); if (t) t.focus(); }
+  } catch (e) { el.innerHTML += '<div class="err">' + esc(e.message) + '</div>'; }
+}
+async function pagePlateforme(pid) {
+  S.tab = 'plateforme'; window.scrollTo(0, 0); drawBanner();
+  app.innerHTML = '<button class="btn ghost" data-act="tab" data-k="chercher">← Chercher</button><div id="platv" style="margin-top:12px"></div>';
+  await loadProviders().catch(() => {});
+  vuePlateforme(+pid, $('#platv'), false);
+}
+
+/* ---------- Écran noir (vidéoprojecteur) ---------- */
 async function modeTele() {
   S.tab = 'tv';
   $('#top').hidden = true; $('#tabs').hidden = true; bannerEl.innerHTML = '';
-  document.body.classList.add('tv');
-  app.innerHTML = '<div class="loader">Chargement…</div>';
-  try {
-    const ids = famille().map(p => p.id);
-    const [rows, actives] = await Promise.all([
-      DB.sel('liste', 'vu=eq.false&profil_id=in.(' + ids.join(',') + ')&select=profil_id,tmdb_id,films(*)'),
-      DB.sel('soirees', 'etat=in.(resultat,en_cours)&order=cree_le.desc&limit=1' + TF)
-    ]);
-    const par = {};
-    rows.forEach(r => { if (!r.films) return; S.films[r.tmdb_id] = r.films; (par[r.tmdb_id] = par[r.tmdb_id] || []).push(r.profil_id); });
-    const films = Object.keys(par).map(id => S.films[id]).filter(dispo).sort((a, b) => par[b.tmdb_id].length - par[a.tmdb_id].length).slice(0, 24);
-    const s = actives[0];
-    if (s) await filmsEnCache([s.gagnant_tmdb]);
-    const g = s && S.films[s.gagnant_tmdb];
-    app.innerHTML = '<div class="tv-top"><h1>Soirée <span style="color:var(--red)">films</span></h1><button class="btn tv-tile" data-act="quitter-tv">Quitter le mode télé</button></div>' +
-      (g ? '<div class="winner tv-win">' + poster(g.affiche, 'w342') + '<div><div class="small" style="letter-spacing:3px;text-transform:uppercase;font-weight:600">Le film du soir</div><h2>' + esc(g.titre) + '</h2>' +
-        '<div class="badges">' + badgeStatut(g) + '</div></div></div>' : '') +
-      '<h2 style="margin:24px 0 12px">Dispo pour nous ce soir</h2><div class="tv-grid">' + films.map(f => '<button class="tv-tile poster" data-act="film" data-id="' + f.tmdb_id + '">' + poster(f.affiche, 'w342') +
-        '<div class="t">' + esc(f.titre) + '</div><div class="m">' + esc(noms(par[f.tmdb_id])) + '</div></button>').join('') + '</div>';
-    const first = document.querySelector('.tv-tile'); if (first) first.focus();
-  } catch (e) { app.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+  document.body.classList.add('tv', 'noir');
+  await loadProviders().catch(() => {});
+  ecranMaj(true);
+  clearInterval(S.timers.ecran);
+  S.timers.ecran = setInterval(() => { if (!S.modalOpen && !S.ba) ecranMaj(); }, 4000);
 }
+const ecranTop = actif => '<div class="tv-top"><h1>Écran <span style="color:var(--red)">noir</span></h1><div class="row">' +
+  '<button class="btn tv-tile' + (actif === 'plats' ? ' on' : '') + '" data-act="ecran-plats">Plateformes</button>' +
+  (S.ecranSoiree ? '<button class="btn tv-tile' + (actif === 'soiree' ? ' on' : '') + '" data-act="ecran-soiree">La soirée</button>' : '') +
+  '<button class="btn tv-tile" data-act="quitter-tv">Quitter</button></div></div>';
+async function ecranMaj(premier) {
+  try {
+    const [s] = await DB.sel('soirees', 'etat=in.(propositions,vote,resultat,reserve)&order=cree_le.desc&limit=1' + TF);
+    const avant = S.ecranSoiree && S.ecranSoiree.id;
+    S.ecranSoiree = s || null;
+    if (premier) S.ecranVue = s ? 'soiree' : 'plats';
+    if (s && s.id !== avant && !premier) S.ecranVue = 'soiree';
+    if (S.ecranVue === 'soiree' && s) return ecranSoiree(s.id);
+    if (premier || !s && S.ecranVue === 'soiree') { S.ecranVue = 'plats'; ecranPlats(); }
+  } catch (e) { console.warn(e); }
+}
+function ecranPlats() {
+  S.ecranSig = ''; S.plat = null;
+  app.innerHTML = ecranTop('plats') + '<h2 style="margin:24px 0 14px">Sur quelle plateforme ce soir ?</h2>' + plateformesHtml(true) + '<div id="platv"></div>';
+  const t = document.querySelector('.plat-b'); if (t) t.focus();
+}
+async function ecranSoiree(id) {
+  const D = await chargerSoiree(id), s = D.s;
+  if (!s) return;
+  const sig = JSON.stringify([s.etat, s.tour, s.gagnant_tmdb, D.props.map(p => p.tmdb_id), D.votes.length, D.tirages.length, S.ecranVue]);
+  if (sig === S.ecranSig) return;
+  S.ecranSig = sig; S.ecranD = D;
+  const titre = s.titre || 'Soirée films';
+  let h = ecranTop('soiree') + '<div class="small" style="letter-spacing:3px;text-transform:uppercase;margin-top:18px">' + esc(titre) + (s.date_prevue ? ' · ' + esc(fmtQuand(s.date_prevue)) : '') + '</div>';
+  if (s.etat === 'propositions') {
+    const manquent = D.parts.filter(pid => s.formule === 'trois_films' ? pid === s.proposeur_id && D.props.length < 3 : !D.props.some(p => p.profil_id === pid));
+    h += '<h2 class="ecran-h">Les films arrivent…</h2><div class="tv-grid">' + D.props.map(p => { const f = S.films[p.tmdb_id] || {};
+      return '<div class="poster tv-tile">' + poster(f.affiche, 'w342') + '<div class="t">' + esc(f.titre) + '</div></div>'; }).join('') + '</div>' +
+      (manquent.length ? '<p class="ecran-att">On attend ' + manquent.map(id => av(profil(id)) + ' ' + esc(profil(id).nom)).join(', ') + '</p>' : '');
+  } else if (s.etat === 'vote') {
+    const cands = candidatsDe(D), att = Logic.votantsAttendus(s, D.parts, cands);
+    const ont = new Set(D.votes.filter(v => v.tour === s.tour).map(v => v.votant_id));
+    h += '<h2 class="ecran-h">' + (s.tour > 1 ? 'Égalité : on revote' : 'Place aux bandes-annonces') + '</h2>' +
+      '<div class="tv-grid">' + cands.map(p => { const f = S.films[p.tmdb_id] || {}; return '<div class="poster tv-tile">' + poster(f.affiche, 'w342') + '<div class="t">' + esc(f.titre) + '</div></div>'; }).join('') + '</div>' +
+      '<div class="row" style="margin-top:24px"><button class="btn red tv-tile" data-act="ba-lancer" style="font-size:22px;padding:14px 28px">▶ Voir les bandes-annonces</button></div>' +
+      '<p class="ecran-att">Votez sur vos téléphones · ' + att.map(id => '<span class="' + (ont.has(id) ? 'fait' : '') + '">' + av(profil(id)) + ' ' + esc(profil(id).nom) + (ont.has(id) ? ' ✓' : '') + '</span>').join(' ') + '</p>';
+  } else if (s.etat === 'resultat') {
+    const f = S.films[s.gagnant_tmdb] || {}, r = s.resultat || {};
+    h += '<div class="winner tv-win" style="margin-top:20px">' + poster(f.affiche, 'w500') + '<div><div class="small" style="letter-spacing:3px;text-transform:uppercase;font-weight:600">Le film du soir</div><h2>' + esc(f.titre) + '</h2>' +
+      '<p style="font-size:22px">' + (r.impose ? 'imposé par ' : 'proposé par ') + esc(profil(s.gagnant_profil).nom) + (r.tirage ? ' · départagé par tirage au sort' : '') + '</p>' +
+      '<div class="badges">' + badgeStatut(f) + (statut(f).provs || []).slice(0, 3).map(logo).join('') + '</div></div></div>' +
+      (r.final && r.final.length > 1 ? '<div class="ecran-classement">' + r.final.map(c => { const p = D.props.find(x => x.id === c.id); if (!p) return ''; const g = S.films[p.tmdb_id] || {};
+        return '<div><span class="pts">' + c.points + '</span>' + esc(g.titre) + ' <span class="small">· ' + esc(profil(p.profil_id).nom) + '</span></div>'; }).join('') + '</div>' : '') +
+      (f.video ? '<button class="btn tv-tile" style="margin-top:20px" data-act="ba-gagnant">▶ Revoir la bande-annonce</button>' : '');
+  } else if (s.etat === 'reserve') {
+    const dernier = D.tirages[D.tirages.length - 1], f = dernier && !dernier.lancee_le ? S.films[dernier.tmdb_id] : null;
+    h += f ? '<div class="winner tv-win" style="margin-top:20px">' + poster(f.affiche, 'w500') + '<div><div class="small" style="letter-spacing:3px;text-transform:uppercase">Tiré au sort</div><h2>' + esc(f.titre) + '</h2></div></div>'
+      : '<h2 class="ecran-h">' + (D.props.length - D.tirages.length) + ' films dans la réserve</h2><p class="ecran-att">Le tirage se fait sur un téléphone.</p>';
+  }
+  app.innerHTML = h;
+  if (!document.activeElement || document.activeElement === document.body) { const t = document.querySelector('[data-act=ba-lancer], button.tv-tile'); if (t) t.focus(); }
+}
+// Lecteur de bandes-annonces : ordre au hasard, sans dire qui a proposé
+function lancerBA(liste) {
+  S.ba = { liste, i: 0 };
+  document.body.insertAdjacentHTML('beforeend', '<div id="ba-player"></div>');
+  dessinerBA();
+}
+function dessinerBA() {
+  const B = S.ba, el = $('#ba-player'); if (!B || !el) return;
+  const f = B.liste[B.i];
+  el.innerHTML = (f.video ? '<iframe src="https://www.youtube-nocookie.com/embed/' + enc(f.video) + '?autoplay=1&rel=0&hl=fr" allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Bande-annonce"></iframe>'
+    : '<div class="ba-vide">' + poster(f.affiche, 'w342') + '<p>Pas de bande-annonce pour ce film.</p></div>') +
+    '<div class="ba-bar"><button class="tv-tile btn" data-act="ba-prec"' + (B.i ? '' : ' disabled') + '>◀</button><span><b>' + (B.i + 1) + ' / ' + B.liste.length + '</b> · ' + esc(f.titre) + '</span>' +
+    '<button class="tv-tile btn" data-act="ba-suiv">' + (B.i < B.liste.length - 1 ? '▶ Suivante' : 'Terminer') + '</button><button class="tv-tile btn" data-act="ba-fermer">Fermer</button></div>';
+  const b = el.querySelector('[data-act=ba-suiv]'); if (b) b.focus();
+}
+function baAller(d) {
+  const B = S.ba; if (!B) return;
+  const i = B.i + d;
+  if (i >= B.liste.length) return fermerBA();
+  if (i < 0) return;
+  B.i = i; dessinerBA();
+}
+function fermerBA() { S.ba = null; const el = $('#ba-player'); if (el) el.remove(); S.ecranSig = ''; if (S.tab === 'tv') ecranMaj(); }
+document.addEventListener('keydown', ev => {
+  if (!S.ba) return;
+  if (ev.key === 'ArrowRight') { ev.preventDefault(); ev.stopImmediatePropagation(); baAller(1); }
+  else if (ev.key === 'ArrowLeft') { ev.preventDefault(); ev.stopImmediatePropagation(); baAller(-1); }
+  else if (ev.key === 'Escape' || ev.key === 'Backspace' || ev.key === 'GoBack') { ev.preventDefault(); ev.stopImmediatePropagation(); fermerBA(); }
+}, true);
 document.addEventListener('keydown', ev => {
   if (S.tab !== 'tv' || S.modalOpen || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key)) return;
   const tiles = [...document.querySelectorAll('.tv-tile')];
@@ -1537,7 +1725,7 @@ async function renderReglages() {
       '<button class="btn ghost" data-act="editer-profil" data-id="' + p.id + '">Modifier</button></div>').join('') + '</div>' +
     '<div class="row" style="margin-top:10px"><button class="btn" data-act="nouveau-profil">+ Nouveau profil</button><button class="btn ghost" data-act="profils">Changer de profil</button></div></div>' +
     '<div class="sec"><h3>Statistiques</h3><button class="btn" data-act="tab" data-k="stats">Voir toutes les statistiques</button></div>' +
-    '<div class="sec"><h3>Mode télé</h3><p class="small muted">Pour le vidéoprojecteur : grandes vignettes et navigation à la télécommande.</p><a class="btn" href="?tv=1">Ouvrir le mode télé</a></div>' +
+    '<div class="sec"><h3>Écran noir</h3><p class="small muted">Pour le vidéoprojecteur : la soirée en cours (bandes-annonces, vote, résultat) et vos plateformes, à la télécommande.</p><a class="btn" href="?tv=1">Ouvrir l\'Écran noir</a></div>' +
     '<div class="sec"><h3>Nos abonnements</h3><p class="small muted">Les films disponibles sur ces plateformes sont marqués « Sur nos abonnements ».</p>' +
     '<button class="btn ghost block" data-act="si-abo" style="margin-bottom:10px">Et si je m\'abonnais ?</button><div id="abos" class="stack"><div class="loader">…</div></div></div>' +
     '<p class="small muted" style="margin-top:30px">Données films et disponibilités : TMDB (via JustWatch). Cette appli utilise l\'API TMDB sans être approuvée ni certifiée par TMDB.</p>';
@@ -1755,7 +1943,7 @@ async function renderAccueil() {
       '<div class="sec"><h3>Pour toi</h3><div id="reco"><div class="loader">Recherche de recommandations…</div></div></div>' +
       '<div class="sec"><div class="row"><h3 class="spacer">Dispo pour nous</h3><button class="btn ghost" data-act="tab" data-k="liste">Toute ma liste</button></div>' +
       (dispoListe.length ? '<div class="cards">' + dispoListe.map(r => carte(S.films[r.tmdb_id], r)).join('') + '</div>' : '<p class="muted">Aucun film de ta liste n\'est dispo sur nos abonnements pour l\'instant.</p>') + '</div>' +
-      '<div class="row" style="margin-top:24px"><button class="btn" data-act="tab" data-k="stats">Statistiques</button><a class="btn ghost" href="?tv=1">Mode télé</a></div>';
+      '';
     chargerRecos();
   } catch (e) { app.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
@@ -2390,6 +2578,16 @@ const ACT = {
   'push-on': pushOn,
   'push-off': pushOff,
   'quitter-tv': () => { location.href = location.pathname; },
+  'ecran-noir': () => { location.href = location.pathname + '?tv=1'; },
+  plat: el => S.tab === 'tv' ? (S.ecranVue = 'plats', vuePlateforme(+el.dataset.id, $('#platv'), true)) : pagePlateforme(el.dataset.id),
+  qui: el => { const id = el.dataset.id; S.qui.has(id) ? S.qui.delete(id) : S.qui.add(id); if (S.plat) vuePlateforme(S.plat, $('#platv'), S.tab === 'tv'); },
+  'ecran-plats': () => { S.ecranVue = 'plats'; ecranPlats(); },
+  'ecran-soiree': () => { S.ecranVue = 'soiree'; S.ecranSig = ''; ecranMaj(); },
+  'ba-lancer': () => { const D = S.ecranD; const l = candidatsDe(D).map(p => S.films[p.tmdb_id]).filter(Boolean); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } lancerBA(l); },
+  'ba-gagnant': () => lancerBA([S.films[S.ecranD.s.gagnant_tmdb]]),
+  'ba-suiv': () => baAller(1),
+  'ba-prec': () => baAller(-1),
+  'ba-fermer': fermerBA,
   abo: () => {}, pref: () => {}
 };
 

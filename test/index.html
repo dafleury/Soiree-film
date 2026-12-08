@@ -287,7 +287,7 @@ nav.tabs{grid-template-columns:repeat(5,minmax(0,84px))!important;justify-conten
 nav.tabs button{min-height:50px;padding:6px 0 4px;font-size:11px;gap:1px}
 nav.tabs button svg{width:22px;height:22px}
 nav.tabs button.centre{position:relative}
-nav.tabs button.centre::before{content:'';position:absolute;left:50%;top:-17px;width:56px;height:56px;transform:translateX(-50%);border-radius:50%;background:var(--bg);border:2px solid var(--ink);box-sizing:border-box;clip-path:inset(0 0 calc(100% - 18px) 0)}
+nav.tabs button.centre::before{display:none;content:'';position:absolute;left:50%;top:-17px;width:56px;height:56px;transform:translateX(-50%);border-radius:50%;background:var(--bg);border:2px solid var(--ink);box-sizing:border-box;clip-path:inset(0 0 calc(100% - 18px) 0)}
 nav.tabs button.centre .pop{position:relative;width:28px;height:28px;margin-top:-13px}
 .banner{padding:8px 12px;margin-bottom:10px}
 .banner b{font-size:14px!important}
@@ -307,11 +307,44 @@ nav.tabs button.centre .pop{position:relative;width:28px;height:28px;margin-top:
 .av.big{width:64px!important;height:64px!important;font-size:26px!important}
 .ts{display:flex;gap:2px;flex:none}.ts button{padding:1px;opacity:.45;border:0;background:none}.ts button.on{opacity:1;box-shadow:0 0 0 2px var(--red)}
 .ts .av{width:24px!important;height:24px!important;font-size:11px!important}
+.hd-ic{width:32px;height:32px;display:grid;place-items:center;color:var(--ink);background:none;border:0;padding:0;flex:none}.hd-ic svg{width:22px;height:22px}
+.plats{display:flex;flex-wrap:wrap;gap:8px}
+.plat-b{display:flex;flex-direction:column;align-items:center;gap:4px;width:76px;font-size:11px;text-align:center;line-height:1.15;background:none;border:0;color:var(--ink)}
+.plat-b img{width:56px;height:56px;object-fit:cover;border-radius:10px}
+.plat-tete{display:flex;align-items:center;gap:12px}.plat-tete img{width:48px;height:48px;border-radius:10px}
+.qui{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:12px 0}
+.qui button{display:flex;align-items:center;gap:6px;padding:3px 10px 3px 3px;border:1px solid var(--line);background:var(--bg2);opacity:.45;color:var(--ink)}.qui button.on{opacity:1;border-color:var(--ink)}
+.rangee{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(118px,31%);gap:10px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity}
+.rangee>*{scroll-snap-align:start}
+body.noir{--bg:#0e0d0c;--bg2:#1a1816;--bg3:#262320;--line:#3b3631;--ink:#F0E9DC;--mute:#b5ab9c;background:#0e0d0c;color:#F0E9DC}
+body.noir .winner{background:var(--red);color:#0e0d0c}
+body.tv .plat-b{width:150px;font-size:18px;padding:10px;border:4px solid transparent}body.tv .plat-b img{width:110px;height:110px}
+body.tv .plat-b:focus{outline:none;border-color:var(--red)}
+body.tv .rangee{grid-auto-columns:200px;gap:20px}
+body.tv .qui{font-size:18px}body.tv .qui button{padding:6px 16px 6px 6px;border-width:3px}body.tv .qui button:focus{outline:3px solid var(--red)}
+body.tv .tv-top .btn.on{background:var(--ink);color:var(--bg)}
+.ecran-h{font-size:40px;margin:16px 0 20px}
+.ecran-att{font-size:22px;margin-top:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center}.ecran-att .fait{color:var(--red)}
+.ecran-classement{margin-top:24px;font-size:22px;display:grid;gap:8px}.ecran-classement .pts{display:inline-block;min-width:44px;font-weight:700;color:var(--red)}
+#ba-player{position:fixed;inset:0;z-index:95;background:#000;display:flex;flex-direction:column;color:#F0E9DC}
+#ba-player iframe{flex:1;border:0;width:100%}
+#ba-player .ba-vide{flex:1;display:grid;place-items:center;text-align:center;font-size:22px}#ba-player .ba-vide img{width:220px}
+#ba-player .ba-bar{display:flex;gap:16px;align-items:center;padding:12px 20px;font-size:20px}#ba-player .ba-bar span{flex:1}
+#ba-player .btn{background:#F0E9DC;color:#0e0d0c}#ba-player .btn:focus{outline:4px solid var(--red)}
+nav.tabs{position:fixed}
+#bosse{position:absolute;top:-17px;left:50%;width:56px;height:56px;margin-left:-28px;border-radius:50%;background:var(--bg);border:2px solid var(--ink);box-sizing:border-box;clip-path:inset(0 0 calc(100% - 18px) 0);transition:left .28s ease;pointer-events:none}
+nav.tabs button{position:relative}
+nav.tabs button svg,nav.tabs button.centre .pop{transition:transform .28s ease;margin-top:0!important}
+nav.tabs button.on svg,nav.tabs button.on .pop{transform:translateY(-12px)}
+body.tv{font-size:20px}body.tv .small{font-size:16px}body.tv h3{font-size:22px}
+nav.tabs button.centre span{margin-top:0!important}nav.tabs button.centre .pop{width:24px!important;height:24px!important}
 </style>
 </head>
 <body>
 <header id="top" hidden>
   <h1>Soirée <span>films</span></h1>
+  <button class="hd-ic" data-act="ecran-noir" title="Écran noir (vidéoprojecteur)" aria-label="Écran noir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="12" rx="1"/><path d="M8.5 20h7M12 16.5V20"/></svg></button>
+  <button class="hd-ic" data-act="tab" data-k="stats" title="Statistiques" aria-label="Statistiques"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M7 16.5v-5M12 16.5V7M17 16.5v-8"/></svg></button>
   <div id="test-strip" class="ts"></div>
   <button class="chip-me" style="flex:none" data-act="profils" id="me-chip" aria-label="Changer de profil"></button>
   
@@ -320,6 +353,7 @@ nav.tabs button.centre .pop{position:relative;width:28px;height:28px;margin-top:
 <main><div id="banner"></div><div id="app"><div class="loader">Chargement…</div></div></main>
 
 <nav class="tabs" id="tabs" hidden>
+  <span id="bosse" aria-hidden="true"></span>
   <button data-tab="chercher"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Chercher</button>
   <button data-tab="liste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Mes listes</button>
   <button data-tab="accueil" class="centre" aria-label="Accueil"><svg class="pop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 10h11l-1.6 10.5H8.1z"/><path d="M10.2 10l.6 10.5M13.8 10l-.6 10.5"/><path d="M7 10a2.3 2.3 0 0 1 1.7-3.9 2.8 2.8 0 0 1 5.2-1 2.4 2.4 0 0 1 3.1 4.9"/></svg><span>Accueil</span></button>
