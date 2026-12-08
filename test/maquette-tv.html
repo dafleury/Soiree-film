@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette Écran noir</title>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#141414;--bg:#F0E9DC;--red:#E4472E;--noir:#0e0d0c;--gris:#2a2725}
+*{box-sizing:border-box}
+body{margin:0;background:#3a3633;color:var(--bg);font-family:'Work Sans',sans-serif;padding:16px}
+h1,h2,h3,.os{font-family:Oswald,sans-serif;text-transform:uppercase;letter-spacing:1px;margin:0}
+.leg{color:#ddd;max-width:960px;margin:28px auto 8px;font-size:15px;line-height:1.45}
+.leg b{color:#fff}
+/* un écran 16/9 qui s'adapte à la largeur */
+.ecran{width:100%;max-width:960px;aspect-ratio:16/9;margin:0 auto;background:var(--noir);position:relative;overflow:hidden;container-type:inline-size;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.ecran>.in{position:absolute;inset:0;display:grid;grid-template-columns:15cqw 1fr}
+/* menu de gauche */
+.menu{background:#090808;padding:3cqw 1.4cqw;display:flex;flex-direction:column;gap:1cqw;border-right:.25cqw solid #1f1c1a}
+.menu .logo{font-family:Oswald;font-size:2cqw;line-height:1;margin-bottom:2cqw}.menu .logo span{color:var(--red)}
+.menu div.m{font-family:Oswald;text-transform:uppercase;font-size:1.45cqw;letter-spacing:.05cqw;padding:.9cqw .8cqw;color:#9a948c;border-left:.4cqw solid transparent}
+.menu div.m.on{color:var(--bg);border-left-color:var(--red)}
+.menu div.m.f{background:var(--bg);color:var(--ink);border-left-color:var(--red)}
+.menu .bas{margin-top:auto}
+.zone{padding:2.6cqw 3cqw;position:relative;overflow:hidden}
+.zone.dim>*:not(.panneau){opacity:.35}
+.tit{font-size:3.2cqw;line-height:1}.sous{font-size:1.3cqw;letter-spacing:.3cqw;text-transform:uppercase;opacity:.7;margin:.6cqw 0 1.8cqw}
+/* affiches */
+.rang{display:flex;gap:1.6cqw;align-items:flex-start}
+.aff{flex:none;width:11cqw;position:relative;transition:transform .2s}
+.aff .p{aspect-ratio:2/3;background:#333 center/cover;border:.25cqw solid var(--bg);position:relative;overflow:hidden}
+.aff .p::after{content:'';position:absolute;left:-2.2cqw;bottom:-2.2cqw;width:4.4cqw;height:4.4cqw;border-radius:50%;background:var(--red)}
+.aff .p::before{content:'';position:absolute;left:.5cqw;top:.5cqw;right:-.5cqw;bottom:-.5cqw;background:var(--red);z-index:-1}
+.aff .t{font-weight:700;font-size:1.3cqw;margin-top:.8cqw;line-height:1.15}
+.aff .m{font-size:1cqw;opacity:.6;margin-top:.2cqw}
+.aff.f{transform:scale(1.14);z-index:2}
+.aff.f .p{border:.45cqw solid #fff;box-shadow:0 0 0 .4cqw var(--red),0 0 3cqw rgba(228,71,46,.7)}
+.rang.dimr .aff:not(.f){opacity:.5}
+/* vote */
+.cols{display:grid;grid-template-columns:1fr 21cqw;gap:3cqw}
+.votants h3{font-size:1.7cqw;margin-bottom:1cqw}
+.vt{display:flex;align-items:center;gap:1cqw;font-size:1.6cqw;padding:.8cqw 0;border-bottom:.1cqw solid rgba(255,255,255,.15)}
+.vt i{flex:none;width:3cqw;height:3cqw;border-radius:50%;background:center/cover;position:relative;font-style:normal}
+.vt i b{position:absolute;right:-.4cqw;bottom:-.4cqw;width:1.5cqw;height:1.5cqw;border-radius:50%;font-size:.9cqw;display:grid;place-items:center;color:#fff}
+.vt span{flex:1}.vt em{font-style:normal;font-size:1.1cqw;font-weight:600;opacity:.55}.vt.ok em{color:var(--red);opacity:1}
+.btn{display:inline-block;font-family:Oswald;text-transform:uppercase;letter-spacing:.15cqw;font-size:1.5cqw;padding:1cqw 2cqw;border:.25cqw solid var(--bg)}
+.btn.rouge{background:var(--red);border-color:var(--red);color:#fff}
+.btn.f{background:var(--bg);color:var(--ink);border-color:#fff;box-shadow:0 0 0 .4cqw var(--red),0 0 3cqw rgba(228,71,46,.7);transform:scale(1.06)}
+/* filtres */
+.filtres{display:flex;gap:1cqw;margin-bottom:2cqw}
+.fi{font-size:1.4cqw;padding:.8cqw 1.4cqw;border:.25cqw solid #6d6760;color:var(--bg);white-space:nowrap}
+.fi small{display:block;font-size:.95cqw;opacity:.65;margin-top:.2cqw}
+.fi.act{border-color:var(--bg)}
+.fi.f{border-color:#fff;background:var(--bg);color:var(--ink);box-shadow:0 0 0 .4cqw var(--red)}
+.h3r{font-size:1.5cqw;margin:0 0 1.2cqw}
+.panneau{position:absolute;left:3cqw;top:9.2cqw;width:30cqw;background:#1b1917;border:.3cqw solid var(--bg);padding:1.6cqw;z-index:5;box-shadow:0 2cqw 4cqw rgba(0,0,0,.6)}
+.panneau h3{font-size:1.6cqw;margin-bottom:1.2cqw}
+.ch{display:flex;align-items:center;gap:1.2cqw;font-size:1.6cqw;padding:1cqw 1.2cqw;border:.25cqw solid transparent;margin-bottom:.5cqw}
+.ch .c{flex:none;width:2.2cqw;height:2.2cqw;border:.25cqw solid var(--bg);display:grid;place-items:center;font-size:1.5cqw;font-weight:700}
+.ch.on .c{background:var(--red);border-color:var(--red);color:#fff}
+.ch small{display:block;font-size:1cqw;opacity:.6}
+.ch.f{border-color:#fff;background:#2a2725;box-shadow:0 0 0 .3cqw var(--red)}
+.aide{position:absolute;right:2cqw;bottom:1.4cqw;font-size:1.05cqw;opacity:.55;display:flex;gap:2cqw}
+.aide b{border:.15cqw solid currentColor;padding:0 .5cqw;margin-right:.4cqw;font-weight:600}
+/* fiche */
+.fiche{display:grid;grid-template-columns:24cqw 1fr;gap:3.5cqw;align-items:start}
+.fiche .aff{width:24cqw}
+.fiche h2{font-size:4cqw;line-height:1}
+.fiche .info{font-size:1.4cqw;opacity:.75;margin:1cqw 0 1.6cqw}
+.fiche p{font-size:1.45cqw;line-height:1.45;margin:0 0 2cqw;max-width:52cqw}
+.fiche .logos{display:flex;gap:.8cqw;align-items:center;margin-bottom:2.4cqw;font-size:1.3cqw}
+.fiche .logos span{background:#000;border:.15cqw solid #555;padding:.4cqw .8cqw;font-weight:700}
+.fiche .acts{display:flex;gap:1.4cqw;flex-wrap:wrap}
+</style>
+</head>
+<body>
+
+<p class="leg"><b>Écran 1 — La soirée.</b> Le menu à gauche reste toujours là (flèche gauche pour y revenir). Le titre dit ce qui se passe, les affiches ont leur titre, la colonne de droite montre qui a voté. La sélection (ici le bouton bandes-annonces) grossit, cadre blanc + halo rouge.</p>
+<div class="ecran"><div class="in">
+  <div class="menu"><div class="logo">Écran <span>noir</span></div>
+    <div class="m on">La soirée</div><div class="m">Plateformes</div><div class="m">Chercher</div><div class="m bas">Quitter</div></div>
+  <div class="zone">
+    <div class="sous">Soirée films · vendredi 18 décembre · 20 h 30</div>
+    <h2 class="tit">Égalité : on revote entre 3 films</h2>
+    <div class="cols" style="margin-top:2.2cqw">
+      <div><div class="rang" id="r-vote"></div>
+        <div style="margin-top:2.6cqw"><span class="btn rouge f">▶ Voir les bandes-annonces</span></div></div>
+      <div class="votants"><h3>Qui vote</h3><div id="votants"></div><p style="font-size:1.1cqw;opacity:.6;margin-top:1cqw">Votez sur vos téléphones</p></div>
+    </div>
+    <div class="aide"><span><b>◀ ▶</b>se déplacer</span><span><b>OK</b>choisir</span><span><b>↩</b>retour</span></div>
+  </div>
+</div></div>
+
+<p class="leg"><b>Écran 2 — Chercher, panneau ouvert.</b> En haut, une seule rangée de filtres. OK sur « Disponible » ouvre ce petit panneau : on coche aux flèches + OK, Retour le referme et les résultats se mettent à jour. Pas de zone de texte, donc jamais de clavier.</p>
+<div class="ecran"><div class="in">
+  <div class="menu"><div class="logo">Écran <span>noir</span></div>
+    <div class="m">La soirée</div><div class="m">Plateformes</div><div class="m on">Chercher</div><div class="m bas">Quitter</div></div>
+  <div class="zone dim">
+    <div class="filtres">
+      <div class="fi f">Disponible<small>Abonnements + gratuit</small></div>
+      <div class="fi act">Genre<small>Animation</small></div>
+      <div class="fi">Durée<small>Toutes</small></div>
+      <div class="fi">Âge<small>Tous</small></div>
+      <div class="fi">Époque<small>Toutes</small></div>
+      <div class="fi">Bien noté<small>Non</small></div>
+    </div>
+    <h3 class="h3r">42 films · les plus populaires d'abord</h3>
+    <div class="rang" id="r-res1"></div>
+    <div class="panneau"><h3>Disponible</h3>
+      <div class="ch on"><span class="c">✓</span><span>Nos abonnements<small>Netflix, Canal+, Prime Video, HBO Max…</small></span></div>
+      <div class="ch on f"><span class="c">✓</span><span>Gratuit<small>Arte, France TV, chaînes gratuites</small></span></div>
+      <div class="ch"><span class="c"></span><span>Payant<small>Location ou achat à l'unité</small></span></div>
+    </div>
+    <div class="aide"><span><b>▲ ▼</b>choisir</span><span><b>OK</b>cocher</span><span><b>↩</b>fermer</span></div>
+  </div>
+</div></div>
+
+<p class="leg"><b>Écran 3 — Chercher, résultats.</b> Panneau fermé : flèche bas descend dans les résultats, une seule rangée à la fois qui défile de gauche à droite. Le film sélectionné grossit, les autres s'estompent ; « Voir plus » charge la suite en bout de rangée.</p>
+<div class="ecran"><div class="in">
+  <div class="menu"><div class="logo">Écran <span>noir</span></div>
+    <div class="m">La soirée</div><div class="m">Plateformes</div><div class="m on">Chercher</div><div class="m bas">Quitter</div></div>
+  <div class="zone">
+    <div class="filtres">
+      <div class="fi act">Disponible<small>Abonnements + gratuit</small></div>
+      <div class="fi act">Genre<small>Animation</small></div>
+      <div class="fi">Durée<small>Toutes</small></div>
+      <div class="fi">Âge<small>Tous</small></div>
+      <div class="fi">Époque<small>Toutes</small></div>
+      <div class="fi">Bien noté<small>Non</small></div>
+    </div>
+    <h3 class="h3r">42 films · les plus populaires d'abord</h3>
+    <div class="rang dimr" id="r-res2" style="padding:1cqw 0 0 1cqw"></div>
+    <div class="aide"><span><b>◀ ▶</b>parcourir</span><span><b>OK</b>fiche</span><span><b>▲</b>filtres</span></div>
+  </div>
+</div></div>
+
+<p class="leg"><b>Écran 4 — Fiche sur grand écran.</b> Grande affiche, l'essentiel en gros, et le bouton « Bande-annonce » déjà sélectionné : un appui sur OK et c'est parti. Retour revient aux résultats, au même film.</p>
+<div class="ecran"><div class="in">
+  <div class="menu"><div class="logo">Écran <span>noir</span></div>
+    <div class="m">La soirée</div><div class="m">Plateformes</div><div class="m on">Chercher</div><div class="m bas">Quitter</div></div>
+  <div class="zone">
+    <div class="fiche"><div class="aff" id="fiche-aff"></div>
+      <div><h2 id="fiche-t">Le Voyage de Chihiro</h2>
+        <div class="info">2001 · 2 h 05 · Animation, Fantastique · Hayao Miyazaki</div>
+        <p>Chihiro, dix ans, se retrouve piégée dans un monde peuplé d'esprits où ses parents ont été changés en cochons. Pour les sauver, elle doit travailler dans les bains de la sorcière Yubaba.</p>
+        <div class="logos">Sur <span>Netflix</span></div>
+        <div class="acts"><span class="btn rouge f">▶ Bande-annonce</span><span class="btn">Ouvrir Netflix</span><span class="btn">Qui en a envie</span></div>
+      </div></div>
+    <div class="aide"><span><b>OK</b>lancer</span><span><b>↩</b>retour aux résultats</span></div>
+  </div>
+</div></div>
+
+<p class="leg" style="margin-bottom:40px">Rien d'autre sur le projecteur : proposer un film, voter, gérer sa cinémathèque restent sur les téléphones. « Quitter » ferme l'appli.</p>
+
+<script>
+const KEY = '3cec9c1b5efd8809678b1f5f99a4329a';
+const IMG = 'https://image.tmdb.org/t/p/w342';
+async function cherche(t, y) {
+  try {
+    const r = await (await fetch('https://api.themoviedb.org/3/search/movie?api_key=' + KEY + '&language=fr-FR&query=' + encodeURIComponent(t) + '&year=' + y)).json();
+    const m = (r.results || [])[0] || {};
+    return { titre: m.title || t, an: y, img: m.poster_path ? IMG + m.poster_path : '' };
+  } catch (e) { return { titre: t, an: y, img: '' }; }
+}
+const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const aff = (f, foc) => '<div class="aff' + (foc ? ' f' : '') + '"><div class="p" style="background-image:url(\'' + f.img + '\')"></div><div class="t">' + esc(f.titre) + '</div><div class="m">' + f.an + '</div></div>';
+(async () => {
+  const vote = await Promise.all([['L\'Étrange Noël de monsieur Jack', 1993], ['Klaus', 2019], ['Flow', 2024]].map(x => cherche(...x)));
+  document.getElementById('r-vote').innerHTML = vote.map(f => aff(f)).join('');
+  const res = await Promise.all([['Le Voyage de Chihiro', 2001], ['Mon voisin Totoro', 1988], ['Wall-E', 2008], ['Coco', 2017], ['Le Château ambulant', 2004], ['Ratatouille', 2007], ['Princesse Mononoké', 1997]].map(x => cherche(...x)));
+  document.getElementById('r-res1').innerHTML = res.slice(0, 6).map(f => aff(f)).join('');
+  document.getElementById('r-res2').innerHTML = res.map((f, i) => aff(f, i === 0)).join('');
+  document.getElementById('fiche-aff').innerHTML = '<div class="p" style="background-image:url(\'' + res[0].img + '\')"></div>';
+  const V = [['D', '#e4572e', 'David', 1], ['M', '#2e86ab', 'Marianne', 1], ['P', '#76b041', 'Paul', 0], ['L', '#f2a541', 'Lucien', 1], ['A', '#a14ebf', 'Anna', 0]];
+  document.getElementById('votants').innerHTML = V.map(([i, c, n, ok]) => '<div class="vt' + (ok ? ' ok' : '') + '"><i style="background:#555"><b style="background:' + c + '">' + i + '</b></i><span>' + n + '</span><em>' + (ok ? '✓ a voté' : 'attend') + '</em></div>').join('');
+})();
+</script>
+</body>
+</html>
