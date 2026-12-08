@@ -2302,7 +2302,7 @@ async function openSerie(id, versGroupe) {
     S.groupe = { id: g && g.id, tmdb: s.tmdb_id, membres: g ? g.membres || [] : [S.me.id], saison: g && g.saison, episode: g && g.episode };
     const info = infoEpisodes(s);
     const fam = famille();
-    setSheet('<div class="hero">' + poster(s.affiche, 'w342') + '<div><span class="badge b-abo">Série</span><h2 style="margin-top:6px">' + esc(s.titre) + '</h2>' +
+    setSheet('<div class="hero">' + poster(s.affiche, 'w342') + '<div><h2><span class="badge b-abo hero-serie">Série</span>' + esc(s.titre) + '</h2>' +
       (s.titre_original && s.titre_original !== s.titre ? '<div class="small muted">' + esc(s.titre_original) + '</div>' : '') +
       '<div class="small muted" style="margin-top:6px">' + [String(s.debut || '').slice(0, 4), s.nb_saisons ? s.nb_saisons + ' saison' + (s.nb_saisons > 1 ? 's' : '') : '', s.nb_episodes ? s.nb_episodes + ' épisodes' : '', STATUT_SERIE[s.statut], s.genres].filter(Boolean).map(esc).join(' · ') + '</div>' +
       '<div class="badges">' + badgeStatut({ offres: s.offres }) + '</div>' + (info ? '<p class="small" style="font-weight:600">' + esc(info) + '</p>' : '') + '</div></div>' +

@@ -541,6 +541,16 @@ h1.seance{font-size:30px;line-height:1;margin:4px 0 12px}h1.seance span{color:va
   .sheet .hero h2{font-size:24px;line-height:1.05;overflow-wrap:anywhere}
   .sheet .hero .small{font-size:13px}
 }
+/* fiches : titre à droite de l'affiche, le reste dessous */
+.sheet .hero{display:grid!important;grid-template-columns:96px minmax(0,1fr)!important;gap:10px 14px!important;align-items:end!important}
+.sheet .hero>.aff{width:92px!important;height:138px!important;grid-row:1}
+.sheet .hero>div{display:contents}
+.sheet .hero>div>*{grid-column:1/-1}
+.sheet .hero>div>h2{grid-column:2;grid-row:1;align-self:end;font-size:clamp(22px,6vw,32px);line-height:1.02;overflow-wrap:anywhere;margin:0;padding-right:40px}
+.sheet .hero>div>.small:first-child{grid-column:2;grid-row:1;align-self:start}
+.hero-serie{display:table;margin-bottom:6px;font-size:12px}
+.sheet .close{width:36px!important;height:36px!important;margin:-6px -6px -36px auto!important;border-width:1.5px!important}
+.sheet .close{font-size:16px}
 </style>
 </head>
 <body>
@@ -565,7 +575,7 @@ h1.seance{font-size:30px;line-height:1;margin:4px 0 12px}h1.seance span{color:va
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1796751365"></script>
-<script src="app.js?v=1796751365"></script>
+<script src="logic.js?v=1796751497"></script>
+<script src="app.js?v=1796751497"></script>
 </body>
 </html>
