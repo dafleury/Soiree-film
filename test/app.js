@@ -223,6 +223,7 @@ function toastAction(msg, label, fn) {
 function erreur(e) { console.error(e); toast(e.message || 'Erreur'); }
 
 function openModal(html) {
+  if (!S.modalOpen) S.focusAvant = document.activeElement;
   if (!S.modalOpen) { try { history.pushState({ m: 1 }, ''); } catch (e) { /* rien */ } }
   S.modalOpen = true;
   modalEl.innerHTML = '<div class="sheet-bg" data-act="fond"><div class="sheet" role="dialog">' +
@@ -231,6 +232,8 @@ function openModal(html) {
 function setSheet(html) { const s = $('#modal .sheet'); if (s) s.innerHTML = '<button class="icon-btn close" data-act="fermer" aria-label="Fermer">✕</button>' + html; }
 function closeModal(fromPop) {
   modalEl.innerHTML = '';
+  const fa = S.focusAvant; S.focusAvant = null;
+  if (fa && fa.isConnected && document.documentElement.classList.contains('apptv')) setTimeout(() => { try { fa.focus({ preventScroll: true }); } catch (e) { /* rien */ } }, 50);
   const f = S.apresFermeture; S.apresFermeture = null;
   if (S.modalOpen && !fromPop) { S.modalOpen = false; if (f) S.apresPop = f; try { history.back(); } catch (e) { /* rien */ } if (f) setTimeout(() => { if (S.apresPop === f) { S.apresPop = null; f(); } }, 400); return; }
   S.modalOpen = false;
@@ -1950,30 +1953,54 @@ window.retourTV = () => {
   if (S.tab !== 'tv') { location.href = location.pathname + '?tv=1'; return true; }
   return false;
 };
+const FOCUSABLES = 'button:not([disabled]), a[href], input, select, textarea, [data-act]:not(.sheet-bg)';
+const estNatif = el => el.matches('button,a,input,select,textarea');
+function plusProche(liste, cur, dir) {
+  const r0 = cur.getBoundingClientRect(), c0 = { x: r0.left + r0.width / 2, y: r0.top + r0.height / 2 };
+  let best = null, bd = Infinity;
+  liste.forEach(t => {
+    if (t === cur || t.contains(cur) || cur.contains(t)) return;
+    const r = t.getBoundingClientRect(), c = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    const dx = c.x - c0.x, dy = c.y - c0.y;
+    if (dx * dir[0] + dy * dir[1] <= 5) return;
+    const d = Math.abs(dir[0] ? dx : dy) + (dir[0] ? 3 : 2) * Math.abs(dir[0] ? dy : dx);
+    if (d < bd) { bd = d; best = t; }
+  });
+  return best;
+}
+function focaliser(el) { if (!estNatif(el)) el.tabIndex = 0; el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
 document.addEventListener('keydown', ev => {
   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key)) return;
   const enTv = S.tab === 'tv' && !S.modalOpen;
   if (!enTv && !APP_TV) return;
-  const cur0 = document.activeElement;
-  if (cur0 && /^(INPUT|TEXTAREA|SELECT)$/.test(cur0.tagName) && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) return;
-  const zone = S.modalOpen ? $('#modal .sheet') : document;
-  const tiles = enTv ? [...document.querySelectorAll('.tv-tile')] : [...zone.querySelectorAll('button:not([disabled]), a[href], input, select, textarea, [data-act]:not(.sheet-bg)')].filter(visible);
-  if (!enTv && !tiles.includes(cur0)) { const vu = tiles.find(t => { const r = t.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }) || tiles[0]; if (vu) { ev.preventDefault(); if (!vu.matches('button,a,input,select,textarea')) vu.tabIndex = 0; vu.focus(); } return; }
-  const cur = document.activeElement, r0 = cur && tiles.includes(cur) ? cur.getBoundingClientRect() : null;
-  if (!r0) { if (tiles[0]) tiles[0].focus(); return; }
-  const c0 = { x: r0.left + r0.width / 2, y: r0.top + r0.height / 2 };
+  const cur = document.activeElement;
+  if (cur && /^(INPUT|TEXTAREA|SELECT)$/.test(cur.tagName) && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) return;
   const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
-  let best = null, bd = Infinity;
-  tiles.forEach(t => {
-    if (t === cur) return;
-    const r = t.getBoundingClientRect(), c = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    const dx = c.x - c0.x, dy = c.y - c0.y;
-    if (dx * dir[0] + dy * dir[1] <= 5) return;
-    const d = Math.abs(dir[0] ? dx : dy) + 2 * Math.abs(dir[0] ? dy : dx);
-    if (d < bd) { bd = d; best = t; }
-  });
-  if (best) { ev.preventDefault(); if (!best.matches('button,a,input,select,textarea')) best.tabIndex = 0; best.focus(); best.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
-  else if (!enTv && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) { ev.preventDefault(); (S.modalOpen ? $('#modal .sheet') : window).scrollBy(0, (ev.key === 'ArrowDown' ? 1 : -1) * innerHeight * .5); }
+  if (enTv) {
+    const tiles = [...document.querySelectorAll('.tv-tile')];
+    if (!tiles.includes(cur)) { if (tiles[0]) { ev.preventDefault(); tiles[0].focus(); } return; }
+    const best = plusProche(tiles, cur, dir);
+    if (best) { ev.preventDefault(); best.focus(); best.scrollIntoView({ block: 'nearest' }); }
+    return;
+  }
+  ev.preventDefault();
+  const zone = S.modalOpen ? $('#modal .sheet') : document;
+  const tous = [...zone.querySelectorAll(FOCUSABLES)].filter(visible);
+  const barre = el => el.closest('#top, #tabs');
+  const contenu = tous.filter(t => !barre(t));
+  const ecran = t => { const r = t.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+  if (!cur || cur === document.body || !tous.includes(cur)) { const e = contenu.find(ecran) || tous[0]; if (e) focaliser(e); return; }
+  // dans une barre fixe, gauche / droite restent dans la barre
+  if (barre(cur) && dir[0]) { const b = plusProche(tous.filter(t => barre(t) === barre(cur)), cur, dir); if (b) focaliser(b); return; }
+  let best = plusProche(contenu, cur, dir);
+  const scroller = S.modalOpen ? $('#modal .sheet') : document.scrollingElement;
+  // vers le bas / le haut : si rien n'est proche à l'écran, on fait défiler avant de sauter vers les barres
+  if (dir[1] && (!best || !ecran(best))) {
+    const peut = dir[1] > 0 ? scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 2 : scroller.scrollTop > 0;
+    if (peut) { scroller.scrollBy(0, dir[1] * innerHeight * .4); return; }
+  }
+  if (!best && !S.modalOpen) best = plusProche(tous.filter(barre), cur, dir);
+  if (best) focaliser(best);
 });
 // OK de la télécommande sur un élément cliquable qui n'est pas un bouton
 document.addEventListener('keydown', ev => { if (APP_TV && ev.key === 'Enter' && ev.target.matches('[data-act]:not(button):not(a):not(input)')) { ev.preventDefault(); ev.target.click(); } });
