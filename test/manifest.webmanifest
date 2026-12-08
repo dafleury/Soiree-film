@@ -1,11 +1,11 @@
 {
-  "name": "Soirée films",
-  "short_name": "Soirée films",
+  "name": "Soirée films TEST",
+  "short_name": "Soirée TEST",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#16101a",
-  "theme_color": "#16101a",
+  "background_color": "#F0E9DC",
+  "theme_color": "#F0E9DC",
   "lang": "fr",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },

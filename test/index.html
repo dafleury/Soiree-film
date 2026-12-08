@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Soirée films</title>
-<meta name="theme-color" content="#16101a">
+<meta name="theme-color" content="#F0E9DC">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
   --bg:#16101a;--bg2:#211825;--bg3:#2d2232;--line:#3a2d40;
@@ -146,6 +146,64 @@ label.opt input{width:22px;height:22px;accent-color:var(--red)}
   padding:10px 16px;border-radius:12px;font-weight:600;font-size:14px;max-width:90vw}
 .loader{display:grid;place-items:center;padding:40px;color:var(--mute)}
 .err{background:rgba(215,38,61,.15);color:var(--red2);padding:12px;border-radius:12px;font-size:14px}
+
+/* ===== Style E : affiche lisible, claire ===== */
+:root{--bg:#F0E9DC;--bg2:#FBF7F0;--bg3:#E6DDCD;--line:#DED5C6;--ink:#141414;--mute:#4A4540;--red:#E8492C;--red2:#C7361C;--gold:#E8492C;--ok:#141414;--blue:#141414;--r:3px}
+html,body{font-family:'Work Sans',system-ui,sans-serif;color-scheme:light}
+h1,h2,h3{font-family:Oswald,'Work Sans',sans-serif;text-transform:uppercase;letter-spacing:.5px;font-weight:700}
+h1{font-size:30px}h2{font-size:24px}h3{font-size:18px}
+header{background:rgba(240,233,220,.96);border-bottom:2px solid var(--ink)}
+header h1{font-size:clamp(20px,6vw,26px)}
+header h1 span{color:var(--red)}
+.chip-me{background:transparent;border:2px solid var(--ink);border-radius:22px}
+.icon-btn{background:transparent;border:2px solid var(--ink);border-radius:0}
+nav.tabs{background:var(--bg);border-top:2px solid var(--ink)}
+nav.tabs button{color:var(--ink);font-weight:500}
+nav.tabs button.on,nav.tabs button.on svg{color:var(--red2)}
+nav.tabs button.on{font-weight:700}
+.btn{border-radius:0;background:transparent;border:2px solid var(--ink);color:var(--ink)}
+.btn.red{background:var(--ink);border-color:var(--ink);color:var(--bg);font-family:Oswald,sans-serif;text-transform:uppercase;letter-spacing:1.5px;font-size:17px}
+.btn.gold{background:var(--red);border-color:var(--red);color:var(--ink)}
+.btn.ghost{border-color:var(--ink)}
+.filters button{border-radius:0;background:transparent;border:2px solid var(--ink);color:var(--ink);font-weight:500}
+.filters button.on{background:var(--ink);color:var(--bg)}
+.card,.cand,.hist,.profils button,label.opt{background:var(--bg2);box-shadow:0 0 0 1px var(--line);border-radius:var(--r)}
+.card .t{font-size:17px}.card .m{font-size:14px;color:var(--mute)}
+.badge{border-radius:0;font-size:12px}
+.b-abo{background:var(--ink);color:var(--bg)}
+.b-gratuit{background:var(--red);color:var(--ink)}
+.b-autre{background:transparent;border:1px solid var(--ink);color:var(--ink)}
+.b-payant{background:transparent;border:1px solid var(--mute);color:var(--mute)}
+.b-salle{background:transparent;border:1px solid var(--red2);color:var(--red2)}
+.b-prop{border:1px dashed var(--mute);color:var(--mute)}
+.add{background:var(--bg);border:2px solid var(--ink);color:var(--ink);border-radius:0}
+.add.on{background:var(--ink);color:var(--bg)}
+.poster .t{font-weight:600}
+input[type=text],input[type=search],select{background:var(--bg2);border:2px solid var(--ink);border-radius:0}
+.sheet{background:var(--bg);border-radius:0;border-top:3px solid var(--ink)}
+.banner{background:var(--red);color:var(--ink);border-radius:0;position:relative;overflow:hidden}
+.banner::after{content:"";position:absolute;right:-30px;top:-30px;width:110px;height:110px;border-radius:50%;background:var(--ink);opacity:.9}
+.banner>*{position:relative;z-index:1}
+.banner b{font-family:Oswald,sans-serif;text-transform:uppercase;letter-spacing:.5px;font-size:17px}
+.step i{border-radius:0;background:var(--line)}.step i.on{background:var(--red)}
+.who span{background:var(--bg2);box-shadow:0 0 0 1px var(--line)}
+.who span.done{outline:2px solid var(--ink)}
+.cand.pick{outline:3px solid var(--ink)}
+.pts{background:transparent;border:2px dashed var(--mute);color:var(--mute);font-family:Oswald,sans-serif}
+.pts.p3{background:var(--red);border:0;color:var(--ink)}
+.pts.p2{background:var(--ink);border:0;color:var(--bg)}
+.pts.p1{background:transparent;border:2px solid var(--ink);color:var(--ink)}
+.podium .cand:first-child{background:var(--red);box-shadow:none}
+.podium .cand:first-child .muted,.podium .cand:first-child .small{color:var(--ink)}
+.stars button{color:var(--line)}.stars button.on{color:var(--red)}
+.offre{border-top:1px solid var(--line)}
+.toast{background:var(--ink);color:var(--bg);border-radius:0}
+.err{background:rgba(232,73,44,.12);color:var(--red2);border-radius:0}
+.empty,.loader{color:var(--mute)}
+a{color:var(--red2)}
+.av{border:2px solid var(--bg)}
+.btn:disabled{background:var(--bg3);border-color:var(--bg3);color:var(--mute);opacity:1}
+.podium .cand:first-child .pts{background:var(--ink);color:var(--bg)}
 </style>
 </head>
 <body>
