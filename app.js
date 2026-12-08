@@ -677,7 +677,7 @@ async function drawPlats() {
 async function drawSuivis() {
   const s = await DB.sel('suivis', 'profil_id=eq.' + S.me.id + '&order=cree_le.desc');
   const el = $('#res'); if (!el || !s.length || S.recherche.q) return;
-  el.innerHTML = '<h3>Tu suis</h3><div class="persons">' + s.map(p => '<button class="pers" data-act="personne" data-id="' + p.personne_id + '">' +
+  el.innerHTML = '<h3>Artistes que je suis</h3><div class="persons">' + s.map(p => '<button class="pers" data-act="personne" data-id="' + p.personne_id + '">' +
     (p.photo ? poster(p.photo, 'w92') : '<span class="pers-ph">' + ICONE_PERS + '</span>') + '<span>' + esc(p.nom) + '</span></button>').join('') + '</div>';
 }
 async function chercher(q) {
@@ -951,7 +951,7 @@ async function modalNouvelleSoiree(filmInitial) {
   const radio = (v, t, d, on) => '<label class="opt"><input type="radio" name="formule" value="' + v + '"' + (on ? ' checked' : '') + '><span><b>' + t + '</b><br><span class="small muted">' + d + '</span></span></label>';
   const tuileT = (v, icone, t, on, sous) => '<label class="tt-type"><input type="radio" name="formule" value="' + v + '"' + (on ? ' checked' : '') + '>' + ico(icone) + '<b>' + t + (sous ? '<small>' + sous + '</small>' : '') + '</b></label>';
   openModal('<h2>Nouvelle soirée</h2>' +
-    '<div class="types">' + tuileT('un_chacun', 'urne', 'Un film chacun', true) + tuileT('trois_films', 'festival', 'Le festival de…', false, 'Un programmateur choisit 3 films, les autres votent') + tuileT('tirage', 'cycle', 'Cycle familial') +
+    '<div class="types">' + tuileT('un_chacun', 'urne', 'Un film chacun', true) + tuileT('trois_films', 'festival', 'Le festival de…', false) + tuileT('tirage', 'cycle', 'Cycle familial') +
     (S.me.parent ? tuileT('dictature', 'couronne', 'On choisit le film') : '') + '</div>' +
     '<div id="prop-zone" hidden><select id="proposeur"></select></div>' +
     '<div id="dict-zone" hidden style="margin-top:10px"><div id="dict-film"></div><input type="search" id="dq" placeholder="Le film" autocomplete="off"><div id="dres"></div></div>' +
@@ -1109,7 +1109,7 @@ function modalSoireeVue(film) {
     '<div class="sec"><h3>Quand ?</h3><div class="filters"><button data-act="vue-jour" data-k="hier" class="on">Hier</button><button data-act="vue-jour" data-k="auj">Aujourd\'hui</button></div>' +
     '<input type="date" id="vue-date" value="' + isoJour(new Date(Date.now() - 864e5)) + '"></div>' +
     '<div class="sec"><h3>Avec qui ?</h3><div class="stack">' + famille().filter(p => p.id !== S.me.id).map(p => '<label class="opt"><input type="checkbox" name="vue-part" value="' + p.id + '">' + av(p) + esc(p.nom) + '</label>').join('') + '</div></div>' +
-    '<div class="sec"><h3>Ta note</h3><div class="stars" id="stars">' + [1, 2, 3, 4, 5].map(i => '<button data-act="vue-etoile" data-k="' + i + '" aria-label="' + i + ' étoiles">★</button>').join('') + '</div></div>' +
+    '<div class="sec"><h3>Ma note</h3><div class="stars" id="stars">' + [1, 2, 3, 4, 5].map(i => '<button data-act="vue-etoile" data-k="' + i + '" aria-label="' + i + ' étoiles">★</button>').join('') + '</div></div>' +
     '<button class="btn red block" data-act="creer-vue">Enregistrer la soirée</button>');
   $('#vq').addEventListener('input', e => { clearTimeout(S.timers.vq); const v = e.target.value; S.timers.vq = setTimeout(() => rechercheMini(v, '#vres', 'vue-choisir'), 400); });
   DB.sel('liste', 'profil_id=eq.' + S.me.id + '&vu=eq.false&select=tmdb_id,films(titre,affiche)&order=ajoute_le.desc&limit=6').then(r => {
@@ -1271,7 +1271,7 @@ function renderSoiree(D) {
   const titre = vue ? 'Soirée vue' : { propositions: tir ? 'La réserve' : 'Propositions', vote: s.tour > 1 ? 'Revote — tour ' + s.tour : 'Vote', resultat: dict ? 'Le film imposé' : 'Résultat', en_cours: 'Bon film !', reserve: 'Tirage au sort', terminee: 'Soirée terminée', annulee: 'Soirée annulée' }[s.etat];
   const formule = vue ? 'Sans vote' : tir ? 'Cycle familial' : dict ? 'Dictature parentale' : s.formule === 'un_chacun' ? 'Un film chacun et on vote' : esc(s.titre || 'Le festival de ' + profil(s.proposeur_id).nom);
   const orga = s.cree_par ? profil(s.cree_par).nom.replace(/_test$/, '') : '';
-  let html = '<div class="row titre-ret"><button class="retour" data-act="tab" data-k="soirees" aria-label="Retour aux soirées">←</button><h1>' + titre + '</h1><span class="spacer"></span>' +
+  let html = '<div class="row titre-ret"><h1>' + titre + '</h1><span class="spacer"></span>' +
     '<span class="regle" title="' + formule + '" aria-label="' + formule + '">' + ico(vue ? 'groupe' : tir ? 'cycle' : dict ? 'couronne' : s.formule === 'trois_films' ? 'festival' : 'urne') + '</span>' +
     (s.formule === 'trois_films' && s.titre ? '<span class="regle-t">' + esc(s.titre) + '</span>' : '') + '</div>' +
     '<div class="small muted">' + esc([orga && (vue ? 'Signalée par ' : 'Organisée par ') + orga, vue ? fmtJourDate(s.date_film) : s.date_prevue ? fmtQuand(s.date_prevue) : ''].filter(Boolean).join(' · ')) +
@@ -1398,7 +1398,7 @@ function phaseReserve(D) {
       '<p class="small">Les films restants sont cachés jusqu\'au tirage.</p>' +
       (D.parts.includes(S.me.id) ? '<button class="btn" style="background:var(--ink);color:var(--bg);margin-top:8px" data-act="tirer">Tirer le film de cette soirée</button>' : '') + '</div></div>';
     const mien = restantes.find(p => p.profil_id === S.me.id);
-    if (mien) html += '<div class="sec"><h3>Ton film dans la réserve</h3>' + candCard(mien, '<span class="btn ghost" data-act="proposer" data-p="' + S.me.id + '">Changer</span>') + '</div>';
+    if (mien) html += '<div class="sec"><h3>Mon film dans la réserve</h3>' + candCard(mien, '<span class="btn ghost" data-act="proposer" data-p="' + S.me.id + '">Changer</span>') + '</div>';
   }
   if (encours && encours.lancee_le) html += notesHtml(D, encours.tmdb_id).replace('<h3>Notes</h3>', '<h3>Notes · ' + esc((S.films[encours.tmdb_id] || {}).titre) + '</h3>');
   if (D.tirages.some(t => t.lancee_le)) html += '<div class="sec"><h3>Déjà vus</h3><div class="stack">' + D.tirages.filter(t => t.lancee_le).map(t => {
@@ -1464,7 +1464,7 @@ function drawPropositions() {
   P.fam.filter(r => autres.includes(r.profil_id)).forEach(r => { (par[r.tmdb_id] = par[r.tmdb_id] || []).push(r.profil_id); });
   const leurs = Object.keys(par).map(Number).filter(id => !P.rows.some(r => r.tmdb_id === id)).map(id => S.films[id]).filter(ok)
     .sort((a, b) => par[b.tmdb_id].length - par[a.tmdb_id].length || tri(a, b)).map(f => tuileProp(f, pid, par[f.tmdb_id]));
-  el.innerHTML = rang('Sélection de la soirée', sel) + rang(pid === S.me.id ? 'Tes envies' : 'Envies de ' + esc(profil(pid).nom.replace(/_test$/, '')), miens) +
+  el.innerHTML = rang('Sélection de la soirée', sel) + rang(pid === S.me.id ? 'Mes envies' : 'Envies de ' + esc(profil(pid).nom.replace(/_test$/, '')), miens) +
     rang('Pour toi', recos) + rang('Envies des autres', leurs);
 }
 const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -1656,7 +1656,7 @@ async function renderStats() {
     const plat = {};
     soirees.forEach(s => { const f = S.films[s.gagnant_tmdb]; const st = f && statut(f); if (st && st.provs[0]) plat[st.provs[0].n] = (plat[st.provs[0].n] || 0) + 1; });
     const maxPlat = Math.max(1, ...Object.values(plat));
-    app.innerHTML = '<div class="row titre-ret"><button class="retour" data-act="tab" data-k="accueil" aria-label="Retour">←</button><h1>Statistiques</h1></div>' +
+    app.innerHTML = '<div class="row titre-ret"><h1>Statistiques</h1></div>' +
       '<p class="small muted">' + soirees.length + ' soirées terminées, dont ' + votees.length + ' avec vote.</p>' +
       '<div class="sec"><h3>Par personne</h3><div class="scroll"><table class="tab"><thead><tr><th>Qui</th><th>Victoires</th><th>Réussite</th><th>Note donnée</th><th>Ses films notés</th></tr></thead><tbody>' +
       lignes.map(([id, x]) => '<tr><td>' + av(profil(id)) + ' ' + esc(profil(id).nom) + '</td><td>' + x.wins + '</td><td>' + (x.props ? Math.round(100 * x.wins / x.props) + ' %' : '–') +
@@ -2277,7 +2277,7 @@ async function renderAccueil() {
       (histo.length ? '<div class="sec"><h3>Ça a bougé dans ma liste</h3><div class="stack">' + histo.map(h => { const f = S.films[h.tmdb_id] || {};
         return '<button class="hist" data-act="film" data-id="' + h.tmdb_id + '">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b><br><span class="small">' + esc(h.resume) +
           '</span><br><span class="small muted">' + esc(new Date(h.date).toLocaleDateString('fr-FR')) + '</span></span></button>'; }).join('') + '</div></div>' : '') +
-      (dispoListe.length ? '<div class="sec"><h3>Tes envies, dispo ce soir</h3><div class="rangee">' + dispoListe.map(r => { const f = S.films[r.tmdb_id], p = statut(f).provs[0]; return tuile({ id: f.tmdb_id, title: f.titre, poster_path: f.affiche, badge: ' ', coin: p ? logo(p) : '' }); }).join('') + '</div></div>' : '') +
+      (dispoListe.length ? '<div class="sec"><h3>Mes envies dispo ce soir</h3><div class="rangee">' + dispoListe.map(r => { const f = S.films[r.tmdb_id], p = statut(f).provs[0]; return tuile({ id: f.tmdb_id, title: f.titre, poster_path: f.affiche, badge: ' ', coin: p ? logo(p) : '' }); }).join('') + '</div></div>' : '') +
       '<div id="dispo-fam"></div>';
     dispoFamille(dispoListe.length);
     // disponibilités périmées de mes envies : on les rafraîchit, puis on réaffiche si ça change
