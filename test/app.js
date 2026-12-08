@@ -229,10 +229,12 @@ function openModal(html) {
 function setSheet(html) { const s = $('#modal .sheet'); if (s) s.innerHTML = '<button class="icon-btn close" data-act="fermer" aria-label="Fermer">✕</button>' + html; }
 function closeModal(fromPop) {
   modalEl.innerHTML = '';
-  if (S.modalOpen && !fromPop) { S.modalOpen = false; try { history.back(); } catch (e) { /* rien */ } }
+  const f = S.apresFermeture; S.apresFermeture = null;
+  if (S.modalOpen && !fromPop) { S.modalOpen = false; if (f) S.apresPop = f; try { history.back(); } catch (e) { /* rien */ } if (f) setTimeout(() => { if (S.apresPop === f) { S.apresPop = null; f(); } }, 400); return; }
   S.modalOpen = false;
+  if (f) setTimeout(f, 0);
 }
-window.addEventListener('popstate', () => { if (S.modalOpen) closeModal(true); });
+window.addEventListener('popstate', () => { if (S.modalOpen) closeModal(true); if (S.apresPop) { const g = S.apresPop; S.apresPop = null; setTimeout(g, 0); } });
 
 /* ---------- Démarrage ---------- */
 async function loadProviders() {
@@ -1485,11 +1487,11 @@ async function choisirProp(tmdbId, pid, Dx) {
 }
 
 /* Bulletin de vote */
-function modalVote(pid) {
+function modalVote(pid, ordre) {
   const D = S.D, s = D.s;
   const elig = Logic.eligibles(candidatsDe(D), pid);
   const bar = Logic.bareme(elig.length);
-  S.bulletin = { pid, ordre: [], elig, bar };
+  S.bulletin = { pid, ordre: ordre || [], elig, bar };
   openModal('<h2>' + (s.mode_vote === 'appareil' ? 'Au tour de ' + esc(profil(pid).nom) : 'À toi de voter') + '</h2><div id="bul" class="affs vote"></div>' +
     '<button class="btn red block" id="valider-vote" data-act="valider-vote" style="margin-top:16px;min-height:52px" disabled>Valider</button>');
   drawBulletin();
@@ -1499,7 +1501,7 @@ function drawBulletin() {
   el.innerHTML = b.elig.map(p => {
     const i = b.ordre.indexOf(p.id), pts = i >= 0 ? b.bar[i] : null;
     const f = S.films[p.tmdb_id] || {};
-    return '<div class="affv"><button class="affc" data-act="ba-film" data-id="' + p.tmdb_id + '" aria-label="Bande-annonce de ' + esc(f.titre) + '">' + affiche(f.affiche, 'w342', f.titre, f.video ? '<span class="lecture">' + ico('lecture') + '</span>' : '') + '</button>' +
+    return '<div class="affv"><button class="affc" data-act="fiche-vote" data-id="' + p.tmdb_id + '" aria-label="' + esc(f.titre) + '">' + affiche(f.affiche, 'w342', f.titre, f.video ? '<span class="lecture" data-act="ba-film" data-id="' + p.tmdb_id + '" role="button" aria-label="Bande-annonce">' + ico('lecture') + '</span>' : '') + '</button>' +
       '<button class="rond' + (pts ? ' p' + pts : '') + '" data-act="bul" data-id="' + p.id + '" aria-label="Points pour ' + esc(f.titre) + '">' + (pts || '') + '</button></div>';
   }).join('');
   $('#valider-vote').disabled = b.ordre.length !== b.bar.length;
@@ -2626,7 +2628,7 @@ async function majEtat(filtre, patch) {
   try { await DB.upd('soirees', filtre, patch); majSoiree(true); } catch (e) { erreur(e); }
 }
 const ACT = {
-  fond: (el, ev) => { if (ev.target === el) closeModal(); },
+  fond: () => {},
   fermer: () => closeModal(),
   choisir: el => { S.me = profil(el.dataset.id); store.set('sf_me', S.me.id); startApp(); },
   'nouveau-profil': () => modalProfil(null),
@@ -2680,6 +2682,7 @@ const ACT = {
   proposer: el => modalProposer(el.dataset.p, el.dataset.r),
   'mon-film': el => monFilm(el.dataset.p, el.dataset.r),
   'changer-prop': el => { closeModal(); setTimeout(() => modalProposer(el.dataset.id, el.dataset.r), 60); },
+  'fiche-vote': el => { const b = S.bulletin; S.retourBulletin = { pid: b.pid, ordre: b.ordre.slice() }; openFilm(el.dataset.id); S.apresFermeture = () => { const r = S.retourBulletin; S.retourBulletin = null; if (r && S.tab === 'soiree') modalVote(r.pid, r.ordre); }; },
   'ba-film': el => { const f = S.films[el.dataset.id]; if (f && f.video) lancerBA([f]); else toast('Pas de bande-annonce'); },
   'choisir-prop': el => choisirProp(el.dataset.id, el.dataset.p),
   'retirer-prop': async el => { try { await DB.del('propositions', 'id=eq.' + el.dataset.id); majSoiree(true); } catch (e) { erreur(e); } },
