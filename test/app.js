@@ -2133,11 +2133,11 @@ async function calcRecos(me) {
       const p = profil(n.profil_id); if (!p.id || (!TEST && p.test) || p.invite) return;
       (fam[n.tmdb_id] = fam[n.tmdb_id] || {})[n.profil_id] = Math.max(n.etoiles, (fam[n.tmdb_id] || {})[n.profil_id] || 0);
     });
-    Object.entries(fam).forEach(([id, qui]) => { const ps = Object.keys(qui); ajoute(id, (ps.length > 1 ? noms(ps) + ' ont aimé' : noms(ps) + (qui[ps[0]] >= 5 ? ' a adoré' : ' a aimé')), 10 + 3 * ps.length); });
+    Object.entries(fam).forEach(([id, qui]) => { const ps = Object.keys(qui); if (!exclus.has(+id)) { cand[id] = cand[id] || { id: +id, raisons: [], score: 0 }; cand[id].qui = ps; } ajoute(id, (ps.length > 1 ? noms(ps) + ' ont aimé' : noms(ps) + (qui[ps[0]] >= 5 ? ' a adoré' : ' a aimé')), 10 + 3 * ps.length); });
     const graines = [...new Set(mesListe.filter(r => r.avis === 'aime').map(r => r.tmdb_id).concat(mesNotes.map(n => n.tmdb_id)))].slice(0, 3);
     await filmsEnCache(graines.concat(Object.keys(fam).map(Number)));
     const recs = await Promise.all(graines.map(g => TMDB('/movie/' + g + '/recommendations').catch(() => ({}))));
-    graines.forEach((g, k) => (recs[k].results || []).slice(0, 8).forEach((m, i) => ajoute(m.id, 'Parce que tu as aimé ' + ((S.films[g] || {}).titre || 'un film'), 6 - i * 0.5, m)));
+    graines.forEach((g, k) => (recs[k].results || []).slice(0, 8).forEach((m, i) => ajoute(m.id, 'Comme ' + ((S.films[g] || {}).titre || 'un film'), 6 - i * 0.5, m)));
     const top = Object.values(cand).sort((a, b) => b.score - a.score).slice(0, 12);
     await Promise.all(top.map(async c => {
       try {
@@ -2151,13 +2151,13 @@ async function calcRecos(me) {
 async function chargerRecos() {
   const el = $('#reco'); if (!el) return;
   try {
-    const liste = (await calcRecos(S.me.id)).slice(0, 5);
+    const liste = (await calcRecos(S.me.id)).slice(0, 12);
     if (!$('#reco')) return;
-    $('#reco').innerHTML = liste.length ? '<div class="recos">' + liste.map(c => {
-      const f = S.films[c.id] || {}, titre = f.titre || (c.base && c.base.title), aff = f.affiche || (c.base && c.base.poster_path);
-      return '<div class="reco"><button class="hist" data-act="film" data-id="' + c.id + '">' + poster(aff, 'w92') + '<span><b>' + esc(titre) + '</b><br><span class="small">' + esc(c.raisons.slice(0, 2).join(' · ')) +
-        '</span><span class="badges"><span class="badge ' + BCLS[c.st.code] + '">' + esc(c.st.label) + '</span>' + c.st.provs.slice(0, 3).map(logo).join('') + '</span></span></button>' +
-        '<div class="reco-ic"><button data-act="reco-envie" data-id="' + c.id + '" title="Il me fait envie" aria-label="Il me fait envie">' + ico('pouce') + '</button>' +
+    $('#reco').innerHTML = liste.length ? '<div class="grid">' + liste.map(c => {
+      const f = S.films[c.id] || {}, titre = f.titre || (c.base && c.base.title), aff = f.affiche || (c.base && c.base.poster_path), pr = c.st.provs[0];
+      return '<div class="poster reco"><button style="width:100%;text-align:left" data-act="film" data-id="' + c.id + '" aria-label="' + esc(titre) + '">' + affiche(aff, 'w342', titre, (pr ? '<span class="coin">' + logo(pr) + '</span>' : '') + (c.qui ? '<span class="avs">' + c.qui.map(id => av(profil(id))).join('') + '</span>' : '')) +
+        (c.qui ? '' : '<div class="m raison">' + esc(c.raisons[0] || '') + '</div>') + '</button>' +
+        '<div class="qa"><button data-act="reco-envie" data-id="' + c.id + '" title="Il me fait envie" aria-label="Il me fait envie">' + ico('pouce') + '</button>' +
         '<button data-act="reco-avis" data-k="vu" data-id="' + c.id + '" title="Déjà vu" aria-label="Déjà vu">' + ico('vu') + '</button>' +
         '<button data-act="reco-avis" data-k="aime" data-id="' + c.id + '" title="Vu et aimé" aria-label="Vu et aimé">' + ico('aime') + '</button>' +
         '<button data-act="ecarter" data-id="' + c.id + '" title="Pas pour moi" aria-label="Pas pour moi">' + ico('pouce_bas') + '</button></div></div>';
