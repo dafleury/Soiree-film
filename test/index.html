@@ -477,6 +477,28 @@ main{overflow-x:hidden}
 .quand{overflow:hidden}
 .quand input{width:100%;min-width:0;flex:1 1 0;font-size:16px;-moz-appearance:none}
 .pres .av.big{width:52px!important;height:52px!important}
+/* v9 : conformité avec la maquette B */
+main{max-width:1100px!important;margin-left:auto!important;margin-right:auto!important}
+.aff{box-shadow:6px 6px 0 var(--red)!important;margin:0 6px 6px 0!important}
+.aff.mini-aff{box-shadow:3px 3px 0 var(--red)!important;margin:0 3px 3px 0!important}
+.aff .disc{left:-24%!important;bottom:-18%!important;width:64%!important}
+.aff .lab{position:absolute;left:7%;right:7%;bottom:6%;z-index:3;background:var(--bg);color:var(--ink);font:700 13px/1.05 Oswald,sans-serif;text-transform:uppercase;letter-spacing:.4px;padding:4px 6px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.poster .t{display:none}
+.poster .m{margin-top:4px;font-size:12px}
+.aff .coin{position:absolute;right:6px;bottom:6px;z-index:4}.aff .coin img{width:24px;height:24px;border-radius:5px;display:block;box-shadow:0 0 0 2px var(--bg)}
+.poster .aff .coin{bottom:auto;top:6px;left:6px;right:auto}
+.affc .t{display:none}
+.serie-r{width:100%}
+.serie-r .ou{position:absolute;left:0;top:0;z-index:4;background:var(--ink);color:var(--bg);font:700 18px/1 Oswald,sans-serif;letter-spacing:1px;padding:6px 8px}
+.serie-r .avs{position:absolute;right:6px;top:6px;z-index:4;display:flex;flex-direction:column;gap:3px}.serie-r .avs .av{width:26px;height:26px;font-size:11px}
+.serie-r .sg-info{font-size:12px;margin-top:2px;padding:2px 6px}
+.rangee{grid-auto-columns:minmax(124px,30%)}
+@media (min-width:700px){.rangee{grid-auto-columns:170px}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+h1.seance{font-size:30px;line-height:1;margin:4px 0 12px}h1.seance span{color:var(--red)}
+.affv .affc .lecture{bottom:auto!important;top:10px!important;right:10px!important}
+.qa{position:static!important;flex-direction:row!important;justify-content:space-between;background:none!important;box-shadow:none!important;margin-top:2px}
+.qa button{width:28px;height:28px}
+.organise{max-width:640px}
 </style>
 </head>
 <body>
@@ -501,7 +523,7 @@ main{overflow-x:hidden}
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1796743780"></script>
-<script src="app.js?v=1796743780"></script>
+<script src="logic.js?v=1796744331"></script>
+<script src="app.js?v=1796744331"></script>
 </body>
 </html>
