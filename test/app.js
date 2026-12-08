@@ -1756,39 +1756,49 @@ const CRIT = {
   note: [['bien', 'Bien noté']]
 };
 function critPanel(pf) {
-  const C = S.crit[pf], on = (g, k) => g === 'genre' ? C.genres.includes(+k) : String(C[g]) === String(k);
+  const C = S.crit[pf], on = (g, k) => g === 'genre' ? C.genres.includes(+k) : (C[g] || []).includes(String(k));
   const pastilles = (g, l) => l.map(([k, t]) => '<button class="' + (on(g, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + g + '" data-k="' + k + '">' + t + '</button>').join('');
   return '<div class="crit"><div class="filters crit-l">' + pastilles('genre', GENRES_FR) + '</div>' +
     '<div class="filters crit-l">' + pastilles('dispo', CRIT.dispo) + pastilles('duree', CRIT.duree) + pastilles('age', CRIT.age) + '</div>' +
     '<div class="filters crit-l">' + pastilles('note', CRIT.note) + pastilles('epoque', CRIT.epoque) + '</div></div><div id="crit-res-' + pf + '"><div class="loader">…</div></div>';
 }
+// chaque pastille s'allume / s'éteint ; plusieurs pastilles d'une même ligne se cumulent
 function critToggle(pf, g, k) {
   const C = S.crit[pf];
   if (g === 'genre') C.genres = C.genres.includes(+k) ? C.genres.filter(x => x !== +k) : C.genres.concat(+k);
-  else C[g] = String(C[g]) === String(k) ? (g === 'dispo' ? 'vod' : '') : k;
+  else { const l = C[g] || []; C[g] = l.includes(String(k)) ? l.filter(x => x !== String(k)) : l.concat(String(k)); }
   $('#crit-' + pf).innerHTML = critPanel(pf);
   rechercheCriteres(pf);
 }
+const EPOQUES = { old: [null, '1969-12-31'], '70': ['1970-01-01', '1989-12-31'], '90': ['1990-01-01', '2009-12-31'], new: ['2010-01-01', null] };
 async function rechercheCriteres(pf) {
   const C = S.crit[pf], el = $('#crit-res-' + pf); if (!el) return;
   const p = { sort_by: 'popularity.desc', watch_region: 'FR', include_adult: 'false', 'vote_count.gte': 30 };
   if (C.genres.length) p.with_genres = C.genres.join('|');
-  if (C.duree) p['with_runtime.lte'] = C.duree;
-  if (C.age) { p.certification_country = 'FR'; p['certification.lte'] = C.age; }
-  if (C.dispo === 'abo') { p.with_watch_providers = S.abos.join('|'); p.with_watch_monetization_types = 'flatrate|free|ads'; }
-  else if (C.dispo === 'gratuit') p.with_watch_monetization_types = 'free|ads';
-  else p.with_watch_monetization_types = 'flatrate|free|ads|rent|buy';
-  if (C.epoque === 'old') p['primary_release_date.lte'] = '1969-12-31';
-  if (C.epoque === '70') { p['primary_release_date.gte'] = '1970-01-01'; p['primary_release_date.lte'] = '1989-12-31'; }
-  if (C.epoque === '90') { p['primary_release_date.gte'] = '1990-01-01'; p['primary_release_date.lte'] = '2009-12-31'; }
-  if (C.epoque === 'new') p['primary_release_date.gte'] = '2010-01-01';
-  if (C.note) { p['vote_average.gte'] = 7; p['vote_count.gte'] = 300; }
-  const sig = JSON.stringify(p); S.critSig = sig;
+  if (C.duree.length) p['with_runtime.lte'] = Math.max(...C.duree.map(Number));
+  if (C.age.length) { p.certification_country = 'FR'; p['certification.lte'] = CRIT.age.map(x => x[0]).filter(x => C.age.includes(x)).pop(); }
+  if (C.note.length) { p['vote_average.gte'] = 7; p['vote_count.gte'] = 300; }
+  // disponibilités et époques cochées ensemble : une requête par combinaison, résultats fusionnés
+  const dispos = C.dispo.length ? C.dispo : ['vod'];
+  const tous = CRIT.epoque.map(x => x[0]), plages = [];
+  tous.forEach((k, i) => { if (!C.epoque.includes(k)) return; const [d, f] = EPOQUES[k], der = plages[plages.length - 1]; if (der && der.i === i - 1) { der.f = f; der.i = i; } else plages.push({ d, f, i }); });
+  const combis = [];
+  dispos.forEach(di => (plages.length ? plages : [{}]).forEach(pl => {
+    const q = Object.assign({}, p);
+    if (di === 'abo') { q.with_watch_providers = S.abos.join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
+    else if (di === 'gratuit') q.with_watch_monetization_types = 'free|ads';
+    else q.with_watch_monetization_types = 'flatrate|free|ads|rent|buy';
+    if (pl.d) q['primary_release_date.gte'] = pl.d;
+    if (pl.f) q['primary_release_date.lte'] = pl.f;
+    combis.push(q);
+  }));
+  const sig = JSON.stringify(combis); S.critSig = sig;
   try {
-    const [r1, r2] = await Promise.all([TMDB('/discover/movie', p), TMDB('/discover/movie', Object.assign({}, p, { page: 2 })).catch(() => ({}))]);
+    const pages = combis.length === 1 ? [1, 2] : [1];
+    const rep = await Promise.all(combis.flatMap(q => pages.map(pg => TMDB('/discover/movie', Object.assign({}, q, { page: pg })).catch(() => ({}))))) ;
     if (S.critSig !== sig || !$('#crit-res-' + pf)) return;
     const vus = id => (S.etat[id] || {}).vu;
-    const l = dedupe((r1.results || []).concat(r2.results || [])).sort((a, b) => (vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0));
+    const l = dedupe(rep.flatMap(r => r.results || [])).sort((a, b) => ((vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0)) || ((b.popularity || 0) - (a.popularity || 0))).slice(0, 60);
     $('#crit-res-' + pf).innerHTML = l.length ? '<div class="grid">' + l.map(m => pf === 'p'
       ? '<div class="poster"><button class="affc" data-act="choisir-prop" data-id="' + m.id + '" data-p="' + esc(S.prop.pid) + '" aria-label="' + esc(m.title) + '">' + affiche(m.poster_path, 'w342', m.title) + '</button></div>'
       : tuile(Object.assign({}, m, { badge: String(m.release_date || '').slice(0, 4) }))).join('') + '</div>' : '<p class="muted">Aucun film ne coche toutes ces cases.</p>';
@@ -1796,7 +1806,7 @@ async function rechercheCriteres(pf) {
 }
 function critOuvrir(pf) {
   S.crit = S.crit || {};
-  S.crit[pf] = S.crit[pf] || { genres: [], duree: 0, age: '', dispo: 'abo', epoque: '', note: '' };
+  if (!S.crit[pf] || !Array.isArray(S.crit[pf].dispo)) S.crit[pf] = { genres: [], duree: [], age: [], dispo: ['abo'], epoque: [], note: [] };
   const z = $('#crit-' + pf), ouvert = !z.hidden && z.innerHTML;
   z.hidden = !!ouvert; z.innerHTML = ouvert ? '' : critPanel(pf);
   const autres = pf === 'c' ? ['#res', '#plats-ch', '#decouvrir'] : ['#pres', '#pzone'];
