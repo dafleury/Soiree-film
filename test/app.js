@@ -1767,7 +1767,13 @@ const CRIT = {
 };
 function critPanel(pf) {
   const C = S.crit[pf], on = (g, k) => g === 'genre' ? C.genres.includes(+k) : (C[g] || []).includes(String(k));
-  const pastilles = (g, l) => l.map(([k, t]) => '<button class="' + (on(g, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + g + '" data-k="' + k + '">' + t + '</button>').join('');
+  const tv = pf === 't';
+  const pastilles = (g, l) => l.map(([k, t]) => '<button class="' + (tv ? 'tv-tile ' : '') + (on(g, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + g + '" data-k="' + k + '">' + t + '</button>').join('');
+  if (tv) return '<div class="crit crit-tv">' +
+    '<div class="filters crit-l"><span class="crit-n">Plateformes</span>' + pastilles('plats', S.abos.map(id => [id, esc(nomProv(id))])) + '</div>' +
+    '<div class="filters crit-l"><span class="crit-n">Genre</span>' + pastilles('genre', GENRES_FR) + '</div>' +
+    '<div class="filters crit-l"><span class="crit-n">Durée · âge</span>' + pastilles('duree', CRIT.duree) + pastilles('age', CRIT.age) + '</div>' +
+    '<div class="filters crit-l"><span class="crit-n">Époque</span>' + pastilles('note', CRIT.note) + pastilles('epoque', CRIT.epoque) + '</div></div><div id="crit-res-t"><div class="loader">…</div></div>';
   return '<div class="crit"><div class="filters crit-l">' + pastilles('genre', GENRES_FR) + '</div>' +
     '<div class="filters crit-l">' + pastilles('dispo', CRIT.dispo) + pastilles('duree', CRIT.duree) + pastilles('age', CRIT.age) + '</div>' +
     '<div class="filters crit-l">' + pastilles('note', CRIT.note) + pastilles('epoque', CRIT.epoque) + '</div></div><div id="crit-res-' + pf + '"><div class="loader">…</div></div>';
@@ -1778,6 +1784,7 @@ function critToggle(pf, g, k) {
   if (g === 'genre') C.genres = C.genres.includes(+k) ? C.genres.filter(x => x !== +k) : C.genres.concat(+k);
   else { const l = C[g] || []; C[g] = l.includes(String(k)) ? l.filter(x => x !== String(k)) : l.concat(String(k)); }
   $('#crit-' + pf).innerHTML = critPanel(pf);
+  const b = $('#crit-' + pf + ' [data-g="' + g + '"][data-k="' + k + '"]'); if (b && pf === 't') b.focus();
   rechercheCriteres(pf);
 }
 const EPOQUES = { old: [null, '1969-12-31'], '70': ['1970-01-01', '1989-12-31'], '90': ['1990-01-01', '2009-12-31'], new: ['2010-01-01', null] };
@@ -1789,13 +1796,14 @@ async function rechercheCriteres(pf) {
   if (C.age.length) { p.certification_country = 'FR'; p['certification.lte'] = CRIT.age.map(x => x[0]).filter(x => C.age.includes(x)).pop(); }
   if (C.note.length) { p['vote_average.gte'] = 7; p['vote_count.gte'] = 300; }
   // disponibilités et époques cochées ensemble : une requête par combinaison, résultats fusionnés
-  const dispos = C.dispo.length ? C.dispo : ['vod'];
+  const dispos = pf === 't' ? ['plats'] : C.dispo.length ? C.dispo : ['vod'];
   const tous = CRIT.epoque.map(x => x[0]), plages = [];
   tous.forEach((k, i) => { if (!C.epoque.includes(k)) return; const [d, f] = EPOQUES[k], der = plages[plages.length - 1]; if (der && der.i === i - 1) { der.f = f; der.i = i; } else plages.push({ d, f, i }); });
   const combis = [];
   dispos.forEach(di => (plages.length ? plages : [{}]).forEach(pl => {
     const q = Object.assign({}, p);
-    if (di === 'abo') { q.with_watch_providers = S.abos.join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
+    if (di === 'plats') { q.with_watch_providers = (C.plats.length ? C.plats : S.abos).join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
+    else if (di === 'abo') { q.with_watch_providers = S.abos.join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
     else if (di === 'gratuit') q.with_watch_monetization_types = 'free|ads';
     else q.with_watch_monetization_types = 'flatrate|free|ads|rent|buy';
     if (pl.d) q['primary_release_date.gte'] = pl.d;
@@ -1825,14 +1833,16 @@ async function critPlus(debut) {
       if (!neufs.length && rep.every(r => !(r.results || []).length)) break;
     }
     const lot = R.liste.slice(R.vus, R.vus + CRIT_LOT); R.vus += lot.length;
-    const html = lot.map(m => R.pf === 'p'
+    const html = lot.map(m => R.pf === 't'
+      ? '<button class="tv-tile poster" data-act="film" data-id="' + m.id + '">' + poster(m.poster_path, 'w342') + '<div class="t">' + esc(m.title) + '</div><div class="m">' + esc(String(m.release_date || '').slice(0, 4)) + '</div></button>'
+      : R.pf === 'p'
       ? '<div class="poster"><button class="affc" data-act="choisir-prop" data-id="' + m.id + '" data-p="' + esc(S.prop.pid) + '" aria-label="' + esc(m.title) + '">' + affiche(m.poster_path, 'w342', m.title) + '</button></div>'
       : tuile(Object.assign({}, m, { badge: String(m.release_date || '').slice(0, 4) }))).join('');
     const encore = R.liste.length > R.vus || R.total.some(t => t > R.page);
-    if (debut) el.innerHTML = R.vus ? '<div class="grid">' + html + '</div>' : '<p class="muted">Aucun film ne coche toutes ces cases.</p>';
+    if (debut) el.innerHTML = R.vus ? '<div class="grid' + (R.pf === 't' ? ' tv-grid' : '') + '">' + html + '</div>' : '<p class="muted">Aucun film ne coche toutes ces cases.</p>';
     else { const g = el.querySelector('.grid'); if (g) g.insertAdjacentHTML('beforeend', html); }
     const old = el.querySelector('.crit-plus'); if (old) old.remove();
-    if (encore && R.vus) el.insertAdjacentHTML('beforeend', '<button class="btn ghost block crit-plus" data-act="crit-plus" style="margin-top:14px">Voir plus</button>');
+    if (encore && R.vus) el.insertAdjacentHTML('beforeend', '<button class="btn ghost block crit-plus' + (R.pf === 't' ? ' tv-tile' : '') + '" data-act="crit-plus" style="margin-top:14px">Voir plus</button>');
   } catch (e) { el.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
 function critOuvrir(pf) {
@@ -1858,6 +1868,7 @@ async function modeTele() {
 }
 const ecranTop = actif => '<div class="tv-top"><h1>Écran <span style="color:var(--red)">noir</span></h1><div class="row">' +
   '<button class="btn tv-tile' + (actif === 'plats' ? ' on' : '') + '" data-act="ecran-plats">Plateformes</button>' +
+  '<button class="btn tv-tile' + (actif === 'chercher' ? ' on' : '') + '" data-act="ecran-chercher">Chercher</button>' +
   (S.ecranSoiree ? '<button class="btn tv-tile' + (actif === 'soiree' ? ' on' : '') + '" data-act="ecran-soiree">La soirée</button>' : '') +
   '<button class="btn tv-tile" data-act="quitter-tv">Quitter</button></div></div>';
 async function ecranMaj(premier) {
@@ -1866,7 +1877,8 @@ async function ecranMaj(premier) {
     const avant = S.ecranSoiree && S.ecranSoiree.id;
     S.ecranSoiree = s || null;
     if (premier) S.ecranVue = s ? 'soiree' : 'plats';
-    if (s && s.id !== avant && !premier) S.ecranVue = 'soiree';
+    if (s && s.id !== avant && !premier && S.ecranVue !== 'chercher') S.ecranVue = 'soiree';
+    if (S.ecranVue === 'chercher' && !premier) return;
     if (S.ecranVue === 'soiree' && s) return ecranSoiree(s.id);
     if (premier || !s && S.ecranVue === 'soiree') { S.ecranVue = 'plats'; ecranPlats(); }
   } catch (e) { console.warn(e); }
@@ -1892,10 +1904,12 @@ async function ecranSoiree(id) {
   } else if (s.etat === 'vote') {
     const cands = candidatsDe(D), att = Logic.votantsAttendus(s, D.parts, cands);
     const ont = new Set(D.votes.filter(v => v.tour === s.tour).map(v => v.votant_id));
-    h += '<h2 class="ecran-h">' + (s.tour > 1 ? 'Égalité : on revote' : 'Place aux bandes-annonces') + '</h2>' +
-      '<div class="tv-grid">' + cands.map(p => { const f = S.films[p.tmdb_id] || {}; return '<div class="poster tv-tile">' + poster(f.affiche, 'w342') + '<div class="t">' + esc(f.titre) + '</div></div>'; }).join('') + '</div>' +
-      '<div class="row" style="margin-top:24px"><button class="btn red tv-tile" data-act="ba-lancer" style="font-size:22px;padding:14px 28px">▶ Voir les bandes-annonces</button></div>' +
-      '<p class="ecran-att">Votez sur vos téléphones · ' + att.map(id => '<span class="' + (ont.has(id) ? 'fait' : '') + '">' + av(profil(id)) + ' ' + esc(profil(id).nom) + (ont.has(id) ? ' ✓' : '') + '</span>').join(' ') + '</p>';
+    const nom = id => esc(profil(id).nom.replace(/_test$/, ''));
+    h += '<h2 class="ecran-h">' + (s.tour > 1 ? 'Égalité : on revote entre ' + cands.length + ' films' : 'Place aux bandes-annonces') + '</h2>' +
+      '<div class="ecran-cols"><div><div class="ecran-affs">' + cands.map(p => { const f = S.films[p.tmdb_id] || {}; return '<div class="ecran-aff">' + poster(f.affiche, 'w342') + '<div class="t">' + esc(f.titre) + '</div></div>'; }).join('') + '</div>' +
+      '<button class="btn red tv-tile ecran-ba" data-act="ba-lancer">▶ Voir les bandes-annonces</button></div>' +
+      '<div class="ecran-votants"><h3>Qui vote</h3>' + att.map(id => '<div class="' + (ont.has(id) ? 'fait' : '') + '">' + av(profil(id)) + '<span>' + nom(id) + '</span><b>' + (ont.has(id) ? '✓ a voté' : 'attend') + '</b></div>').join('') +
+      '<p class="small">Votez sur vos téléphones</p></div></div>';
   } else if (s.etat === 'resultat') {
     const f = S.films[s.gagnant_tmdb] || {}, r = s.resultat || {};
     h += '<div class="winner tv-win" style="margin-top:20px">' + poster(f.affiche, 'w500') + '<div><div class="small" style="letter-spacing:3px;text-transform:uppercase;font-weight:600">Le film du soir</div><h2>' + esc(f.titre) + '</h2>' +
@@ -1911,6 +1925,17 @@ async function ecranSoiree(id) {
   }
   app.innerHTML = h;
   if (!document.activeElement || document.activeElement === document.body) { const t = document.querySelector('[data-act=ba-lancer], button.tv-tile'); if (t) t.focus(); }
+}
+// Recherche par critères sur grand écran : sur nos plateformes, à la télécommande
+async function ecranChercher() {
+  S.ecranVue = 'chercher'; S.ecranSig = ''; S.plat = null;
+  await loadProviders().catch(() => {});
+  S.crit = S.crit || {};
+  if (!S.crit.t) S.crit.t = { genres: [], duree: [], age: [], dispo: [], plats: [], epoque: [], note: [] };
+  app.innerHTML = ecranTop('chercher') + '<div id="crit-t"></div>';
+  $('#crit-t').innerHTML = critPanel('t');
+  rechercheCriteres('t');
+  const t = document.querySelector('#crit-t .tv-tile'); if (t) t.focus();
 }
 // Lecteur de bandes-annonces : ordre au hasard, sans dire qui a proposé
 function lancerBA(liste) {
@@ -2855,7 +2880,7 @@ const ACT = {
   'mon-film': el => monFilm(el.dataset.p, el.dataset.r),
   'changer-prop': el => { closeModal(); setTimeout(() => modalProposer(el.dataset.id, el.dataset.r), 60); },
   'crit-ouvrir': el => critOuvrir(el.dataset.pf),
-  'crit-plus': el => { el.disabled = true; el.textContent = '…'; critPlus(false); },
+  'crit-plus': async el => { const g = el.parentNode.querySelector('.grid'), n = g ? g.children.length : 0; el.disabled = true; el.textContent = '…'; await critPlus(false); const nv = g && g.children[n]; if (nv) nv.focus(); },
   crit: el => critToggle(el.dataset.pf, el.dataset.g, el.dataset.k),
   'pas-vod': () => toast('Pas disponible en VOD'),
   'fiche-vote': el => { const b = S.bulletin; S.retourBulletin = { pid: b.pid, ordre: b.ordre.slice() }; openFilm(el.dataset.id); S.apresFermeture = () => { const r = S.retourBulletin; S.retourBulletin = null; if (r && S.tab === 'soiree') modalVote(r.pid, r.ordre); }; },
@@ -2946,6 +2971,7 @@ const ACT = {
   plat: el => S.tab === 'tv' ? (S.ecranVue = 'plats', vuePlateforme(+el.dataset.id, $('#platv'), true)) : pagePlateforme(el.dataset.id),
   qui: el => { const id = el.dataset.id; S.qui.has(id) ? S.qui.delete(id) : S.qui.add(id); if (S.plat) vuePlateforme(S.plat, $('#platv'), S.tab === 'tv'); },
   'ecran-plats': () => { S.ecranVue = 'plats'; ecranPlats(); },
+  'ecran-chercher': () => ecranChercher(),
   'ecran-soiree': () => { S.ecranVue = 'soiree'; S.ecranSig = ''; ecranMaj(); },
   'ba-lancer': () => { const D = S.ecranD; const l = candidatsDe(D).map(p => S.films[p.tmdb_id]).filter(Boolean); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } lancerBA(l); },
   'ba-gagnant': () => lancerBA([S.films[S.ecranD.s.gagnant_tmdb]]),
