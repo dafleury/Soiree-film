@@ -441,7 +441,8 @@ function filtrer(r) {
   return true;
 }
 const FILTRES_L = [['tout', 'Tout'], ['films', 'Films'], ['series', 'Séries'], ['envie', 'Envie'], ['encours', 'En cours'], ['vus', 'Vus'], ['aimes', 'Aimés'], ['dispo', 'Dispo']];
-const switchListe = () => '<div class="filters chips">' + FILTRES_L.map(([k, l]) => '<button class="' + (S.vueListe === 'liste' && S.filtreL === k ? 'on' : '') + '" data-act="filtre-l" data-k="' + k + '">' + l + '</button>').join('') +
+const cinematheque = () => '<div class="cinema-plaque"><span class="cp-haut">La cinémathèque de</span><span class="cp-nom">' + esc(S.me.nom.replace(/_test$/, '')) + '</span><span class="cp-bas">' + (S.liste ? S.liste.length + (S.listeS || []).length + ' titres' : '') + '</span></div>';
+const switchListe = () => cinematheque() + '<div class="filters chips">' + FILTRES_L.map(([k, l]) => '<button class="' + (S.vueListe === 'liste' && S.filtreL === k ? 'on' : '') + '" data-act="filtre-l" data-k="' + k + '">' + l + '</button>').join('') +
   '<button class="' + (S.vueListe === 'recos' ? 'on' : '') + '" data-act="vue-liste" data-k="recos">' + ico('pouce') + ' Pour toi</button>' +
   '<button class="' + (S.vueListe === 'selections' ? 'on' : '') + '" data-act="vue-liste" data-k="selections">Sélections</button>' +
   '<button class="' + (S.vueListe === 'artistes' ? 'on' : '') + '" data-act="vue-liste" data-k="artistes">Artistes</button></div>';
@@ -478,12 +479,12 @@ function drawListe() {
   const q = norm(S.lq || '');
   const l = items.filter(F[S.filtreL] || F.tout).filter(x => !q || norm(x.f.titre).includes(q));
   if ($('#lgrid') && $('#lq')) { $('#lgrid').innerHTML = grilleListe(l, items.length); return; }
-  app.innerHTML = switchListe() + '<input type="search" id="lq" class="lq" placeholder="Chercher dans mes listes" value="' + esc(S.lq || '') + '" autocomplete="off"><div id="lgrid">' + grilleListe(l, items.length) + '</div>';
+  app.innerHTML = switchListe() + '<input type="search" id="lq" class="lq" placeholder="Chercher dans ma cinémathèque" value="' + esc(S.lq || '') + '" autocomplete="off"><div id="lgrid">' + grilleListe(l, items.length) + '</div>';
   $('#lq').addEventListener('input', e => { S.lq = e.target.value; drawListe(); });
 }
 function grilleListe(l, n) {
-  return (l.length ? '<div class="grid">' + l.map(x => tuile(x.type === 'film' ? { id: x.f.tmdb_id, title: x.f.titre, poster_path: x.f.affiche, badge: annee(x.f) }
-      : { id: x.f.tmdb_id, name: x.f.titre, poster_path: x.f.affiche, media_type: 'tv', first_air_date: x.f.debut })).join('') + '</div>'
+  return (l.length ? '<div class="grid">' + l.map(x => tuile(x.type === 'film' ? { id: x.f.tmdb_id, title: x.f.titre, poster_path: x.f.affiche, nodate: true }
+      : { id: x.f.tmdb_id, name: x.f.titre, poster_path: x.f.affiche, media_type: 'tv', nodate: true })).join('') + '</div>'
       : '<div class="empty">' + (n ? 'Rien ici.' : 'Ta liste est vide : cherche un film et touche le signet.') + '</div>');
 }
 function carte(f, r) {
@@ -609,7 +610,7 @@ async function modalChoixSelection(tmdbId) {
 function tuile(m) {
   const tv = m.media_type === 'tv';
   const coin = (m.coin ? '<span class="coin">' + m.coin + '</span>' : '') + (m.avs ? '<span class="avs">' + m.avs.map(id => av(profil(id))).join('') + '</span>' : '');
-  const sous = m.badge || (tv ? '' : m.release_date && new Date(m.release_date) > Date.now() - 60 * 864e5 ? fmtDate(m.release_date) : '');
+  const sous = m.nodate ? '' : m.badge || (tv ? '' : m.release_date && new Date(m.release_date) > Date.now() - 60 * 864e5 ? fmtDate(m.release_date) : '');
   return '<div class="poster"><button style="width:100%;text-align:left" data-act="' + (tv ? 'serie' : 'film') + '" data-id="' + m.id + '" aria-label="' + esc(tv ? m.name : m.title) + '">' + affiche(m.poster_path, 'w342', tv ? m.name : m.title, coin) +
     (tv ? '<span class="badge b-abo tag-serie">Série</span>' : '') + (sous ? '<div class="m">' + esc(sous) + '</div>' : '') + '</button>' +
     qaBloc(tv ? 'serie' : 'film', m.id) + '</div>';
@@ -2080,7 +2081,7 @@ async function renderAccueil() {
       (histo.length ? '<div class="sec"><h3>Ça a bougé dans ma liste</h3><div class="stack">' + histo.map(h => { const f = S.films[h.tmdb_id] || {};
         return '<button class="hist" data-act="film" data-id="' + h.tmdb_id + '">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b><br><span class="small">' + esc(h.resume) +
           '</span><br><span class="small muted">' + esc(new Date(h.date).toLocaleDateString('fr-FR')) + '</span></span></button>'; }).join('') + '</div></div>' : '') +
-      '<div class="sec"><div class="row"><h3 class="spacer">Dispo pour nous</h3><button class="btn ghost" data-act="tab" data-k="liste">Toute ma liste</button></div>' +
+      '<div class="sec"><div class="row"><h3 class="spacer">Dispo pour nous</h3><button class="btn ghost" data-act="tab" data-k="liste">Ma cinémathèque</button></div>' +
       (dispoListe.length ? '<div class="rangee">' + dispoListe.map(r => { const f = S.films[r.tmdb_id], p = statut(f).provs[0]; return tuile({ id: f.tmdb_id, title: f.titre, poster_path: f.affiche, badge: ' ', coin: p ? logo(p) : '' }); }).join('') + '</div>' : '<div id="dispo-fam"><div class="loader">…</div></div>') + '</div>' +
       '';
     dispoFamille();
