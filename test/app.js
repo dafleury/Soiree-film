@@ -571,18 +571,36 @@ async function openPerson(id) {
     const res = {};
     for (let i = 0; i < films.length; i += 8) {
       await Promise.all(films.slice(i, i + 8).map(async m => {
-        try { const w = await TMDB('/movie/' + m.id + '/watch/providers'); res[m.id] = statut({ offres: compactOffres(w.results && w.results.FR), sortie: m.release_date }); }
-        catch (e) { res[m.id] = { code: 'inconnu' }; }
+        try { const w = await TMDB('/movie/' + m.id + '/watch/providers'); res[m.id] = compactOffres(w.results && w.results.FR); }
+        catch (e) { res[m.id] = {}; }
       }));
     }
+    await loadProviders().catch(() => {});
     const el = document.getElementById('filmo'); if (!el) return;
-    const G = [['abo', 'Sur nos abonnements', 'Prêts à regarder ce soir.'], ['gratuit', 'Gratuit', ''], ['autre', 'Ailleurs (location, autres plateformes)', ''], ['reste', 'Pas dispo en streaming', '']];
-    const grp = { abo: [], gratuit: [], autre: [], reste: [] };
-    films.forEach(m => { const st = res[m.id] || {}; (grp[st.code] || grp.reste).push({ m, st }); });
-    el.innerHTML = G.filter(([k]) => grp[k].length || k === 'abo').map(([k, t, sous]) => '<div class="sec' + (k === 'abo' ? ' sec-abo' : '') + '"><h3>' + t + ' <span class="cnt">' + grp[k].length + '</span></h3>' +
-      (sous && grp[k].length ? '<p class="small muted">' + sous + '</p>' : '') +
-      (grp[k].length ? '<div class="grid">' + grp[k].map(({ m, st }) => tuile({ ...m, badge: String(m.release_date).slice(0, 4) + ' · ' + m.role + (st.provs && st.provs[0] ? ' · ' + st.provs[0].n : '') })).join('') + '</div>'
-        : '<p class="small muted">Aucun de ses films n\'est sur Netflix, Canal+, Prime Video ou Arte en ce moment.</p>') + '</div>').join('');
+    // un paragraphe par plateforme : d'abord nos abonnements, puis les autres
+    const plats = {}, payant = [], rien = [];
+    const ajoute = (p, m, gratuit) => { (plats[p.id] = plats[p.id] || { p, gratuit, films: [] }).films.push(m); };
+    films.forEach(m => {
+      const o = res[m.id] || {};
+      const vus = new Set();
+      (o.flatrate || []).forEach(p => { if (!vus.has(p.id)) { vus.add(p.id); ajoute(p, m, false); } });
+      [...(o.free || []), ...(o.ads || [])].forEach(p => { if (!vus.has(p.id)) { vus.add(p.id); ajoute(p, m, true); } });
+      if (!vus.size) ((o.rent || []).length || (o.buy || []).length ? payant : rien).push(m);
+    });
+    const nomAbo = id => ((S.providers || []).find(p => p.provider_id === id) || {}).provider_name || '';
+    const logoAbo = id => ((S.providers || []).find(p => p.provider_id === id) || {}).logo_path;
+    const tete = (nom, logo, n, cls) => '<h3 class="plat-h">' + (logo ? '<img src="https://image.tmdb.org/t/p/w92' + logo + '" alt="">' : '') + '<span>' + esc(nom) + '</span><span class="cnt">' + n + '</span></h3>';
+    const grille = l => '<div class="grid">' + l.map(m => tuile({ ...m, badge: String(m.release_date).slice(0, 4) + ' · ' + m.role })).join('') + '</div>';
+    const nosAbos = S.abos.map(id => plats[id] || { p: { id, n: nomAbo(id), l: logoAbo(id) }, films: [] });
+    const avec = nosAbos.filter(x => x.films.length).sort((a, b) => b.films.length - a.films.length);
+    const sans = nosAbos.filter(x => !x.films.length && x.p.n);
+    const autres = Object.values(plats).filter(x => !S.abos.includes(x.p.id)).sort((a, b) => b.films.length - a.films.length);
+    el.innerHTML = '<div class="sec"><h3 class="titre-grp">Sur nos abonnements</h3>' +
+      (avec.length ? avec.map(x => '<div class="plat plat-abo">' + tete(x.p.n, x.p.l, x.films.length) + grille(x.films) + '</div>').join('') : '<p class="small muted">Aucun de ses films sur nos abonnements en ce moment.</p>') +
+      (sans.length ? '<p class="small muted" style="margin-top:8px">Rien sur ' + esc(sans.map(x => x.p.n).join(', ')) + '.</p>' : '') + '</div>' +
+      (autres.length ? '<div class="sec"><h3 class="titre-grp">Ailleurs</h3>' + autres.map(x => '<div class="plat">' + tete(x.p.n + (x.gratuit ? ' (gratuit)' : ''), x.p.l, x.films.length) + grille(x.films) + '</div>').join('') + '</div>' : '') +
+      (payant.length ? '<div class="sec"><div class="plat">' + tete('Location ou achat seulement', null, payant.length) + grille(payant) + '</div></div>' : '') +
+      (rien.length ? '<div class="sec"><div class="plat">' + tete('Pas dispo en streaming', null, rien.length) + grille(rien) + '</div></div>' : '');
   } catch (e) { erreur(e); }
 }
 async function suivre() {
