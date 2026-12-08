@@ -413,7 +413,7 @@ function etatSoiree(s) {
   return ['attente', 'Film en cours'];
 }
 function dateAffiche(iso) {
-  if (!iso) return '';
+  if (!iso) return '<span class="bdate aprog"><b>À programmer</b></span>';
   const d = new Date(iso), j = d.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '');
   return '<span class="bdate"><b>' + esc(j) + ' ' + d.getDate() + '</b><small>' + (d.getHours() || d.getMinutes() ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : '') + '</small></span>';
 }
@@ -1002,6 +1002,10 @@ async function creerSoiree() {
   const revel = document.querySelector('input[name=revel]:checked').value;
   const propKey = $('#proposeur').value;
   const quand = $('#ns-quand').value ? new Date($('#ns-quand').value).toISOString() : null;
+  if (!quand) {
+    const [x] = await DB.sel('soirees', 'etat=in.(' + ACTIFS.join(',') + ')&date_prevue=is.null&formule=neq.tirage&select=id&limit=1' + TF).catch(() => []);
+    if (x) { toast('Une soirée sans date est déjà en cours : donne une date à celle-ci, ou termine l\'autre'); return; }
+  }
   const theme = $('#ns-theme').value.trim() || null;
   const selection = $('#ns-sel') ? $('#ns-sel').value || null : null;
   try {
@@ -2079,7 +2083,7 @@ async function renderAccueil() {
     if (S.tab !== 'accueil') return;
     const mesGroupes = groupes.filter(g => (g.membres || []).includes(S.me.id) && g.series);
     mesGroupes.forEach(g => { S.series[g.tmdb_id] = g.series; });
-    const dispoListe = envies.filter(r => dispo(S.films[r.tmdb_id])).slice(0, 6);
+    const dispoListe = envies.filter(r => dispo(S.films[r.tmdb_id])).slice(0, 12);
     app.innerHTML = '<h1 class="seance">La séance de <span>' + esc(S.me.nom.replace(/_test$/, '')) + '</span></h1>' +
       (enCours.some(x => x.soirees && ACTIFS.includes(x.soirees.etat) && (TEST || !x.soirees.test)) ? '' :
         '<button class="organise" data-act="nouvelle-soiree"><i class="o1"></i><i class="o2">' + ico('popcorn') + '</i><i class="o3">' + ico('ajout') + '</i><b>Organise la prochaine soirée</b><i class="strip"></i></button>') +
@@ -2088,25 +2092,27 @@ async function renderAccueil() {
       (histo.length ? '<div class="sec"><h3>Ça a bougé dans ma liste</h3><div class="stack">' + histo.map(h => { const f = S.films[h.tmdb_id] || {};
         return '<button class="hist" data-act="film" data-id="' + h.tmdb_id + '">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b><br><span class="small">' + esc(h.resume) +
           '</span><br><span class="small muted">' + esc(new Date(h.date).toLocaleDateString('fr-FR')) + '</span></span></button>'; }).join('') + '</div></div>' : '') +
-      '<div class="sec"><div class="row"><h3 class="spacer">Dispo pour nous</h3><button class="btn ghost" data-act="tab" data-k="liste">Ma cinémathèque</button></div>' +
-      (dispoListe.length ? '<div class="rangee">' + dispoListe.map(r => { const f = S.films[r.tmdb_id], p = statut(f).provs[0]; return tuile({ id: f.tmdb_id, title: f.titre, poster_path: f.affiche, badge: ' ', coin: p ? logo(p) : '' }); }).join('') + '</div>' : '<div id="dispo-fam"><div class="loader">…</div></div>') + '</div>' +
-      '';
-    dispoFamille();
+      (dispoListe.length ? '<div class="sec"><h3>Tes envies, dispo ce soir</h3><div class="rangee">' + dispoListe.map(r => { const f = S.films[r.tmdb_id], p = statut(f).provs[0]; return tuile({ id: f.tmdb_id, title: f.titre, poster_path: f.affiche, badge: ' ', coin: p ? logo(p) : '' }); }).join('') + '</div></div>' : '') +
+      '<div id="dispo-fam"></div>';
+    dispoFamille(dispoListe.length);
+    // disponibilités périmées de mes envies : on les rafraîchit, puis on réaffiche si ça change
+    const vieux = envies.filter(r => { const f = S.films[r.tmdb_id]; return !f || !f.offres_maj || Date.now() - new Date(f.offres_maj) > STALE; }).slice(0, 15);
+    if (vieux.length && !S.accueilRafraichi) { S.accueilRafraichi = true; Promise.all(vieux.map(r => getFilm(r.tmdb_id, true).catch(() => {}))).then(() => { if (S.tab === 'accueil' && !S.modalOpen) renderAccueil(); }); }
   } catch (e) { app.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
 // Rien de dispo dans ma liste : ce qui l'est dans les listes de la famille, et des pistes
-async function dispoFamille() {
+async function dispoFamille(nbMiens) {
   const el = $('#dispo-fam'); if (!el) return;
   try {
     const ids = famille().filter(p => p.id !== S.me.id).map(p => p.id);
     const r = ids.length ? await DB.sel('liste', 'vu=eq.false&profil_id=in.(' + ids.join(',') + ')&select=profil_id,tmdb_id,films(*)') : [];
     const par = {};
     r.forEach(x => { if (x.films && dispo(x.films) && !S.mesIds.has(x.tmdb_id)) { S.films[x.tmdb_id] = x.films; (par[x.tmdb_id] = par[x.tmdb_id] || []).push(x.profil_id); } });
-    const l = Object.keys(par).sort((a, b) => par[b].length - par[a].length).slice(0, 6);
+    const l = Object.keys(par).sort((a, b) => par[b].length - par[a].length).slice(0, 12);
     if (!$('#dispo-fam')) return;
-    $('#dispo-fam').innerHTML = (l.length ? '<div class="rangee">' +
-      l.map(id => { const p = statut(S.films[id]).provs[0]; return tuile({ id: +id, title: S.films[id].titre, poster_path: S.films[id].affiche, badge: ' ', coin: p ? logo(p) : '', avs: par[id] }); }).join('') + '</div>' : '') +
-      '<div class="row" style="margin-top:12px"><button class="btn" data-act="tab" data-k="chercher">' + ico('chercher') + ' Chercher un film</button></div>';
+    $('#dispo-fam').innerHTML = (l.length ? '<div class="sec"><h3>Dans les envies de la famille</h3><div class="rangee">' +
+      l.map(id => { const p = statut(S.films[id]).provs[0]; return tuile({ id: +id, title: S.films[id].titre, poster_path: S.films[id].affiche, badge: ' ', coin: p ? logo(p) : '', avs: par[id] }); }).join('') + '</div></div>' : '') +
+      (l.length || nbMiens ? '' : '<div class="row" style="margin-top:16px"><button class="btn" data-act="tab" data-k="chercher">' + ico('chercher') + ' Chercher un film</button></div>');
   } catch (e) { el.innerHTML = ''; }
 }
 function infoEpisodes(s) {
