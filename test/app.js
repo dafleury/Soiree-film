@@ -723,7 +723,8 @@ async function openPerson(id) {
       '<div class="small muted">' + esc(p.known_for_department === 'Directing' ? 'Réalisation' : 'Interprétation') + (p.birthday ? ' · né·e en ' + esc(p.birthday.slice(0, 4)) : '') + '</div>' +
       '<button class="btn ' + (S.personne.suivi ? '' : 'red') + '" style="margin-top:10px" data-act="suivre">' + ico('suivre') + ' ' + (S.personne.suivi ? 'Suivi' : 'Suivre') + '</button>' +
       '</div></div>' +
-      '<div id="filmo"><div class="loader">Je regarde où voir ses ' + films.length + ' films…</div></div>');
+      '<div id="filmo">' + (films.length ? '<div class="loader">…</div>' : '') + '</div>');
+    if (!films.length) return;
     // disponibilité de toute la filmographie (par paquets, sans écrire en base)
     const res = {}, tous = films;
     await loadProviders().catch(() => {});
