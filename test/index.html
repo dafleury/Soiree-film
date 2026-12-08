@@ -524,6 +524,14 @@ h1.seance{font-size:30px;line-height:1;margin:4px 0 12px}h1.seance span{color:va
 .crit-l{flex-wrap:nowrap!important;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}.crit-l::-webkit-scrollbar{display:none}
 .crit-l button{flex:none;padding:5px 9px;font-size:12.5px}
 .poster>.affc{width:100%}
+@media (max-width:520px){
+  header h1{display:none}
+  header{justify-content:flex-end}
+  nav.tabs button{min-height:44px!important}
+  nav.tabs button svg{width:21px!important;height:21px!important}
+  nav.tabs button.centre .pop{width:23px!important;height:23px!important}
+  body{padding-bottom:calc(50px + env(safe-area-inset-bottom))!important}
+}
 </style>
 </head>
 <body>
@@ -548,7 +556,7 @@ h1.seance{font-size:30px;line-height:1;margin:4px 0 12px}h1.seance span{color:va
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1796747259"></script>
-<script src="app.js?v=1796747259"></script>
+<script src="logic.js?v=1796751297"></script>
+<script src="app.js?v=1796751297"></script>
 </body>
 </html>
