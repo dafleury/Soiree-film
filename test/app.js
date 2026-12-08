@@ -1800,16 +1800,37 @@ async function rechercheCriteres(pf) {
     combis.push(q);
   }));
   const sig = JSON.stringify(combis); S.critSig = sig;
+  S.critRes = { pf, sig, combis, page: 0, total: combis.map(() => 1), liste: [], vus: 0 };
+  el.innerHTML = '<div class="loader">…</div>';
+  critPlus(true);
+}
+// les plus populaires d'abord, par lots de 24 ; « Voir plus » en bas
+const CRIT_LOT = 24;
+async function critPlus(debut) {
+  const R = S.critRes; if (!R) return;
+  const el = $('#crit-res-' + R.pf); if (!el) return;
+  const vus = id => (S.etat[id] || {}).vu;
   try {
-    const pages = combis.length === 1 ? [1, 2] : [1];
-    const rep = await Promise.all(combis.flatMap(q => pages.map(pg => TMDB('/discover/movie', Object.assign({}, q, { page: pg })).catch(() => ({}))))) ;
-    if (S.critSig !== sig || !$('#crit-res-' + pf)) return;
-    const vus = id => (S.etat[id] || {}).vu;
-    const l = dedupe(rep.flatMap(r => r.results || [])).sort((a, b) => ((vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0)) || ((b.popularity || 0) - (a.popularity || 0))).slice(0, 60);
-    $('#crit-res-' + pf).innerHTML = l.length ? '<div class="grid">' + l.map(m => pf === 'p'
+    while (R.liste.length < R.vus + CRIT_LOT && R.total.some(t => t > R.page)) {
+      R.page++;
+      const rep = await Promise.all(R.combis.map((q, i) => R.total[i] >= R.page ? TMDB('/discover/movie', Object.assign({}, q, { page: R.page })).catch(() => ({})) : Promise.resolve({})));
+      if (S.critRes !== R || S.critSig !== R.sig) return;
+      rep.forEach((r, i) => { if (r.total_pages != null) R.total[i] = Math.min(r.total_pages, 20); else if (R.total[i] >= R.page) R.total[i] = R.page - 1; });
+      const deja = new Set(R.liste.map(m => m.id));
+      const neufs = dedupe(rep.flatMap(r => r.results || [])).filter(m => !deja.has(m.id)).sort((a, b) => ((vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0)) || ((b.popularity || 0) - (a.popularity || 0)));
+      R.liste = R.liste.concat(neufs);
+      if (!neufs.length && rep.every(r => !(r.results || []).length)) break;
+    }
+    const lot = R.liste.slice(R.vus, R.vus + CRIT_LOT); R.vus += lot.length;
+    const html = lot.map(m => R.pf === 'p'
       ? '<div class="poster"><button class="affc" data-act="choisir-prop" data-id="' + m.id + '" data-p="' + esc(S.prop.pid) + '" aria-label="' + esc(m.title) + '">' + affiche(m.poster_path, 'w342', m.title) + '</button></div>'
-      : tuile(Object.assign({}, m, { badge: String(m.release_date || '').slice(0, 4) }))).join('') + '</div>' : '<p class="muted">Aucun film ne coche toutes ces cases.</p>';
-  } catch (e) { $('#crit-res-' + pf).innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+      : tuile(Object.assign({}, m, { badge: String(m.release_date || '').slice(0, 4) }))).join('');
+    const encore = R.liste.length > R.vus || R.total.some(t => t > R.page);
+    if (debut) el.innerHTML = R.vus ? '<div class="grid">' + html + '</div>' : '<p class="muted">Aucun film ne coche toutes ces cases.</p>';
+    else { const g = el.querySelector('.grid'); if (g) g.insertAdjacentHTML('beforeend', html); }
+    const old = el.querySelector('.crit-plus'); if (old) old.remove();
+    if (encore && R.vus) el.insertAdjacentHTML('beforeend', '<button class="btn ghost block crit-plus" data-act="crit-plus" style="margin-top:14px">Voir plus</button>');
+  } catch (e) { el.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
 function critOuvrir(pf) {
   S.crit = S.crit || {};
@@ -2788,6 +2809,7 @@ const ACT = {
   'mon-film': el => monFilm(el.dataset.p, el.dataset.r),
   'changer-prop': el => { closeModal(); setTimeout(() => modalProposer(el.dataset.id, el.dataset.r), 60); },
   'crit-ouvrir': el => critOuvrir(el.dataset.pf),
+  'crit-plus': el => { el.disabled = true; el.textContent = '…'; critPlus(false); },
   crit: el => critToggle(el.dataset.pf, el.dataset.g, el.dataset.k),
   'pas-vod': () => toast('Pas disponible en VOD'),
   'fiche-vote': el => { const b = S.bulletin; S.retourBulletin = { pid: b.pid, ordre: b.ordre.slice() }; openFilm(el.dataset.id); S.apresFermeture = () => { const r = S.retourBulletin; S.retourBulletin = null; if (r && S.tab === 'soiree') modalVote(r.pid, r.ordre); }; },
