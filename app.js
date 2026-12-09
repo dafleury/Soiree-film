@@ -2295,10 +2295,11 @@ async function renderAccueil() {
   app.innerHTML = '<div class="loader">Chargement…</div>';
   try {
     const depuis = new Date(Date.now() - 14 * 864e5).toISOString();
-    const [liste, groupes, enCours] = await Promise.all([
+    const [liste, groupes, enCours, envFam] = await Promise.all([
       DB.sel('liste', 'profil_id=eq.' + S.me.id + '&select=*,films(*)&order=ajoute_le.desc'),
       DB.sel('series_groupes', 'actif=eq.true&select=*,series(*)' + TF),
-      DB.sel('participants', 'profil_id=eq.' + S.me.id + '&select=soirees(etat,test)')
+      DB.sel('participants', 'profil_id=eq.' + S.me.id + '&select=soirees(etat,test)'),
+      DB.sel('liste', 'vu=eq.false&profil_id=neq.' + S.me.id + '&select=tmdb_id').catch(() => [])
     ]);
     liste.forEach(r => { if (r.films) S.films[r.tmdb_id] = r.films; });
     S.liste = liste; S.mesIds = new Set(liste.map(r => r.tmdb_id));
@@ -2307,7 +2308,7 @@ async function renderAccueil() {
     if (S.tab !== 'accueil') return;
     const mesGroupes = groupes.filter(g => (g.membres || []).includes(S.me.id) && g.series);
     mesGroupes.forEach(g => { S.series[g.tmdb_id] = g.series; });
-    const dispoListe = envies.filter(r => dispo(S.films[r.tmdb_id])).slice(0, 12);
+    const dispoListe = tourner(envies.filter(r => dispo(S.films[r.tmdb_id])), new Set(envFam.map(x => x.tmdb_id))).slice(0, 10);
     app.innerHTML = '<h1 class="seance">La séance de <span>' + esc(S.me.nom.replace(/_test$/, '')) + '</span></h1>' +
       (enCours.some(x => x.soirees && ACTIFS.includes(x.soirees.etat) && (TEST || !x.soirees.test)) ? '' :
         '<button class="organise" data-act="nouvelle-soiree"><i class="o1"></i><i class="o2">' + ico('popcorn') + '</i><i class="o3">' + ico('ajout') + '</i><b>Organise la prochaine soirée</b><i class="strip"></i></button>') +
@@ -2316,13 +2317,85 @@ async function renderAccueil() {
       (histo.length ? '<div class="sec"><h3>Ça a bougé dans ma liste</h3><div class="stack">' + histo.map(h => { const f = S.films[h.tmdb_id] || {};
         return '<button class="hist" data-act="film" data-id="' + h.tmdb_id + '">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b><br><span class="small">' + esc(h.resume) +
           '</span><br><span class="small muted">' + esc(new Date(h.date).toLocaleDateString('fr-FR')) + '</span></span></button>'; }).join('') + '</div></div>' : '') +
-      (dispoListe.length ? '<div class="sec"><h3>Mes envies dispo ce soir</h3><div class="rangee">' + dispoListe.map(r => { const f = S.films[r.tmdb_id], p = statut(f).provs[0]; return tuile({ id: f.tmdb_id, title: f.titre, poster_path: f.affiche, badge: ' ', coin: p ? logo(p) : '' }); }).join('') + '</div></div>' : '') +
+      '<div class="sec" id="ce-soir"' + (dispoListe.length ? '' : ' hidden') + '><h3>Mes envies dispo ce soir</h3><div class="rangee">' + dispoListe.map(r => { const f = S.films[r.tmdb_id], p = statut(f).provs[0]; return tuile({ id: f.tmdb_id, title: f.titre, poster_path: f.affiche, badge: ' ', coin: p ? logo(p) : '' }); }).join('') + '</div></div>' +
       '<div id="dispo-fam"></div>';
     dispoFamille(dispoListe.length);
+    suggestionsDuJour(liste).then(sg => insererSuggestions(sg)).catch(() => {});
     // disponibilités périmées de mes envies : on les rafraîchit, puis on réaffiche si ça change
     const vieux = envies.filter(r => { const f = S.films[r.tmdb_id]; return !f || !f.offres_maj || Date.now() - new Date(f.offres_maj) > STALE; }).slice(0, 15);
     if (vieux.length && !S.accueilRafraichi) { S.accueilRafraichi = true; Promise.all(vieux.map(r => getFilm(r.tmdb_id, true).catch(() => {}))).then(() => { if (S.tab === 'accueil' && !S.modalOpen) renderAccueil(); }); }
   } catch (e) { app.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+// « Ce soir » : mes envies dispo tournent chaque jour (tirage fixe pour la journée, pondéré),
+// et deux suggestions « Ça pourrait te plaire » s'y glissent.
+function graine(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
+const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* rien */ } };
+function tourner(l, famille) {
+  const jour = isoJour(new Date()), rnd = graine(S.me.id + jour);
+  const poids = r => { const f = S.films[r.tmdb_id] || {}, age = r.ajoute_le ? (Date.now() - new Date(r.ajoute_le)) / 864e5 : 0;
+    return 1 + Math.min(age / 30, 3) + (famille.has(r.tmdb_id) ? 1.5 : 0) + ((f.note || 0) >= 7.5 ? 0.5 : 0); };
+  // tirage pondéré : clé = u^(1/poids), la plus grande d'abord
+  const out = l.map(r => ({ r, k: Math.pow(rnd(), 1 / poids(r)) })).sort((a, b) => b.k - a.k).map(x => x.r);
+  // celui qui était en tête un autre jour passe en fin de liste
+  const cle = 'sf_tete_' + S.me.id, t = lsGet(cle, {});
+  if (t.jour !== jour) {
+    const i = out.findIndex(r => r.tmdb_id === t.id);
+    if (i === 0 && out.length > 1) out.push(out.shift());
+    lsSet(cle, { jour, id: out[0] && out[0].tmdb_id });
+  }
+  return out;
+}
+async function suggestionsDuJour(liste) {
+  const jour = isoJour(new Date()), cle = 'sf_sugg_' + S.me.id, c = lsGet(cle, {});
+  if (c.jour === jour && Array.isArray(c.l)) return c.l;
+  const rnd = graine('sugg' + S.me.id + jour);
+  const [ecartes, suivis] = await Promise.all([
+    DB.sel('ecartes', 'profil_id=eq.' + S.me.id + '&type=eq.film&select=tmdb_id').catch(() => []),
+    DB.sel('suivis', 'profil_id=eq.' + S.me.id + '&select=personne_id,nom').catch(() => [])]);
+  const deja = lsGet('sf_sugg_vues_' + S.me.id, {});   // tmdb_id -> date de dernière présentation
+  const exclus = new Set([...liste.map(r => r.tmdb_id), ...ecartes.map(e => e.tmdb_id)]);
+  const cands = {};
+  const ajoute = (m, pts, raison) => {
+    if (!m || exclus.has(m.id) || !m.poster_path) return;
+    const x = cands[m.id] = cands[m.id] || { m, score: (m.vote_average || 0) / 10, raisons: [] };
+    x.score += pts; if (raison && !x.raisons.includes(raison)) x.raisons.push(raison);
+  };
+  // films aimés : quelques-uns au hasard, leurs recommandations
+  const aimes = liste.filter(r => r.avis === 'aime' && r.films).map(r => ({ r, k: rnd() })).sort((a, b) => a.k - b.k).slice(0, 5).map(x => x.r);
+  const recs = await Promise.all(aimes.map(r => TMDB('/movie/' + r.tmdb_id + '/recommendations', { page: 1 }).catch(() => ({}))));
+  recs.forEach((rep, i) => (rep.results || []).slice(0, 12).forEach(m => ajoute(m, 2, 'Parce que tu as aimé ' + aimes[i].films.titre)));
+  // artistes suivis : leurs films déjà sur nos abonnements
+  const abos = (S.abos || []).join('|');
+  const arts = suivis.map(x => ({ x, k: rnd() })).sort((a, b) => a.k - b.k).slice(0, 4).map(o => o.x);
+  const fil = await Promise.all(arts.map(a => TMDB('/discover/movie', { with_people: a.personne_id, sort_by: 'popularity.desc', watch_region: 'FR', with_watch_providers: abos, with_watch_monetization_types: 'flatrate|free|ads' }).catch(() => ({}))));
+  fil.forEach((rep, i) => (rep.results || []).slice(0, 8).forEach(m => { ajoute(m, 1, 'Avec ' + arts[i].nom + ', que tu suis'); if (cands[m.id]) cands[m.id].dispoSure = true; }));
+  // un film déjà proposé ces 5 derniers jours revient moins vite
+  const l = Object.values(cands).map(x => { const d = deja[x.m.id]; if (d && Date.now() - new Date(d) < 5 * 864e5) x.score -= 3; x.score += rnd() * 0.8; return x; }).sort((a, b) => b.score - a.score);
+  // on garde les deux premiers disponibles sur nos abonnements ou en gratuit
+  const garde = [];
+  for (const x of l.slice(0, 12)) {
+    if (garde.length >= 2) break;
+    let ok = x.dispoSure;
+    if (!ok) { try { const w = await TMDB('/movie/' + x.m.id + '/watch/providers'); const fr = (w.results && w.results.FR) || {};
+      ok = (fr.flatrate || []).some(p => (S.abos || []).includes(p.provider_id)) || (fr.free || []).length > 0 || (fr.ads || []).length > 0; } catch (e) { ok = false; } }
+    if (ok) garde.push({ id: x.m.id, title: x.m.title, poster_path: x.m.poster_path, raison: x.raisons[0] });
+  }
+  garde.forEach(g => { deja[g.id] = jour; });
+  lsSet('sf_sugg_vues_' + S.me.id, deja);
+  if (garde.length) lsSet(cle, { jour, l: garde });
+  return garde;
+}
+function insererSuggestions(sg) {
+  const sec = $('#ce-soir'); if (!sec || !sg.length || S.tab !== 'accueil' || sec.querySelector('.suggestion')) return;
+  const r = sec.querySelector('.rangee');
+  const html = m => tuile({ id: m.id, title: m.title, poster_path: m.poster_path, badge: m.raison || 'Ça pourrait te plaire', coin: '<span class="sugg">Ça pourrait te plaire</span>' });
+  sg.forEach((m, i) => {
+    const pos = i === 0 ? 2 : 6, d = document.createElement('div'); d.innerHTML = html(m);
+    const el = d.firstElementChild; el.classList.add('suggestion');
+    r.insertBefore(el, r.children[pos] || null);
+  });
+  sec.hidden = false;
 }
 // Rien de dispo dans ma liste : ce qui l'est dans les listes de la famille, et des pistes
 async function dispoFamille(nbMiens) {
