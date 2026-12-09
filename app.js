@@ -423,6 +423,7 @@ function etatSoiree(s) {
     if (s.formule === 'trois_films' && s.proposeur_id !== S.me.id) return ['attente', profil(s.proposeur_id).nom + ' choisit les films'];
     return moiProp ? ['attente', 'En attente des autres'] : ['action', s.formule === 'tirage' ? 'Mets ton film dans la réserve' : 'Propose ton film'];
   }
+  if (s.etat === 'vote' && s.formule === 'trois_films' && s.proposeur_id === S.me.id) return ['attente', 'Les autres votent'];
   if (s.etat === 'vote') return moiVote ? ['attente', 'Tu as voté'] : ['action', 'À toi de voter'];
   if (s.etat === 'resultat') return passee ? ['action', 'Elle a eu lieu ?'] : ['resultat', 'Le film est choisi'];
   if (s.etat === 'reserve') return ['attente', 'Cycle en cours'];
@@ -975,7 +976,7 @@ async function modalNouvelleSoiree(filmInitial) {
     '<div id="prop-zone" hidden><select id="proposeur"></select></div>' +
     '<div id="dict-zone" hidden style="margin-top:10px"><div id="dict-film"></div><input type="search" id="dq" placeholder="Le film" autocomplete="off"><div id="dres"></div></div>' +
     '<p id="festival-info" class="festival-info"></p>' +
-    '<label class="quand">' + ico('calendrier') + '<input type="datetime-local" id="ns-quand" value="" aria-label="Quand"></label>' +
+    '<label class="quand">' + ico('calendrier') + '<input type="date" id="ns-jour" value="" aria-label="Jour"><input type="time" id="ns-heure" value="21:00" aria-label="Heure" class="heure"></label>' +
     '<div class="presents">' + ps.map(p => '<label class="pres" title="' + esc(p.nom) + '"><input type="checkbox" name="part" value="' + p.id + '"' + (p.id === S.me.id ? ' checked' : '') + '>' + av(p, 'big') + '</label>').join('') +
     '<button class="pres plus" data-act="toggle-inv" aria-label="Invité d\'un soir">' + ico('ajout') + '</button></div>' +
     '<div id="inv-zone" hidden class="row" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="inv" placeholder="Prénom de l\'invité"><button class="btn" data-act="ajout-invite">' + ico('ajout') + '</button></div>' +
@@ -997,10 +998,15 @@ async function dictChoisir(id, silencieux) {
   $('#dict-film').innerHTML = '<div class="hist" style="margin-bottom:8px">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b><br><span class="small muted">' + esc(annee(f)) + '</span></span></div>';
   if (!silencieux) { $('#dres').innerHTML = ''; $('#dq').value = ''; }
 }
+// date facultative, heure 21:00 par défaut
+function lireQuand(pre) {
+  const j = $('#' + pre + '-jour').value; if (!j) return null;
+  return new Date(j + 'T' + ($('#' + pre + '-heure').value || '21:00')).toISOString();
+}
 function quandRapide(k) {
-  const el = $('#ns-quand'); if (!k) { el.value = ''; return; }
+  const el = $('#ns-jour'); if (!k) { el.value = ''; return; }
   const d = new Date(); if (k === 'demain') d.setDate(d.getDate() + 1);
-  el.value = isoJour(d) + 'T21:00';
+  el.value = isoJour(d); $('#ns-heure').value = '21:00';
 }
 function participantsChoisis() {
   const ids = [...document.querySelectorAll('input[name=part]:checked')].map(i => ({ key: i.value, nom: profil(i.value).nom }));
@@ -1045,7 +1051,7 @@ async function creerSoiree() {
   const mode = formule === 'tirage' || dict ? 'telephones' : document.querySelector('input[name=mode]:checked').value;
   const revel = document.querySelector('input[name=revel]:checked').value;
   const propKey = $('#proposeur').value;
-  const quand = $('#ns-quand').value ? new Date($('#ns-quand').value).toISOString() : null;
+  const quand = lireQuand('ns');
   if (!quand) {
     const [x] = await DB.sel('soirees', 'etat=in.(' + ACTIFS.join(',') + ')&date_prevue=is.null&formule=neq.tirage&select=id&limit=1' + TF).catch(() => []);
     if (x) { toast('Une soirée sans date est déjà en cours : donne une date à celle-ci, ou termine l\'autre'); return; }
@@ -1104,12 +1110,12 @@ async function onLaVu(s, silencieux) {
 function modalReporter() {
   const s = S.D.s;
   openModal('<h2>Soirée reportée</h2><p class="muted">Le film reste le même. Nouvelle date (facultative) :</p>' +
-    '<input type="datetime-local" id="rep-quand" value=""><button class="btn red block" style="margin-top:16px" data-act="valider-report">Reporter</button>');
+    '<label class="quand">' + ico('calendrier') + '<input type="date" id="rep-jour" value="" aria-label="Jour"><input type="time" id="rep-heure" value="21:00" aria-label="Heure" class="heure"></label><button class="btn red block" style="margin-top:16px" data-act="valider-report">Reporter</button>');
   void s;
 }
 async function validerReport() {
   const D = S.D, s = D.s;
-  const quand = $('#rep-quand').value ? new Date($('#rep-quand').value).toISOString() : null;
+  const quand = lireQuand('rep');
   try {
     await DB.upd('soirees', 'id=eq.' + s.id, { date_prevue: quand });
     await notifier(D.parts, 'Soirée reportée', S.me.nom + ' a reporté la soirée' + (quand ? ' au ' + fmtQuand(quand) : '') + '.', lienSoiree(s.id));
