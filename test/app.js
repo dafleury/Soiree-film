@@ -854,8 +854,8 @@ async function recompenses(ids, tv) {
 }
 // Niveau 1 (couronne) : meilleur film des grandes cérémonies et festivals ; niveau 2 : réalisation, scénario,
 // interprétation, Grand prix / Prix du jury de Cannes, Avoriaz-Gérardmer, Annecy, Sundance ; le reste ne compte pas.
-const N1 = [/^oscar du meilleur film( international| en langue étrangère| d'animation)?$/i, /^academy award for best (picture|international feature film|foreign language film|animated feature)$/i,
-  /palme d'or/i, /lion d'or|golden lion/i, /ours d'or|golden bear/i, /^césar du meilleur film$/i, /^c[ée]sar award for best film$/i,
+const N1 = [/^oscar du meilleur film( international| en langue étrangère| d['’]animation)?$/i, /^academy award for best (picture|international feature film|foreign language film|animated feature)$/i,
+  /palme d['’]or/i, /lion d['’]or|golden lion/i, /ours d['’]or|golden bear/i, /^césar du meilleur film$/i, /^c[ée]sar award for best film$/i,
   /^golden globe (du meilleur film|award for best motion picture)/i, /^(bafta|british academy film award)[^,]*(meilleur film|best film)$/i,
   /emmy.*(outstanding (drama|comedy|limited|limited or anthology|miniseries) series|meilleure (série|mini-série))/i,
   /golden globe.*(best (television|tv) (series|limited series|miniseries)|meilleure (série|mini-série))/i,
@@ -863,7 +863,7 @@ const N1 = [/^oscar du meilleur film( international| en langue étrangère| d'an
 const N2 = [/(oscar|academy award|césar|cesar|golden globe|bafta|british academy).*(réalisat|director|scénario|screenplay|acteur|actrice|actor|actress|interprétation)/i,
   /grand prix.*cannes|cannes.*grand prix|prix du jury.*cannes|cannes.*jury prize/i, /avoriaz|gérardmer|gerardmer/i, /annecy|cristal du long/i, /sundance.*grand jury/i,
   /emmy.*(lead|actor|actress|directing|writing|acteur|actrice|réalisation|scénario)/i, /séries mania|series mania/i, /peabody/i];
-const niveauPrix = l => N1.some(r => r.test(l.trim())) ? 1 : N2.some(r => r.test(l)) ? 2 : 0;
+const niveauPrix = l => N1.some(r => r.test(l.trim().replace(/’/g, "'")) || r.test(l.trim())) ? 1 : N2.some(r => r.test(l)) ? 2 : 0;
 const meilleurPrix = x => { if (!x) return null; const l = x.prix.filter(p => niveauPrix(p) === 1); return l[0] || null; };
 const estPrime = x => !!meilleurPrix(x);
 // poids d'un film dans les recommandations : couronne 1, niveau 2 0,5, nomination au meilleur film 0,2
@@ -2071,13 +2071,16 @@ const PRIX_CAT = {
 };
 async function filmsPrimes(cats) {
   S.primes = S.primes || lsGet('sf_primes', null);
+  if (S.primes && !S.primes.v2) S.primes = null;   // ancienne liste (sans les apostrophes typographiques)
   if (!S.primes || Date.now() - S.primes.t > 7 * 864e5) {
-    const vals = Object.entries(PRIX_CAT).flatMap(([c, l]) => l.map(x => { const i = x.lastIndexOf('@'); return '(' + JSON.stringify(x.slice(0, i)) + '@' + x.slice(i + 1) + ' "' + c + '")'; })).join(' ');
-    const q = 'SELECT DISTINCT ?tmdb ?cat WHERE { VALUES (?l ?cat) { ' + vals + ' } ?a rdfs:label ?l. ?film wdt:P166 ?a; wdt:P4947 ?tmdb. }';
+    const vals = Object.entries(PRIX_CAT).flatMap(([c, l]) => [...new Set(l.concat(l.map(x => x.replace(/'/g, '\u2019'))))].map(x => { const i = x.lastIndexOf('@'); return '(' + JSON.stringify(x.slice(0, i)) + '@' + x.slice(i + 1) + ' "' + c + '")'; })).join(' ');
+    // deux chemins : le nom exact du prix, et l'identifiant Wikidata des grands prix (si l'un rate, l'autre rattrape)
+    const qids = '(wd:Q179808 "cannes") (wd:Q102427 "oscar") (wd:Q209459 "venber") (wd:Q154590 "venber")';
+    const q = 'SELECT DISTINCT ?tmdb ?cat WHERE { { VALUES (?l ?cat) { ' + vals + ' } ?a rdfs:label ?l. } UNION { VALUES (?a ?cat) { ' + qids + ' } } ?film wdt:P166 ?a; wdt:P4947 ?tmdb. }';
     const r = await fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), { headers: { Accept: 'application/sparql-results+json' } }).then(x => x.json());
     const par = {};
     (r.results.bindings || []).forEach(b => { (par[b.cat.value] = par[b.cat.value] || []).push(+b.tmdb.value); });
-    S.primes = { t: Date.now(), par };
+    S.primes = { t: Date.now(), par, v2: true };
     lsSet('sf_primes', S.primes);
   }
   const p = S.primes.par, ids = new Set();
