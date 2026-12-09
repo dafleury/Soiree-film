@@ -2055,7 +2055,7 @@ async function rechercheCriteres(pf) {
   }));
   const rc = C.recomp || [];
   const sig = JSON.stringify(combis) + rc.join(); S.critSig = sig;
-  S.critRes = { pf, sig, combis, page: 0, total: combis.map(() => 1), liste: [], vus: 0, parDate: dispos.length === 1 && dispos[0] === 'cine' };
+  S.critRes = { pf, sig, combis, page: 0, total: combis.map(() => 1), liste: [], vus: 0, parDate: dispos.length === 1 && dispos[0] === 'cine', C, dispos, plages };
   el.innerHTML = '<div class="loader">…</div>';
   if (rc.length) {
     // récompenses : liste des films primés (Wikidata), puis tri parmi les 400 plus populaires des autres critères
@@ -2090,6 +2090,45 @@ async function filmsPrimes(cats) {
   cats.forEach(c => (c === 'prime' ? Object.values(p).flat() : p[c] || []).forEach(id => ids.add(id)));
   return ids;
 }
+// Récompenses : on vérifie chaque film primé un par un (détails + disponibilités), puis on applique les autres critères
+async function primesDirect(R, el, debut) {
+  S.primD = S.primD || lsGet('sf_primd', {});
+  const ids = [...R.filtre], manque = ids.filter(id => !S.primD[id] || Date.now() - S.primD[id].t > 864e5);
+  let fait = 0;
+  const msg = () => { if (debut && S.critRes === R) el.innerHTML = '<div class="loader">Je vérifie ' + ids.length + ' films primés… ' + (ids.length - manque.length + fait) + ' / ' + ids.length + '</div>'; };
+  msg();
+  for (let i = 0; i < manque.length; i += 20) {
+    await Promise.all(manque.slice(i, i + 20).map(id => TMDB('/movie/' + id, { append_to_response: 'watch/providers,release_dates' }).then(m => {
+      const fr = ((m['watch/providers'] || {}).results || {}).FR || {}, pid = a => (a || []).map(x => x.provider_id);
+      const rdFR = ((m.release_dates || {}).results || []).find(x => x.iso_3166_1 === 'FR'), cert = rdFR ? ((rdFR.release_dates || []).find(x => x.certification) || {}).certification || '' : '';
+      S.primD[id] = { t: Date.now(), m: { id: m.id, title: m.title, poster_path: m.poster_path, release_date: m.release_date, popularity: m.popularity, vote_average: m.vote_average, vote_count: m.vote_count, runtime: m.runtime, g: (m.genres || []).map(x => x.id), cert },
+        o: { flatrate: pid(fr.flatrate), free: pid(fr.free), ads: pid(fr.ads), rent: pid(fr.rent), buy: pid(fr.buy) } };
+    }).catch(() => {})));
+    if (S.critRes !== R) return [];
+    fait = Math.min(i + 20, manque.length); msg();
+  }
+  lsSet('sf_primd', S.primD);
+  const { C, dispos, plages } = R, pay = payants(), ages = CRIT.age.map(x => x[0]);
+  const ageMax = C.age.length ? ages.filter(x => C.age.includes(x)).pop() : null;
+  const okDispo = (o, d, m) => {
+    const abo = o.flatrate.concat(o.free, o.ads);
+    if (d === 'abo') return abo.some(x => S.abos.includes(x));
+    if (d === 'plats') return abo.some(x => (C.plats && C.plats.length ? C.plats : S.abos).includes(x));
+    if (d === 'plat1') return abo.includes(S.plat);
+    if (d === 'gratuit') return o.free.length + o.ads.length > 0;
+    if (d === 'cine') { const t = Date.parse(m.release_date || ''); return t > Date.now() - 42 * 864e5 && t <= Date.now(); }
+    return abo.length > 0 || (pay.location && o.rent.length > 0) || (pay.achat && o.buy.length > 0);
+  };
+  const vus = id => (S.etat[id] || {}).vu;
+  return ids.map(id => S.primD[id]).filter(x => x && x.m.title).filter(({ m, o }) =>
+    (!C.genres.length || C.genres.some(g => m.g.includes(+g))) &&
+    (!C.duree.length || (m.runtime && m.runtime <= Math.max(...C.duree.map(Number)))) &&
+    (!ageMax || (m.cert && ages.indexOf(m.cert) > -1 && ages.indexOf(m.cert) <= ages.indexOf(ageMax))) &&
+    (!C.note.length || (m.vote_average >= 7 && m.vote_count >= 300)) &&
+    (!plages.length || plages.some(pl => (!pl.d || (m.release_date || '') >= pl.d) && (!pl.f || (m.release_date || '9') <= pl.f))) &&
+    dispos.some(d => okDispo(o, d, m))
+  ).map(x => x.m).sort((a, b) => ((vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0)) || ((b.popularity || 0) - (a.popularity || 0)));
+}
 // les plus populaires d'abord, par lots de 24 ; « Voir plus » en bas
 const CRIT_LOT = 24;
 async function critPlus(debut) {
@@ -2098,6 +2137,7 @@ async function critPlus(debut) {
   const vus = id => (S.etat[id] || {}).vu;
   try {
     // avec un critère de récompense : on passe en revue jusqu'à 2 000 films (100 pages), 5 pages à la fois
+    if (R.filtre && !R.direct) { R.direct = true; R.total = R.total.map(() => 0); R.liste = await primesDirect(R, el, debut); if (S.critRes !== R) return; }
     const maxP = R.filtre ? 100 : 20, pas = R.filtre ? 5 : 1;
     while ((R.parDate || R.filtre || R.liste.length < R.vus + CRIT_LOT) && R.total.some(t => t > R.page)) {
       const n = R.page === 0 ? 1 : pas, pages = []; for (let k = 1; k <= n; k++) pages.push(R.page + k);
@@ -2122,7 +2162,7 @@ async function critPlus(debut) {
       ? '<div class="poster"><button class="affc" data-act="choisir-prop" data-id="' + m.id + '" data-p="' + esc(S.prop.pid) + '" aria-label="' + esc(m.title) + '">' + affiche(m.poster_path, 'w342', m.title) + '</button></div>'
       : tuile(Object.assign({}, m, { badge: String(m.release_date || '').slice(0, 4) }))).join('');
     const encore = R.liste.length > R.vus || R.total.some(t => t > R.page);
-    const diag = R.filtre && S.primes ? '<p class="small muted">Liste Wikidata : ' + Object.entries(S.primes.par).map(([k, l]) => k + ' ' + l.length).join(' · ') + ' — ' + R.filtre.size + ' films primés pour ces cases, ' + R.page * 20 + ' films passés en revue. <button class="lien" data-act="primes-raz">Recharger la liste</button></p>' : '';
+    const diag = R.filtre && S.primes ? '<p class="small muted">Liste Wikidata : ' + Object.entries(S.primes.par).map(([k, l]) => k + ' ' + l.length).join(' · ') + ' — ' + R.filtre.size + ' films primés pour ces cases, ' + R.liste.length + ' disponibles avec tes autres critères. <button class="lien" data-act="primes-raz">Recharger la liste</button></p>' : '';
     if (debut) el.innerHTML = R.vus ? '<div class="grid' + (R.pf === 't' ? ' tv-grid' : '') + '">' + html + '</div>' : '<p class="muted">Aucun film ne coche toutes ces cases.</p>' + diag;
     else { const g = el.querySelector('.grid'); if (g) g.insertAdjacentHTML('beforeend', html); }
     const old = el.querySelector('.crit-plus'); if (old) old.remove();
