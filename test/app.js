@@ -819,6 +819,38 @@ function offresHtml(f, compact) {
   });
   return html || '<p class="muted">Aucune offre en streaming en France pour l\'instant.</p>';
 }
+// Récompenses et notes de la critique, lues dans Wikidata (prix reçus P166, nominations P1411, scores P444)
+const PRESTIGE = [/oscar|academy award/i, /palme d'or/i, /césar|cesar/i, /lion d'or|golden lion/i, /ours d'or|golden bear/i, /golden globe/i, /bafta/i, /grand prix/i, /prix du jury|jury prize/i, /annie/i];
+const rangPrix = l => { const i = PRESTIGE.findIndex(r => r.test(l)); return i < 0 ? 99 : i; };
+async function recompenses(ids) {
+  S.recomp = S.recomp || lsGet('sf_recomp', {});
+  const manque = ids.filter(id => !S.recomp[id] || Date.now() - S.recomp[id].t > 30 * 864e5);
+  if (manque.length) {
+    const q = 'SELECT ?tmdb ?l ?type ?score ?par WHERE { VALUES ?tmdb {' + manque.map(id => '"' + id + '"').join(' ') + '} ?film wdt:P4947 ?tmdb. ' +
+      '{ ?film wdt:P166 ?a. BIND("prix" AS ?type) } UNION { ?film wdt:P1411 ?a. BIND("nomination" AS ?type) } UNION { ?film p:P444 ?st. ?st ps:P444 ?score. OPTIONAL { ?st pq:P447 ?pa. ?pa rdfs:label ?par. FILTER(LANG(?par) = "en") } BIND("note" AS ?type) } ' +
+      'OPTIONAL { ?a rdfs:label ?lfr. FILTER(LANG(?lfr) = "fr") } OPTIONAL { ?a rdfs:label ?len. FILTER(LANG(?len) = "en") } BIND(COALESCE(?lfr, ?len) AS ?l) }';
+    const r = await fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), { headers: { Accept: 'application/sparql-results+json' } }).then(x => x.json());
+    const t = Date.now();
+    manque.forEach(id => { S.recomp[id] = { t, prix: [], nom: [], notes: {} }; });
+    (r.results.bindings || []).forEach(b => {
+      const x = S.recomp[b.tmdb.value]; if (!x) return;
+      if (b.type.value === 'note') { const par = b.par ? b.par.value : ''; if (/rotten|metacritic/i.test(par)) x.notes[/rotten/i.test(par) ? 'Rotten Tomatoes' : 'Metacritic'] = b.score.value; return; }
+      if (!b.l) return; const l = b.l.value; const liste = b.type.value === 'prix' ? x.prix : x.nom; if (!liste.includes(l)) liste.push(l);
+    });
+    lsSet('sf_recomp', S.recomp);
+  }
+  const out = {}; ids.forEach(id => { out[id] = S.recomp[id]; }); return out;
+}
+const estPrime = x => x && x.prix.some(l => rangPrix(l) < 99);
+function recompHtml(x) {
+  const prix = x.prix.slice().sort((a, b) => rangPrix(a) - rangPrix(b)), nom = x.nom.filter(l => !x.prix.includes(l)).sort((a, b) => rangPrix(a) - rangPrix(b));
+  const notes = Object.entries(x.notes).map(([k, v]) => k + ' ' + v);
+  let h = '';
+  if (prix.length) h += '<div class="recomp">' + ico('couronne') + '<span>' + prix.slice(0, 4).map(esc).join(' · ') + (prix.length > 4 ? ' · et ' + (prix.length - 4) + ' autres prix' : '') + '</span></div>';
+  if (nom.length) h += '<div class="small muted">' + (prix.length ? 'Aussi ' : '') + nom.length + ' nomination' + (nom.length > 1 ? 's' : '') + (rangPrix(nom[0]) < 99 ? ', dont ' + esc(nom[0]) : '') + '</div>';
+  if (notes.length) h += '<div class="small muted">Critique : ' + esc(notes.join(' · ')) + '</div>';
+  return h;
+}
 // taille du titre de fiche selon le mot le plus long, pour ne jamais couper un mot
 const titreTaille = t => { const m = Math.max(...String(t || '').split(/\s+/).map(w => w.length)), n = String(t || '').length; return m > 11 || n > 40 ? ' class="t-xs"' : m > 8 || n > 24 ? ' class="t-s"' : ''; };
 async function openFilm(id) {
@@ -834,7 +866,7 @@ async function openFilm(id) {
     setSheet('<div class="hero">' + poster(f.affiche, 'w342') + '<div><h2' + titreTaille(f.titre) + '>' + esc(f.titre) + '</h2>' +
       (f.titre_original && f.titre_original !== f.titre ? '<div class="small muted">' + esc(f.titre_original) + '</div>' : '') +
       '<div class="small muted" style="margin-top:6px">' + [annee(f), duree(f.duree), f.genres, CERTIF[f.certif]].filter(Boolean).map(esc).join(' · ') + '</div>' +
-      '<div class="small" id="realis"></div>' +
+      '<div class="small" id="realis"></div><div class="small" id="recomp"></div>' +
       '<div class="badges">' + badgeStatut(f) + '</div></div></div>' +
       avisBoutons('film', f.tmdb_id, mien ? (mien.vu ? 'vu' : 'envie') : null, mien && mien.avis) +
       bandeAnnonce(f.video) +
@@ -847,6 +879,7 @@ async function openFilm(id) {
       (props.length ? '<div class="sec"><h3>En soirée films</h3>' + props.map(p => '<div class="offre">' + av(profil(p.profil_id)) +
         '<span class="n">' + esc(fmtJour(p.soiree.cree_le)) + '<br><span class="small muted">proposé par ' + esc(profil(p.profil_id).nom) + ' · ' + p.points + ' pts</span></span><b>' + rangTxt(p.rang) + '</b></div>').join('') + '</div>' : '') +
       '<div class="sec" id="histo"></div>');
+    recompenses([f.tmdb_id]).then(r => { const el = $('#recomp'), x = r[f.tmdb_id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {});
     TMDB('/movie/' + f.tmdb_id + '/credits').then(c => {
       const r = dedupe((c.crew || []).filter(x => x.job === 'Director'));
       if (r.length && $('#realis')) $('#realis').innerHTML = 'Réalisé par ' + r.slice(0, 2).map(x => '<button class="lien" data-act="personne-fiche" data-id="' + x.id + '" data-f="' + f.tmdb_id + '">' + esc(x.name) + '</button>').join(' et ');
@@ -1900,6 +1933,7 @@ async function critPlus(debut) {
       ? '<div class="poster"><button class="affc" data-act="choisir-prop" data-id="' + m.id + '" data-p="' + esc(S.prop.pid) + '" aria-label="' + esc(m.title) + '">' + affiche(m.poster_path, 'w342', m.title) + '</button></div>'
       : tuile(Object.assign({}, m, { badge: String(m.release_date || '').slice(0, 4) }))).join('');
     const encore = R.liste.length > R.vus || R.total.some(t => t > R.page);
+    recompenses(lot.map(m => m.id)).then(r => lot.forEach(m => { if (!estPrime(r[m.id])) return; const t = el.querySelector('[data-id="' + m.id + '"]'); const c = t && (t.closest('.poster') || t); if (c && !c.querySelector('.prime')) c.insertAdjacentHTML('beforeend', '<span class="prime" title="Primé">' + ico('couronne') + '</span>'); })).catch(() => {});
     if (debut) el.innerHTML = R.vus ? '<div class="grid' + (R.pf === 't' ? ' tv-grid' : '') + '">' + html + '</div>' : '<p class="muted">Aucun film ne coche toutes ces cases.</p>';
     else { const g = el.querySelector('.grid'); if (g) g.insertAdjacentHTML('beforeend', html); }
     const old = el.querySelector('.crit-plus'); if (old) old.remove();
