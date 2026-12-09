@@ -86,7 +86,8 @@ function ouVoir(o, abos) {
 async function quotidien() {
   const reg = await sel('reglages', 'cle=eq.abonnements');
   const abos = (reg[0] && reg[0].valeur) || [];
-  const liste = await sel('liste', 'vu=eq.false&select=profil_id,tmdb_id');
+  // envies, films à revoir, et films aimés (pour les revoir ou les faire découvrir)
+  const liste = await sel('liste', 'or=(vu.eq.false,revoir.eq.true,avis.eq.aime)&select=profil_id,tmdb_id,vu,revoir,avis');
   const filmIds = [...new Set(liste.map(l => l.tmdb_id))];
   const films = filmIds.length ? await sel('films', 'tmdb_id=in.(' + filmIds.join(',') + ')') : [];
   const aEnvoyer = [];
@@ -98,8 +99,9 @@ async function quotidien() {
       if (resume) await ins('historique_offres', [{ tmdb_id: f.tmdb_id, resume, avant: anc, apres: nouv }]);
       await upd('films', 'tmdb_id=eq.' + f.tmdb_id, { offres: nouv, offres_maj: new Date().toISOString() });
       const avant = ouVoir(anc, abos), apres = ouVoir(nouv, abos);
-      if (!avant && apres) liste.filter(l => l.tmdb_id === f.tmdb_id).forEach(l => aEnvoyer.push({
-        profil_id: l.profil_id, type: 'dispo', titre: f.titre + ' est disponible', corps: 'Le film de ta liste est maintenant sur ' + apres + '.', url: '?f=' + f.tmdb_id }));
+      if (!avant && apres) liste.filter(l => l.tmdb_id === f.tmdb_id).forEach(l => aEnvoyer.push(!l.vu || l.revoir
+        ? { profil_id: l.profil_id, type: 'dispo', titre: f.titre + ' est disponible', corps: 'Le film de ta liste est maintenant sur ' + apres + '.', url: '?f=' + f.tmdb_id }
+        : { profil_id: l.profil_id, type: 'dispo', titre: 'Un film que tu as aimé est sur ' + apres, corps: f.titre + ' : l\'occasion de le revoir ou de le faire découvrir ?', url: '?f=' + f.tmdb_id }));
     } catch (e) { console.log(e.message); }
   }
   // Personnes suivies
