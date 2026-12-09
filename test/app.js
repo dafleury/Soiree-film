@@ -1956,7 +1956,7 @@ async function vuePlateforme(pid, el, tv) {
     const d = await donneesPlateforme(pid);
     if (S.plat !== pid) return;
     S.crit = S.crit || {};
-    if (!tv) S.crit.pl = { genres: [], duree: [], age: [], dispo: [], epoque: [], note: [] };
+    if (!tv) S.crit.pl = { genres: [], duree: [], age: [], dispo: [], epoque: [], note: [], recomp: [] };
     el.innerHTML = '<div class="plat-tete">' + (logoProv(pid) ? '<img src="' + IMG + 'w154' + esc(logoProv(pid)) + '" alt="">' : '') + '<h2>' + esc(nomProv(pid)) + '</h2></div>' + quiHtml(tv) +
       (tv ? '' : '<div id="crit-pl">' + critPanel('pl') + '</div>') + '<div id="plat-rangs">' +
       rangee('Dans vos listes', d.liste, tv, 'Aucun film de vos listes sur cette plateforme en ce moment.') +
@@ -1979,15 +1979,26 @@ const CRIT = {
   age: [['U', 'Tout public'], ['10', '-10 ans'], ['12', '-12 ans']],
   dispo: [['abo', 'Nos abonnements'], ['gratuit', 'Gratuit'], ['vod', 'Toute la VOD'], ['cine', 'Au cinéma']],
   epoque: [['old', 'Avant 1970'], ['70', '1970-1990'], ['90', '1990-2010'], ['new', 'Depuis 2010']],
-  note: [['bien', 'Bien noté']]
+  note: [['bien', 'Bien noté']],
+  recomp: [['prime', 'Primé'], ['oscar', 'Oscar'], ['cannes', 'Cannes'], ['cesar', 'César'], ['venber', 'Venise · Berlin']]
 };
+// familles de critères : une ligne de familles, la famille ouverte montre ses pastilles en dessous
+const FAMILLES = [['genre', 'Genre'], ['dispo', 'Disponibilité'], ['recomp', 'Récompenses'], ['duree', 'Durée'], ['age', 'Âge'], ['epoque', 'Époque'], ['note', 'Note']];
+function critChips(pf) {
+  const C = S.crit[pf], on = (g, k) => g === 'genre' ? C.genres.includes(+k) : (C[g] || []).includes(String(k));
+  const nb = g => g === 'genre' ? C.genres.length : (C[g] || []).length;
+  S.critOuv = S.critOuv || {};
+  const ouv = S.critOuv[pf];
+  const fams = FAMILLES.filter(([g]) => !(pf === 'pl' && g === 'dispo'));
+  const liste = g => g === 'genre' ? GENRES_FR : CRIT[g];
+  return '<div class="filters crit-l crit-fams">' + fams.map(([g, t]) => '<button class="' + (nb(g) ? 'on ' : '') + (ouv === g ? 'ouvert' : '') + '" data-act="crit-fam" data-pf="' + pf + '" data-g="' + g + '">' + t + (nb(g) ? ' · ' + nb(g) : '') + ' <span class="fl">' + (ouv === g ? '▴' : '▾') + '</span></button>').join('') + '</div>' +
+    (ouv ? '<div class="filters crit-l crit-sous">' + liste(ouv).map(([k, t]) => '<button class="' + (on(ouv, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + ouv + '" data-k="' + k + '">' + t + '</button>').join('') + '</div>' : '');
+}
 function critPanel(pf) {
   const C = S.crit[pf], on = (g, k) => g === 'genre' ? C.genres.includes(+k) : (C[g] || []).includes(String(k));
   const tv = pf === 't';
   const pastilles = (g, l) => l.map(([k, t]) => '<button class="' + (tv ? 'tv-tile ' : '') + (on(g, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + g + '" data-k="' + k + '">' + t + '</button>').join('');
-  if (pf === 'pl') return '<div class="crit"><div class="filters crit-l">' + pastilles('genre', GENRES_FR) + '</div>' +
-    '<div class="filters crit-l">' + pastilles('duree', CRIT.duree) + pastilles('age', CRIT.age) + '</div>' +
-    '<div class="filters crit-l">' + pastilles('note', CRIT.note) + pastilles('epoque', CRIT.epoque) + '</div></div><div id="crit-res-pl"></div>';
+  if (!tv) return '<div class="crit" id="crit-ch-' + pf + '">' + critChips(pf) + '</div><div id="crit-res-' + pf + '">' + (pf === 'pl' ? '' : '<div class="loader">…</div>') + '</div>';
   if (tv) return '<div class="crit crit-tv">' +
     '<div class="filters crit-l"><span class="crit-n">Plateformes</span>' + pastilles('plats', S.abos.map(id => [id, esc(nomProv(id))])) + '</div>' +
     '<div class="filters crit-l"><span class="crit-n">Genre</span>' + pastilles('genre', GENRES_FR) + '</div>' +
@@ -2002,7 +2013,8 @@ function critToggle(pf, g, k) {
   const C = S.crit[pf];
   if (g === 'genre') C.genres = C.genres.includes(+k) ? C.genres.filter(x => x !== +k) : C.genres.concat(+k);
   else { const l = C[g] || []; C[g] = l.includes(String(k)) ? l.filter(x => x !== String(k)) : l.concat(String(k)); }
-  $('#crit-' + pf).innerHTML = critPanel(pf);
+  const ch = $('#crit-ch-' + pf);
+  if (ch && pf !== 't') ch.innerHTML = critChips(pf); else $('#crit-' + pf).innerHTML = critPanel(pf);
   const b = $('#crit-' + pf + ' [data-g="' + g + '"][data-k="' + k + '"]'); if (b && pf === 't') b.focus();
   rechercheCriteres(pf);
 }
@@ -2016,7 +2028,7 @@ async function rechercheCriteres(pf) {
   if (C.note.length) { p['vote_average.gte'] = 7; p['vote_count.gte'] = 300; }
   // disponibilités et époques cochées ensemble : une requête par combinaison, résultats fusionnés
   if (pf === 'pl') {
-    const actif = C.genres.length || C.duree.length || C.age.length || C.epoque.length || C.note.length;
+    const actif = C.genres.length || C.duree.length || C.age.length || C.epoque.length || C.note.length || (C.recomp || []).length;
     const r = $('#plat-rangs'); if (r) r.hidden = !!actif;
     if (!actif) { el.innerHTML = ''; S.critRes = null; return; }
   }
@@ -2036,10 +2048,39 @@ async function rechercheCriteres(pf) {
     if (pl.f) q['primary_release_date.lte'] = pl.f;
     combis.push(q);
   }));
-  const sig = JSON.stringify(combis); S.critSig = sig;
+  const rc = C.recomp || [];
+  const sig = JSON.stringify(combis) + rc.join(); S.critSig = sig;
   S.critRes = { pf, sig, combis, page: 0, total: combis.map(() => 1), liste: [], vus: 0, parDate: dispos.length === 1 && dispos[0] === 'cine' };
   el.innerHTML = '<div class="loader">…</div>';
+  if (rc.length) {
+    // récompenses : liste des films primés (Wikidata), puis tri parmi les 400 plus populaires des autres critères
+    try { S.critRes.filtre = await filmsPrimes(rc); } catch (e) { el.innerHTML = '<div class="err">Liste des films primés indisponible pour le moment.</div>'; return; }
+    if (S.critSig !== sig) return;
+  }
   critPlus(true);
+}
+// Films primés par catégorie, d'après Wikidata (recherche exacte des prix par leur nom, rapide), gardés 7 jours
+const PRIX_CAT = {
+  oscar: ['Oscar du meilleur film@fr', 'Oscar du meilleur film international@fr', "Oscar du meilleur film d'animation@fr", 'Academy Award for Best Picture@en', 'Academy Award for Best International Feature Film@en', 'Academy Award for Best Animated Feature@en'],
+  cannes: ["Palme d'or@fr", "Palme d'Or@en"],
+  cesar: ['César du meilleur film@fr', 'César Award for Best Film@en'],
+  venber: ["Lion d'or@fr", 'Golden Lion@en', "Ours d'or@fr", 'Golden Bear@en'],
+  autres: ['Golden Globe du meilleur film dramatique@fr', 'Golden Globe du meilleur film musical ou de comédie@fr', 'Golden Globe Award for Best Motion Picture – Drama@en', 'Golden Globe Award for Best Motion Picture – Musical or Comedy@en', 'British Academy Film Award for Best Film@en', 'BAFTA du meilleur film@fr']
+};
+async function filmsPrimes(cats) {
+  S.primes = S.primes || lsGet('sf_primes', null);
+  if (!S.primes || Date.now() - S.primes.t > 7 * 864e5) {
+    const vals = Object.entries(PRIX_CAT).flatMap(([c, l]) => l.map(x => { const i = x.lastIndexOf('@'); return '(' + JSON.stringify(x.slice(0, i)) + '@' + x.slice(i + 1) + ' "' + c + '")'; })).join(' ');
+    const q = 'SELECT DISTINCT ?tmdb ?cat WHERE { VALUES (?l ?cat) { ' + vals + ' } ?a rdfs:label ?l. ?film wdt:P166 ?a; wdt:P4947 ?tmdb. }';
+    const r = await fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), { headers: { Accept: 'application/sparql-results+json' } }).then(x => x.json());
+    const par = {};
+    (r.results.bindings || []).forEach(b => { (par[b.cat.value] = par[b.cat.value] || []).push(+b.tmdb.value); });
+    S.primes = { t: Date.now(), par };
+    lsSet('sf_primes', S.primes);
+  }
+  const p = S.primes.par, ids = new Set();
+  cats.forEach(c => (c === 'prime' ? Object.values(p).flat() : p[c] || []).forEach(id => ids.add(id)));
+  return ids;
 }
 // les plus populaires d'abord, par lots de 24 ; « Voir plus » en bas
 const CRIT_LOT = 24;
@@ -2048,7 +2089,7 @@ async function critPlus(debut) {
   const el = $('#crit-res-' + R.pf); if (!el) return;
   const vus = id => (S.etat[id] || {}).vu;
   try {
-    while ((R.parDate || R.liste.length < R.vus + CRIT_LOT) && R.total.some(t => t > R.page)) {
+    while ((R.parDate || R.filtre || R.liste.length < R.vus + CRIT_LOT) && R.total.some(t => t > R.page)) {
       R.page++;
       const rep = await Promise.all(R.combis.map((q, i) => R.total[i] >= R.page ? TMDB('/discover/movie', Object.assign({}, q, { page: R.page })).catch(() => ({})) : Promise.resolve({})));
       if (S.critRes !== R || S.critSig !== R.sig) return;
@@ -2058,6 +2099,7 @@ async function critPlus(debut) {
       R.liste = R.liste.concat(neufs);
       if (!neufs.length && rep.every(r => !(r.results || []).length)) break;
     }
+    if (R.filtre && !R.filtre_ok) { R.liste = R.liste.filter(m => R.filtre.has(m.id)); R.filtre_ok = true; }
     if (R.parDate && !R.trie) { R.liste.sort((a, b) => String(b.release_date || '').localeCompare(String(a.release_date || ''))); R.trie = true; }
     const lot = R.liste.slice(R.vus, R.vus + CRIT_LOT); R.vus += lot.length;
     const html = lot.map(m => R.pf === 't'
@@ -2074,7 +2116,7 @@ async function critPlus(debut) {
 }
 function critOuvrir(pf) {
   S.crit = S.crit || {};
-  if (!S.crit[pf] || !Array.isArray(S.crit[pf].dispo)) S.crit[pf] = { genres: [], duree: [], age: [], dispo: ['abo'], epoque: [], note: [] };
+  if (!S.crit[pf] || !Array.isArray(S.crit[pf].dispo)) S.crit[pf] = { genres: [], duree: [], age: [], dispo: ['abo'], epoque: [], note: [], recomp: [] };
   const z = $('#crit-' + pf), ouvert = !z.hidden && z.innerHTML;
   z.hidden = !!ouvert; z.innerHTML = ouvert ? '' : critPanel(pf);
   const autres = pf === 'c' ? ['#res', '#plats-ch', '#decouvrir'] : ['#pres', '#pzone'];
@@ -3193,6 +3235,7 @@ const ACT = {
   'mon-film': el => monFilm(el.dataset.p, el.dataset.r),
   'changer-prop': el => { closeModal(); setTimeout(() => modalProposer(el.dataset.id, el.dataset.r), 60); },
   'crit-ouvrir': el => critOuvrir(el.dataset.pf),
+  'crit-fam': el => { S.critOuv = S.critOuv || {}; const pf = el.dataset.pf; S.critOuv[pf] = S.critOuv[pf] === el.dataset.g ? null : el.dataset.g; const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); },
   'crit-plus': async el => { const g = el.parentNode.querySelector('.grid'), n = g ? g.children.length : 0; el.disabled = true; el.textContent = '…'; await critPlus(false); const nv = g && g.children[n]; if (nv) nv.focus(); },
   crit: el => critToggle(el.dataset.pf, el.dataset.g, el.dataset.k),
   'pas-vod': () => toast('Pas disponible en VOD'),
