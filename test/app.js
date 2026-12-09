@@ -834,8 +834,9 @@ const PRESTIGE = [/oscar|academy award/i, /palme d'or/i, /césar|cesar/i, /lion 
 const rangPrix = l => { const i = PRESTIGE.findIndex(r => r.test(l)); return i < 0 ? 99 : i; };
 async function recompenses(ids) {
   S.recomp = S.recomp || lsGet('sf_recomp', {});
-  const manque = ids.filter(id => !S.recomp[id] || Date.now() - S.recomp[id].t > 30 * 864e5);
-  if (manque.length) {
+  const tous = [...new Set(ids)].filter(Boolean), manque0 = tous.filter(id => !S.recomp[id] || Date.now() - S.recomp[id].t > 30 * 864e5);
+  for (let i = 0; i < manque0.length; i += 40) {
+    const manque = manque0.slice(i, i + 40);
     const q = 'SELECT ?tmdb ?l ?type ?score ?par WHERE { VALUES ?tmdb {' + manque.map(id => '"' + id + '"').join(' ') + '} ?film wdt:P4947 ?tmdb. ' +
       '{ ?film wdt:P166 ?a. BIND("prix" AS ?type) ' + LBL + ' } UNION { ?film wdt:P1411 ?a. BIND("nomination" AS ?type) ' + LBL + ' } UNION { ?film p:P444 ?st. ?st ps:P444 ?score. OPTIONAL { ?st pq:P447 ?pa. ?pa rdfs:label ?par. FILTER(LANG(?par) = "en") } BIND("note" AS ?type) } }';
     const r = await fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), { headers: { Accept: 'application/sparql-results+json' } }).then(x => x.json());
@@ -850,16 +851,41 @@ async function recompenses(ids) {
   }
   const out = {}; ids.forEach(id => { out[id] = S.recomp[id]; }); return out;
 }
-const estPrime = x => x && x.prix.some(l => rangPrix(l) < 99);
+// Niveau 1 (couronne) : meilleur film des grandes cérémonies et festivals ; niveau 2 : réalisation, scénario,
+// interprétation, Grand prix / Prix du jury de Cannes, Avoriaz-Gérardmer, Annecy, Sundance ; le reste ne compte pas.
+const N1 = [/^oscar du meilleur film( international| en langue étrangère| d'animation)?$/i, /^academy award for best (picture|international feature film|foreign language film|animated feature)$/i,
+  /palme d'or/i, /lion d'or|golden lion/i, /ours d'or|golden bear/i, /^césar du meilleur film$/i, /^c[ée]sar award for best film$/i,
+  /^golden globe (du meilleur film|award for best motion picture)/i, /^(bafta|british academy film award)[^,]*(meilleur film|best film)$/i];
+const N2 = [/(oscar|academy award|césar|cesar|golden globe|bafta|british academy).*(réalisat|director|scénario|screenplay|acteur|actrice|actor|actress|interprétation)/i,
+  /grand prix.*cannes|cannes.*grand prix|prix du jury.*cannes|cannes.*jury prize/i, /avoriaz|gérardmer|gerardmer/i, /annecy|cristal du long/i, /sundance.*grand jury/i];
+const niveauPrix = l => N1.some(r => r.test(l.trim())) ? 1 : N2.some(r => r.test(l)) ? 2 : 0;
+const meilleurPrix = x => { if (!x) return null; const l = x.prix.filter(p => niveauPrix(p) === 1); return l[0] || null; };
+const estPrime = x => !!meilleurPrix(x);
+// poids d'un film dans les recommandations : couronne 1, niveau 2 0,5, nomination au meilleur film 0,2
+const poidsPrix = x => { if (!x) return 0; if (x.prix.some(p => niveauPrix(p) === 1)) return 1; if (x.prix.some(p => niveauPrix(p) === 2)) return 0.5; return x.nom.some(p => niveauPrix(p) === 1) ? 0.2 : 0; };
 function recompHtml(x) {
-  const prix = x.prix.slice().sort((a, b) => rangPrix(a) - rangPrix(b)), nom = x.nom.filter(l => !x.prix.includes(l)).sort((a, b) => rangPrix(a) - rangPrix(b));
+  const tri = (a, b) => ((niveauPrix(a) || 9) - (niveauPrix(b) || 9)) || (rangPrix(a) - rangPrix(b));
+  const prix = x.prix.slice().sort(tri), nom = x.nom.filter(l => !x.prix.includes(l)).sort(tri);
   const notes = Object.entries(x.notes).map(([k, v]) => k + ' ' + v);
   let h = '';
-  if (prix.length) h += '<div class="recomp">' + ico('couronne') + '<span>' + prix.slice(0, 4).map(esc).join(' · ') + (prix.length > 4 ? ' · et ' + (prix.length - 4) + ' autres prix' : '') + '</span></div>';
-  if (nom.length) h += '<div class="small muted">' + (prix.length ? 'Aussi ' : '') + nom.length + ' nomination' + (nom.length > 1 ? 's' : '') + (rangPrix(nom[0]) < 99 ? ', dont ' + esc(nom[0]) : '') + '</div>';
+  if (prix.length) h += '<div class="recomp' + (niveauPrix(prix[0]) === 1 ? '' : ' sans') + '">' + (niveauPrix(prix[0]) === 1 ? ico('couronne') : '') + '<span>' + prix.slice(0, 4).map(esc).join(' · ') + (prix.length > 4 ? ' · et ' + (prix.length - 4) + ' autres prix' : '') + '</span></div>';
+  if (nom.length) h += '<div class="small muted">' + (prix.length ? 'Aussi ' : '') + nom.length + ' nomination' + (nom.length > 1 ? 's' : '') + (niveauPrix(nom[0]) ? ', dont ' + esc(nom[0]) : '') + '</div>';
   if (notes.length) h += '<div class="small muted">Critique : ' + esc(notes.join(' · ')) + '</div>';
   return h;
 }
+// Couronne sur les affiches de films primés (niveau 1), partout dans l'appli
+function couronner() {
+  const els = [...document.querySelectorAll('.poster [data-act="film"][data-id], .affc[data-id]')].filter(e => !e.dataset.cour);
+  if (!els.length) return;
+  els.forEach(e => { e.dataset.cour = '1'; });
+  recompenses(els.map(e => +e.dataset.id)).then(r => els.forEach(e => {
+    if (!estPrime(r[+e.dataset.id])) return;
+    const c = e.closest('.poster') || e; if (c.querySelector('.prime')) return;
+    c.insertAdjacentHTML('beforeend', '<span class="prime" title="' + esc(meilleurPrix(r[+e.dataset.id])) + '">' + ico('couronne') + '</span>');
+  })).catch(() => {});
+}
+let couronneT = null;
+new MutationObserver(() => { clearTimeout(couronneT); couronneT = setTimeout(couronner, 400); }).observe(document.body, { childList: true, subtree: true });
 // Fiche film : les soirées où on l'a regardé, et celles où il a été proposé sans gagner
 const TYPE_SOIREE = { un_chacun: 'Soirée avec vote', trois_films: 'Festival', tirage: 'Cycle familial', dictature: 'Dictature parentale', vue: 'Vu ensemble' };
 async function soireesDuFilm(id) {
@@ -2007,7 +2033,6 @@ async function critPlus(debut) {
       ? '<div class="poster"><button class="affc" data-act="choisir-prop" data-id="' + m.id + '" data-p="' + esc(S.prop.pid) + '" aria-label="' + esc(m.title) + '">' + affiche(m.poster_path, 'w342', m.title) + '</button></div>'
       : tuile(Object.assign({}, m, { badge: String(m.release_date || '').slice(0, 4) }))).join('');
     const encore = R.liste.length > R.vus || R.total.some(t => t > R.page);
-    recompenses(lot.map(m => m.id)).then(r => lot.forEach(m => { if (!estPrime(r[m.id])) return; const t = el.querySelector('[data-id="' + m.id + '"]'); const c = t && (t.closest('.poster') || t); if (c && !c.querySelector('.prime')) c.insertAdjacentHTML('beforeend', '<span class="prime" title="Primé">' + ico('couronne') + '</span>'); })).catch(() => {});
     if (debut) el.innerHTML = R.vus ? '<div class="grid' + (R.pf === 't' ? ' tv-grid' : '') + '">' + html + '</div>' : '<p class="muted">Aucun film ne coche toutes ces cases.</p>';
     else { const g = el.querySelector('.grid'); if (g) g.insertAdjacentHTML('beforeend', html); }
     const old = el.querySelector('.crit-plus'); if (old) old.remove();
@@ -2465,7 +2490,7 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } ca
 function tourner(l, famille) {
   const jour = isoJour(new Date()), rnd = graine(S.me.id + jour);
   const poids = r => { const f = S.films[r.tmdb_id] || {}, age = r.ajoute_le ? (Date.now() - new Date(r.ajoute_le)) / 864e5 : 0;
-    return 1 + Math.min(age / 30, 3) + (famille.has(r.tmdb_id) ? 1.5 : 0) + ((f.note || 0) >= 7.5 ? 0.5 : 0); };
+    return 1 + Math.min(age / 30, 3) + (famille.has(r.tmdb_id) ? 1.5 : 0) + 1.5 * poidsPrix(S.recomp && S.recomp[r.tmdb_id]); };
   // tirage pondéré : clé = u^(1/poids), la plus grande d'abord
   const out = l.map(r => ({ r, k: Math.pow(rnd(), 1 / poids(r)) })).sort((a, b) => b.k - a.k).map(x => x.r);
   // celui qui était en tête un autre jour passe en fin de liste
@@ -2501,6 +2526,10 @@ async function suggestionsDuJour(liste) {
   const arts = suivis.map(x => ({ x, k: rnd() })).sort((a, b) => a.k - b.k).slice(0, 4).map(o => o.x);
   const fil = await Promise.all(arts.map(a => TMDB('/discover/movie', { with_people: a.personne_id, sort_by: 'popularity.desc', watch_region: 'FR', with_watch_providers: abos, with_watch_monetization_types: 'flatrate|free|ads' }).catch(() => ({}))));
   fil.forEach((rep, i) => (rep.results || []).slice(0, 8).forEach(m => { ajoute(m, 1, 'Avec ' + arts[i].nom + ', que tu suis'); if (cands[m.id]) cands[m.id].dispoSure = true; }));
+  // les films primés passent devant (couronne ≈ une recommandation d'un film aimé)
+  const pre = Object.values(cands).sort((a, b) => b.score - a.score).slice(0, 30);
+  const rec = await recompenses(pre.map(x => x.m.id)).catch(() => ({}));
+  pre.forEach(x => { const r = rec[x.m.id]; x.score += 1.8 * poidsPrix(r); const mp = meilleurPrix(r); if (mp) x.prime = mp; });
   // un film déjà proposé ces 5 derniers jours revient moins vite
   const l = Object.values(cands).map(x => { const d = deja[x.m.id]; if (d && Date.now() - new Date(d) < 5 * 864e5) x.score -= 3; x.score += rnd() * 0.8; return x; }).sort((a, b) => b.score - a.score);
   // on garde les deux premiers disponibles sur nos abonnements ou en gratuit
@@ -2510,7 +2539,7 @@ async function suggestionsDuJour(liste) {
     let ok = x.dispoSure;
     if (!ok) { try { const w = await TMDB('/movie/' + x.m.id + '/watch/providers'); const fr = (w.results && w.results.FR) || {};
       ok = (fr.flatrate || []).some(p => (S.abos || []).includes(p.provider_id)) || (fr.free || []).length > 0 || (fr.ads || []).length > 0; } catch (e) { ok = false; } }
-    if (ok) garde.push({ id: x.m.id, title: x.m.title, poster_path: x.m.poster_path, raison: x.raisons[0] });
+    if (ok) garde.push({ id: x.m.id, title: x.m.title, poster_path: x.m.poster_path, raison: (x.prime ? x.prime + ' · ' : '') + x.raisons[0] });
   }
   garde.forEach(g => { deja[g.id] = jour; });
   lsSet('sf_sugg_vues_' + S.me.id, deja);
