@@ -884,8 +884,32 @@ function couronner() {
     c.insertAdjacentHTML('beforeend', '<span class="prime" title="' + esc(meilleurPrix(r[+e.dataset.id])) + '">' + ico('couronne') + '</span>');
   })).catch(() => {});
 }
+// Logo de notre plateforme (abonnement ou gratuit) sur les affiches qui n'en ont pas encore
+async function offresFilm(id) {
+  S.provC = S.provC || lsGet('sf_prov', {});
+  const f = S.films[id]; if (f && f.offres && f.offres_maj && Date.now() - new Date(f.offres_maj) < 864e5) return f.offres;
+  const c = S.provC[id]; if (c && Date.now() - c.t < 864e5) return c.o;
+  const w = await TMDB('/movie/' + id + '/watch/providers');
+  const fr = (w.results && w.results.FR) || {}, m = a => (a || []).map(p => ({ id: p.provider_id, n: p.provider_name, l: p.logo_path }));
+  const o = { flatrate: m(fr.flatrate), free: m(fr.free), ads: m(fr.ads), rent: m(fr.rent), buy: m(fr.buy) };
+  S.provC[id] = { t: Date.now(), o }; lsSet('sf_prov', S.provC);
+  return o;
+}
+async function logos() {
+  const els = [...document.querySelectorAll('.poster [data-act="film"][data-id]')].filter(e => !e.dataset.lg && !e.querySelector('.coin img'));
+  els.forEach(e => { e.dataset.lg = '1'; });
+  for (let i = 0; i < els.length; i += 6) await Promise.all(els.slice(i, i + 6).map(async e => {
+    try {
+      const st = statut({ offres: await offresFilm(+e.dataset.id) });
+      if (!['abo', 'gratuit'].includes(st.code) || !st.provs[0]) return;
+      const a = e.querySelector('.aff'); if (!a || a.querySelector('.coin img')) return;
+      const c = a.querySelector('.coin');
+      if (c) c.insertAdjacentHTML('afterbegin', logo(st.provs[0])); else a.insertAdjacentHTML('beforeend', '<span class="coin">' + logo(st.provs[0]) + '</span>');
+    } catch (err) { /* rien */ }
+  }));
+}
 let couronneT = null;
-new MutationObserver(() => { clearTimeout(couronneT); couronneT = setTimeout(couronner, 400); }).observe(document.body, { childList: true, subtree: true });
+new MutationObserver(() => { clearTimeout(couronneT); couronneT = setTimeout(() => { couronner(); logos(); }, 400); }).observe(document.body, { childList: true, subtree: true });
 // Fiche film : les soirées où on l'a regardé, et celles où il a été proposé sans gagner
 const TYPE_SOIREE = { un_chacun: 'Soirée avec vote', trois_films: 'Festival', tirage: 'Cycle familial', dictature: 'Dictature parentale', vue: 'Vu ensemble' };
 async function soireesDuFilm(id) {
