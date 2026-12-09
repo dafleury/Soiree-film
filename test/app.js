@@ -881,7 +881,10 @@ function couronner() {
   recompenses(els.map(e => +e.dataset.id)).then(r => els.forEach(e => {
     if (!estPrime(r[+e.dataset.id])) return;
     const c = e.closest('.poster') || e; if (c.querySelector('.prime')) return;
-    c.insertAdjacentHTML('beforeend', '<span class="prime" title="' + esc(meilleurPrix(r[+e.dataset.id])) + '">' + ico('couronne') + '</span>');
+    // la couronne se range à côté du logo de la plateforme, en haut à gauche (les avatars sont à droite)
+    const a = c.querySelector('.aff'); if (!a) return;
+    let coin = a.querySelector('.coin'); if (!coin) { a.insertAdjacentHTML('beforeend', '<span class="coin"></span>'); coin = a.querySelector('.coin'); }
+    coin.insertAdjacentHTML('beforeend', '<span class="prime" title="' + esc(meilleurPrix(r[+e.dataset.id])) + '">' + ico('couronne') + '</span>');
   })).catch(() => {});
 }
 // Logo de notre plateforme (abonnement ou gratuit) sur les affiches qui n'en ont pas encore
