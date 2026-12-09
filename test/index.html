@@ -3,6 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Soirée films">
+<meta property="og:title" content="Vous êtes invités à une soirée films">
+<meta property="og:description" content="On choisit, on vote, on regarde. Touchez le lien pour choisir votre profil et proposer votre film.">
+<meta property="og:image" content="https://dafleury.github.io/Soiree-film/og.png">
+<meta property="og:image:secure_url" content="https://dafleury.github.io/Soiree-film/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="Soirée films : vous êtes invités">
+<link rel="image_src" href="https://dafleury.github.io/Soiree-film/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <title>Soirée films</title>
 <meta name="theme-color" content="#F0E9DC">
 <link rel="manifest" href="manifest.webmanifest">
@@ -569,6 +581,16 @@ body.tv .ecran-h{font-size:34px;margin:12px 0 18px}
 .crit-n{flex:none;width:130px;font-size:14px;letter-spacing:2px;text-transform:uppercase;opacity:.7}
 body.tv #crit-res-t{margin-top:18px}
 .organise b{width:calc(100% - 190px)!important;font-size:min(34px,8.4vw)!important;-moz-text-size-adjust:none;-webkit-text-size-adjust:none;text-size-adjust:none;overflow-wrap:normal}
+.quand input.heure{flex:0 0 auto!important;width:auto!important;border-left:2px solid var(--ink)!important;padding-left:10px!important}
+.coin .sugg{display:inline-block;background:var(--red);color:#fff;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:3px 6px;line-height:1.2;max-width:110px}
+.poster.suggestion .m{color:var(--red);font-size:12px;line-height:1.25;white-space:normal}
+.invit{background:var(--ink);color:var(--bg);padding:16px 18px 14px;margin:12px 0 14px;position:relative;overflow:hidden}
+.invit::after{content:'';position:absolute;right:-40px;top:-40px;width:110px;height:110px;border-radius:50%;background:var(--red)}
+.invit h2{font-family:Oswald,sans-serif;text-transform:uppercase;font-size:22px;line-height:1.1;margin:0 70px 6px 0;position:relative;z-index:1}
+.invit-q{font-size:13px;letter-spacing:2px;text-transform:uppercase;color:var(--red);font-weight:700;position:relative;z-index:1}
+.invit p{margin:10px 0 0;font-size:15px;line-height:1.4;position:relative;z-index:1}
+.sheet .invit{margin:0 46px 16px 0}.sheet .invit h2{font-size:19px}
+.regle-vote{font-size:14px;margin:4px 0 12px;text-align:center}
 .act-ic{display:flex;justify-content:center;gap:28px;margin-top:20px}.act-ic button{width:52px;height:52px;display:grid;place-items:center;border:2px solid var(--ink);background:var(--bg);color:var(--ink)}.act-ic button svg{width:26px;height:26px}
 .retour{flex:none;width:34px;height:34px;display:grid;place-items:center;font-size:24px;line-height:1;color:var(--ink);margin-left:-6px}
 </style>
@@ -595,7 +617,7 @@ body.tv #crit-res-t{margin-top:18px}
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1796762736"></script>
-<script src="app.js?v=1796762736"></script>
+<script src="logic.js?v=1796817973"></script>
+<script src="app.js?v=1796817973"></script>
 </body>
 </html>

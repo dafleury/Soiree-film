@@ -838,7 +838,7 @@ async function openFilm(id) {
       '<div class="badges">' + badgeStatut(f) + '</div></div></div>' +
       avisBoutons('film', f.tmdb_id, mien ? (mien.vu ? 'vu' : 'envie') : null, mien && mien.avis) +
       bandeAnnonce(f.video) +
-      actionsBoutons([['pour-soiree', 'soiree', 'Soirée', f.tmdb_id], ['soiree-vue-film', 'groupe', 'Vu ensemble', f.tmdb_id], ['idee', 'proposer', 'Proposer à…', f.tmdb_id, ' data-type="film"'], ['choix-selection', 'selection', 'Sélection', f.tmdb_id]]) +
+      actionsBoutons([...(mien && mien.vu ? [] : [['pour-soiree', 'soiree', 'Soirée', f.tmdb_id]]), ['soiree-vue-film', 'groupe', 'Vu ensemble', f.tmdb_id], ['idee', 'proposer', 'Proposer à…', f.tmdb_id, ' data-type="film"'], ['choix-selection', 'selection', 'Sélection', f.tmdb_id]]) +
       '<div id="avec-zone"></div>' +
       (f.resume ? '<p>' + esc(f.resume) + '</p>' : '') +
       '<div class="sec"><h3>Où le voir</h3>' + offresHtml(f) +
@@ -1128,7 +1128,8 @@ async function validerReport() {
 function modalSoireeVue(film) {
   if (film && typeof film === 'object') film = null;
   S.vue = { tmdb: null, etoiles: 0, jour: 'hier' };
-  openModal('<h2>On a regardé un film</h2>' +
+  const direct = S.vueDirecte; S.vueDirecte = false;
+  openModal('<h2>' + (direct ? 'Vu avec qui ?' : 'On a regardé un film') + '</h2>' + (direct ? '<p class="small muted">Vu seul ? Ferme simplement cette fenêtre.</p>' : '') +
     '<div class="sec"><h3>Quel film ?</h3><div id="vue-film"></div><input type="search" id="vq" placeholder="Chercher le film…" autocomplete="off"><div id="vres"></div>' +
     '<div id="vliste" class="stack" style="margin-top:10px"></div></div>' +
     '<div class="sec"><h3>Quand ?</h3><div class="filters"><button data-act="vue-jour" data-k="hier" class="on">Hier</button><button data-act="vue-jour" data-k="auj">Aujourd\'hui</button></div>' +
@@ -2305,6 +2306,7 @@ async function avisFilm(id, k) {
   try {
     await appliquerAvisFilm(id, k);
     majQA('film', id);
+    if (k === 'vu' && etatOn('film', id, 'vu') && !S.actionsOuvert) { apresVu(id); return; }
     if (k === 'vu' && etatOn('film', id, 'vu')) apresVu(id);
     if (S.actionsOuvert) { closeModal(); toast(etatOn('film', id, k) ? LIB[k] + ' ✓' : 'Retiré'); } else openFilm(id);
     if (S.tab === 'liste' && S.vueListe === 'liste') renderListe();
@@ -2706,7 +2708,7 @@ async function modalActions(type, id) {
     const tete = '<div class="mini">' + poster(o.affiche, 'w92') + '<div><b>' + esc(o.titre) + '</b><div class="small muted">' + (type === 'serie' ? 'Série' : [annee(o), duree(o.duree)].filter(Boolean).join(' · ')) + '</div></div></div>';
     setSheet(tete + avisBoutons(type, id, e ? (type === 'film' ? (e.vu ? 'vu' : 'envie') : e.statut) : null, e && e.avis) +
       (type === 'film'
-        ? actionsBoutons([['pour-soiree', 'soiree', 'Soirée', id], ['soiree-vue-film', 'groupe', 'Vu ensemble', id], ['idee', 'proposer', 'Proposer à…', id, ' data-type="film"'], ['choix-selection', 'selection', 'Sélection', id], ['film', 'fiche', 'Fiche', id]])
+        ? actionsBoutons([...(e && e.vu ? [] : [['pour-soiree', 'soiree', 'Soirée', id]]), ['soiree-vue-film', 'groupe', 'Vu ensemble', id], ['idee', 'proposer', 'Proposer à…', id, ' data-type="film"'], ['choix-selection', 'selection', 'Sélection', id], ['film', 'fiche', 'Fiche', id]])
         : actionsBoutons([['serie-groupe', 'groupe', 'Ensemble', id], ['idee', 'proposer', 'Proposer à…', id, ' data-type="serie"'], ['serie', 'fiche', 'Fiche', id]])));
   } catch (e) { erreur(e); }
 }
@@ -2847,7 +2849,10 @@ async function apresVu(id) {
     const x = r.find(p => p.soirees && p.soirees.etat === 'resultat' && p.soirees.gagnant_tmdb === +id && (TEST || !p.soirees.test));
     if (x) { await onLaVu(x.soirees, true); toast('Soirée complétée : les autres vont confirmer'); return; }
   } catch (e) { console.warn(e); }
-  toastAction('Déjà vu ✓', 'Vu en soirée ?', () => modalSoireeVue(id));
+  // directement « Vu avec qui ? » (on ferme la fenêtre si on l'a vu seul)
+  const depuisFiche = S.modalOpen && $('#modal .sheet .hero');
+  S.vueDirecte = true; modalSoireeVue(id);
+  if (depuisFiche) S.apresFermeture = () => openFilm(id);
 }
 
 /* ---------- Idées de film à regarder ensemble (sans vote ni date) ---------- */
