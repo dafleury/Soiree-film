@@ -136,6 +136,8 @@ function dateLocale(s) { if (!s) return null; const [y, m, d] = String(s).slice(
 function isoJour(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 const duree = m => m ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') : '';
 
+// offres payantes que ce profil accepte (Réglages) : location oui, achat non par défaut
+const payants = () => { const p = Object.assign({ location: true, achat: false }, (S.me && S.me.prefs) || {}); return p; };
 function statut(f) {
   const o = (f && f.offres) || {};
   const inAbo = (o.flatrate || []).filter(p => S.abos.includes(p.id));
@@ -143,7 +145,7 @@ function statut(f) {
   const free = dedupe([...(o.free || []), ...(o.ads || [])]);
   if (free.length) return { code: 'gratuit', label: 'Gratuit', provs: free, rang: 1 };
   if ((o.flatrate || []).length) return { code: 'autre', label: 'Autre plateforme', provs: o.flatrate, rang: 2 };
-  const pay = dedupe([...(o.rent || []), ...(o.buy || [])]);
+  const pay = dedupe([...(payants().location ? o.rent || [] : []), ...(payants().achat ? o.buy || [] : [])]);
   if (pay.length) return { code: 'payant', label: 'Location / achat', provs: pay, rang: 3 };
   const s = dateLocale(f && f.sortie), now = new Date();
   if (s && s > now) return { code: 'salle', label: 'Sortie le ' + fmtDate(f.sortie), provs: [], rang: 4 };
@@ -769,7 +771,7 @@ async function openPerson(id) {
         const vus = new Set();
         (o.flatrate || []).forEach(p => { if (!vus.has(canon(p.n))) { vus.add(canon(p.n)); ajoute(p, m, false); } });
         [...(o.free || []), ...(o.ads || [])].forEach(p => { if (!vus.has(canon(p.n))) { vus.add(canon(p.n)); ajoute(p, m, true); } });
-        if (!vus.size) ((o.rent || []).length || (o.buy || []).length ? payant : rien).push(m);
+        if (!vus.size) ((payants().location && (o.rent || []).length) || (payants().achat && (o.buy || []).length) ? payant : rien).push(m);
       });
       const nomAbo = id => ((S.providers || []).find(p => p.provider_id === id) || {}).provider_name || '';
       const logoAbo = id => ((S.providers || []).find(p => p.provider_id === id) || {}).logo_path;
@@ -817,6 +819,7 @@ function offresHtml(f, compact) {
   CATS.forEach(([k, lab]) => {
     const ps = o[k] || [];
     if (!ps.length) return;
+    if ((k === 'rent' && !payants().location) || (k === 'buy' && !payants().achat)) return;
     if (compact && !['flatrate', 'free', 'ads'].includes(k)) return;
     html += ps.filter(p => !compact || k !== 'flatrate' || S.abos.includes(p.id)).map(p => {
       const nous = k === 'flatrate' && S.abos.includes(p.id);
@@ -2045,7 +2048,7 @@ async function rechercheCriteres(pf) {
     else if (di === 'plats') { q.with_watch_providers = (C.plats.length ? C.plats : S.abos).join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
     else if (di === 'abo') { q.with_watch_providers = S.abos.join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
     else if (di === 'gratuit') q.with_watch_monetization_types = 'free|ads';
-    else q.with_watch_monetization_types = 'flatrate|free|ads|rent|buy';
+    else q.with_watch_monetization_types = 'flatrate|free|ads' + (payants().location ? '|rent' : '') + (payants().achat ? '|buy' : '');
     if (pl.d) q['primary_release_date.gte'] = pl.d;
     if (pl.f) q['primary_release_date.lte'] = pl.f;
     combis.push(q);
@@ -2321,6 +2324,9 @@ async function renderReglages() {
     [['dispo', 'Un film de ma liste devient dispo (abonnement ou gratuit)'], ['soirees', 'Soirées : invitations, votes, résultats, notes'], ['suivis', 'Nouveau film dispo d\'une personne que je suis']].map(([k, l]) =>
       '<label class="opt"><input type="checkbox" data-act="pref" value="' + k + '"' + (prefs[k] ? ' checked' : '') + '>' + l + '</label>').join('') + '</div>' +
     '<p class="small muted">Les notifications partent toutes les 10 minutes environ ; la vérification des disponibilités a lieu chaque matin.</p></div>' +
+    '<div class="sec"><h3>Offres payantes à afficher</h3><div class="stack">' +
+    [['location', 'Location'], ['achat', 'Achat']].map(([k, l]) => '<label class="opt"><input type="checkbox" data-act="pref" value="' + k + '"' + (payants()[k] ? ' checked' : '') + '>' + l + '</label>').join('') +
+    '</div><p class="small muted">Ce qui n\'est pas coché n\'apparaît ni sur les fiches ni dans « Toute la VOD ».</p></div>' +
     '<div class="sec"><h3>Profils</h3><div class="stack">' + ps.map(p => '<div class="offre">' + av(p) + '<span class="n">' + esc(p.nom) + (p.id === S.me.id ? ' <span class="small muted">(toi)</span>' : '') + '</span>' +
       '<button class="btn ghost" data-act="editer-profil" data-id="' + p.id + '">Modifier</button></div>').join('') + '</div>' +
     '<div class="row" style="margin-top:10px"><button class="btn" data-act="nouveau-profil">+ Nouveau profil</button><button class="btn ghost" data-act="profils">Changer de profil</button></div></div>' +
