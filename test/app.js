@@ -828,6 +828,8 @@ function offresHtml(f, compact) {
   return html || '<p class="muted">Aucune offre en streaming en France pour l\'instant.</p>';
 }
 // Récompenses et notes de la critique, lues dans Wikidata (prix reçus P166, nominations P1411, scores P444)
+// le libellé du prix est cherché dans chaque branche (sinon la requête explose et échoue)
+const LBL = 'OPTIONAL { ?a rdfs:label ?lfr. FILTER(LANG(?lfr) = "fr") } OPTIONAL { ?a rdfs:label ?len. FILTER(LANG(?len) = "en") } BIND(COALESCE(?lfr, ?len) AS ?l)';
 const PRESTIGE = [/oscar|academy award/i, /palme d'or/i, /césar|cesar/i, /lion d'or|golden lion/i, /ours d'or|golden bear/i, /golden globe/i, /bafta/i, /grand prix/i, /prix du jury|jury prize/i, /annie/i];
 const rangPrix = l => { const i = PRESTIGE.findIndex(r => r.test(l)); return i < 0 ? 99 : i; };
 async function recompenses(ids) {
@@ -835,8 +837,7 @@ async function recompenses(ids) {
   const manque = ids.filter(id => !S.recomp[id] || Date.now() - S.recomp[id].t > 30 * 864e5);
   if (manque.length) {
     const q = 'SELECT ?tmdb ?l ?type ?score ?par WHERE { VALUES ?tmdb {' + manque.map(id => '"' + id + '"').join(' ') + '} ?film wdt:P4947 ?tmdb. ' +
-      '{ ?film wdt:P166 ?a. BIND("prix" AS ?type) } UNION { ?film wdt:P1411 ?a. BIND("nomination" AS ?type) } UNION { ?film p:P444 ?st. ?st ps:P444 ?score. OPTIONAL { ?st pq:P447 ?pa. ?pa rdfs:label ?par. FILTER(LANG(?par) = "en") } BIND("note" AS ?type) } ' +
-      'OPTIONAL { ?a rdfs:label ?lfr. FILTER(LANG(?lfr) = "fr") } OPTIONAL { ?a rdfs:label ?len. FILTER(LANG(?len) = "en") } BIND(COALESCE(?lfr, ?len) AS ?l) }';
+      '{ ?film wdt:P166 ?a. BIND("prix" AS ?type) ' + LBL + ' } UNION { ?film wdt:P1411 ?a. BIND("nomination" AS ?type) ' + LBL + ' } UNION { ?film p:P444 ?st. ?st ps:P444 ?score. OPTIONAL { ?st pq:P447 ?pa. ?pa rdfs:label ?par. FILTER(LANG(?par) = "en") } BIND("note" AS ?type) } }';
     const r = await fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), { headers: { Accept: 'application/sparql-results+json' } }).then(x => x.json());
     const t = Date.now();
     manque.forEach(id => { S.recomp[id] = { t, prix: [], nom: [], notes: {} }; });
