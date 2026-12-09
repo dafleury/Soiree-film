@@ -888,22 +888,23 @@ function couronner() {
   })).catch(() => {});
 }
 // Logo de notre plateforme (abonnement ou gratuit) sur les affiches qui n'en ont pas encore
-async function offresFilm(id) {
+async function offresFilm(id, tv) {
   S.provC = S.provC || lsGet('sf_prov', {});
-  const f = S.films[id]; if (f && f.offres && f.offres_maj && Date.now() - new Date(f.offres_maj) < 864e5) return f.offres;
-  const c = S.provC[id]; if (c && Date.now() - c.t < 864e5) return c.o;
-  const w = await TMDB('/movie/' + id + '/watch/providers');
+  const k = (tv ? 'tv' : '') + id;
+  const f = tv ? (S.series || {})[id] : S.films[id]; if (f && f.offres && f.offres_maj && Date.now() - new Date(f.offres_maj) < 864e5) return f.offres;
+  const c = S.provC[k]; if (c && Date.now() - c.t < 864e5) return c.o;
+  const w = await TMDB((tv ? '/tv/' : '/movie/') + id + '/watch/providers');
   const fr = (w.results && w.results.FR) || {}, m = a => (a || []).map(p => ({ id: p.provider_id, n: p.provider_name, l: p.logo_path }));
   const o = { flatrate: m(fr.flatrate), free: m(fr.free), ads: m(fr.ads), rent: m(fr.rent), buy: m(fr.buy) };
-  S.provC[id] = { t: Date.now(), o }; lsSet('sf_prov', S.provC);
+  S.provC[k] = { t: Date.now(), o }; lsSet('sf_prov', S.provC);
   return o;
 }
 async function logos() {
-  const els = [...document.querySelectorAll('.poster [data-act="film"][data-id]')].filter(e => !e.dataset.lg && !e.querySelector('.coin img'));
+  const els = [...document.querySelectorAll('.poster [data-act="film"][data-id], .poster [data-act="serie"][data-id]')].filter(e => !e.dataset.lg && !e.querySelector('.coin img'));
   els.forEach(e => { e.dataset.lg = '1'; });
   for (let i = 0; i < els.length; i += 6) await Promise.all(els.slice(i, i + 6).map(async e => {
     try {
-      const st = statut({ offres: await offresFilm(+e.dataset.id) });
+      const st = statut({ offres: await offresFilm(+e.dataset.id, e.dataset.act === 'serie') });
       if (!['abo', 'gratuit'].includes(st.code) || !st.provs[0]) return;
       const a = e.querySelector('.aff'); if (!a || a.querySelector('.coin img')) return;
       const c = a.querySelector('.coin');
