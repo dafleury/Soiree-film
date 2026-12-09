@@ -883,13 +883,15 @@ function couronner() {
   const tous = [...document.querySelectorAll('.poster [data-act="film"][data-id], .poster [data-act="serie"][data-id], .affc[data-id]')].filter(e => !e.dataset.cour);
   if (!tous.length) return;
   tous.forEach(e => { e.dataset.cour = '1'; });
-  [false, true].forEach(tv => { const els = tous.filter(e => (e.dataset.act === 'serie') === tv); if (els.length) recompenses(els.map(e => +e.dataset.id), tv).then(r => els.forEach(e => {
-    if (!estPrime(r[+e.dataset.id])) return;
+  const NOM_CAT = { oscar: 'Oscar', cannes: "Palme d'or", cesar: 'César', venber: "Lion d'or · Ours d'or", autres: 'Golden Globe · BAFTA' };
+  const viaListe = ids => filmsPrimes(['prime']).then(() => { const r = {}; ids.forEach(id => { const c = Object.keys(S.primes.par).find(k => S.primes.par[k].includes(id)); r[id] = c ? { prix: [NOM_CAT[c]], nom: [], notes: {}, n1: true } : null; }); return r; });
+  [false, true].forEach(tv => { const els = tous.filter(e => (e.dataset.act === 'serie') === tv); if (els.length) (tv ? recompenses(els.map(e => +e.dataset.id), true) : viaListe(els.map(e => +e.dataset.id))).then(r => els.forEach(e => {
+    const x = r[+e.dataset.id]; if (!x || !(x.n1 || estPrime(x))) return;
     const c = e.closest('.poster') || e; if (c.querySelector('.prime')) return;
     // la couronne se range à côté du logo de la plateforme, en haut à gauche (les avatars sont à droite)
     const a = c.querySelector('.aff'); if (!a) return;
     let coin = a.querySelector('.coin'); if (!coin) { a.insertAdjacentHTML('beforeend', '<span class="coin"></span>'); coin = a.querySelector('.coin'); }
-    coin.insertAdjacentHTML('beforeend', '<span class="prime" title="' + esc(meilleurPrix(r[+e.dataset.id])) + '">' + ico('couronne') + '</span>');
+    coin.insertAdjacentHTML('beforeend', '<span class="prime" title="' + esc(x.n1 ? x.prix[0] : meilleurPrix(x)) + '">' + ico('couronne') + '</span>');
   })).catch(() => {}); });
 }
 // Logo de notre plateforme (abonnement ou gratuit) sur les affiches qui n'en ont pas encore
@@ -2089,17 +2091,22 @@ async function critPlus(debut) {
   const el = $('#crit-res-' + R.pf); if (!el) return;
   const vus = id => (S.etat[id] || {}).vu;
   try {
+    // avec un critère de récompense : on passe en revue jusqu'à 2 000 films (100 pages), 5 pages à la fois
+    const maxP = R.filtre ? 100 : 20, pas = R.filtre ? 5 : 1;
     while ((R.parDate || R.filtre || R.liste.length < R.vus + CRIT_LOT) && R.total.some(t => t > R.page)) {
-      R.page++;
-      const rep = await Promise.all(R.combis.map((q, i) => R.total[i] >= R.page ? TMDB('/discover/movie', Object.assign({}, q, { page: R.page })).catch(() => ({})) : Promise.resolve({})));
+      const n = R.page === 0 ? 1 : pas, pages = []; for (let k = 1; k <= n; k++) pages.push(R.page + k);
+      R.page += n;
+      const rep = (await Promise.all(pages.map(pg => Promise.all(R.combis.map((q, i) => R.total[i] >= pg ? TMDB('/discover/movie', Object.assign({}, q, { page: pg })).catch(() => ({})) : Promise.resolve({})))))).flat();
       if (S.critRes !== R || S.critSig !== R.sig) return;
-      rep.forEach((r, i) => { if (r.total_pages != null) R.total[i] = Math.min(r.total_pages, 20); else if (R.total[i] >= R.page) R.total[i] = R.page - 1; });
+      rep.forEach((r, j) => { const i = j % R.combis.length; if (r.total_pages != null) R.total[i] = Math.min(r.total_pages, maxP); });
+      if (rep.every(r => !(r.results || []).length)) R.total = R.total.map(() => 0);
+      if (R.filtre) rep.forEach(r => { r.results = (r.results || []).filter(m => R.filtre.has(m.id)); });
+      if (R.filtre && debut) { const n = Math.min(Math.max(...R.total), maxP) * 20; el.innerHTML = '<div class="loader">Je passe en revue ' + Math.min(R.page * 20, n) + ' films sur ' + n + '… ' + (R.liste.length + rep.reduce((t, r) => t + (r.results || []).length, 0)) + ' primés trouvés</div>'; }
       const deja = new Set(R.liste.map(m => m.id));
       const neufs = dedupe(rep.flatMap(r => r.results || [])).filter(m => !deja.has(m.id)).sort((a, b) => ((vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0)) || ((b.popularity || 0) - (a.popularity || 0)));
       R.liste = R.liste.concat(neufs);
       if (!neufs.length && rep.every(r => !(r.results || []).length)) break;
     }
-    if (R.filtre && !R.filtre_ok) { R.liste = R.liste.filter(m => R.filtre.has(m.id)); R.filtre_ok = true; }
     if (R.parDate && !R.trie) { R.liste.sort((a, b) => String(b.release_date || '').localeCompare(String(a.release_date || ''))); R.trie = true; }
     const lot = R.liste.slice(R.vus, R.vus + CRIT_LOT); R.vus += lot.length;
     const html = lot.map(m => R.pf === 't'
