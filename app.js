@@ -1320,9 +1320,12 @@ function phasePropositions(D) {
   let html = '';
   if (s.formule !== 'trois_films') {
     const vides = D.parts.filter(pid => !D.props.some(x => x.profil_id === pid));
-    html += '<div class="affs">' + D.props.map(carte).join('') + vides.map(pid => A.includes(pid)
+    // ma case d'abord, puis celles que je peux remplir pour d'autres, puis le reste
+    const rang = pid => pid === S.me.id ? 0 : A.includes(pid) ? 1 : 2;
+    const cases = D.props.map(p => ({ pid: p.profil_id, h: carte(p) })).concat(vides.map(pid => ({ pid, h: A.includes(pid)
       ? '<button class="affc vide" data-act="proposer" data-p="' + pid + '"><span class="aff"><span class="ph">' + ico('ajout') + '</span></span><span class="t">' + esc(profil(pid).nom) + '</span><span class="qui">' + av(profil(pid)) + '</span></button>'
-      : '<div class="affc vide attente"><span class="aff"><span class="ph">…</span></span><span class="t">' + esc(profil(pid).nom) + '</span><span class="qui">' + av(profil(pid)) + '</span></div>').join('') + '</div>';
+      : '<div class="affc vide attente"><span class="aff"><span class="ph">…</span></span><span class="t">' + esc(profil(pid).nom) + '</span><span class="qui">' + av(profil(pid)) + '</span></div>' })));
+    html += '<div class="affs">' + cases.map((c, i) => ({ c, i })).sort((a, b) => rang(a.c.pid) - rang(b.c.pid) || a.i - b.i).map(x => x.c.h).join('') + '</div>';
   } else {
     const mine = D.props.filter(p => p.profil_id === s.proposeur_id);
     const peut = A.includes(s.proposeur_id);
