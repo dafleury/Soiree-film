@@ -421,6 +421,10 @@ function balayerSoiree(b, dx) {
 function etatSoiree(s) {
   const moiProp = (S.dejaProp || new Set()).has(s.id), moiVote = (S.dejaVote || new Set()).has(s.id + ':' + s.tour);
   const passee = s.etat === 'resultat' && s.date_prevue && new Date(s.date_prevue) < new Date(new Date().setHours(0, 0, 0, 0));
+  if (s.etat === 'propositions' && s.films_secrets && (s.prets || s.devoile)) {
+    if (s.cree_par === S.me.id) return ['action', s.devoile ? 'Ouvre le vote' : 'Dévoile les films'];
+    return ['attente', s.devoile ? 'Films dévoilés' : 'Films secrets jusqu\'à la soirée'];
+  }
   if (s.etat === 'propositions') {
     if (s.formule === 'trois_films' && s.proposeur_id !== S.me.id) return ['attente', profil(s.proposeur_id).nom + ' choisit les films'];
     return moiProp ? ['attente', 'En attente des autres'] : ['action', s.formule === 'tirage' ? 'Mets ton film dans la réserve' : 'Propose ton film'];
@@ -1114,6 +1118,7 @@ async function modalNouvelleSoiree(filmInitial) {
     '<details class="opts"><summary>Options</summary>' +
     '<input type="text" id="ns-theme" placeholder="Thème" maxlength="60" style="margin-top:10px">' +
     (S.selections.length ? '<select id="ns-sel" style="margin-top:8px"><option value="">Sélection imposée : aucune</option>' + S.selections.map(s => '<option value="' + s.id + '">' + esc(s.nom) + '</option>').join('') + '</select>' : '') +
+    '<label class="opt" id="secret-zone" style="margin-top:10px"><input type="checkbox" id="ns-secret"><span>Films secrets jusqu\'à la soirée<br><span class="small muted">Personne ne voit les films des autres. Le jour J, tu les dévoiles puis tu ouvres le vote.</span></span></label>' +
     '<div id="vote-zone" hidden><input type="radio" name="mode" value="telephones" checked><input type="radio" name="revel" value="organisateur" checked></div></details>' +
     '<p class="small" id="film-initial" style="margin-top:12px"></p>' +
     '<button class="btn red block" data-act="creer-soiree" style="margin-top:14px;min-height:54px">C\'est parti</button>');
@@ -1152,6 +1157,7 @@ function majProposeur() {
   document.querySelectorAll('label.pres').forEach(l => { const v = l.querySelector('input').value; l.classList.toggle('prog', v === prog); l.style.order = v === prog ? -1 : 0; });
   $('#festival-info').textContent = f === 'trois_films' ? (prog ? 'Le festival de ' + profil(prog).nom : 'Touche d\'abord le programmateur') : '';
   $('#dict-zone').hidden = f !== 'dictature';
+  if ($('#secret-zone')) $('#secret-zone').hidden = !['un_chacun', 'trois_films'].includes(f);
   $('#vote-zone').hidden = true;
   const sel = $('#proposeur'), cur = sel.value;
   sel.innerHTML = participantsChoisis().map(p => '<option value="' + esc(p.key) + '">' + esc(p.nom) + ' choisit les films</option>').join('');
@@ -1228,6 +1234,7 @@ async function creerSoiree() {
     if (x) { toast('Une soirée sans date est déjà en cours : donne une date à celle-ci, ou termine l\'autre'); return; }
   }
   const theme = $('#ns-theme').value.trim() || null;
+  const secret = !!($('#ns-secret') && $('#ns-secret').checked) && ['un_chacun', 'trois_films'].includes(formule);
   const selection = $('#ns-sel') ? $('#ns-sel').value || null : null;
   try {
     const ids = {};
@@ -1238,7 +1245,7 @@ async function creerSoiree() {
       crees.forEach((c, i) => { ids[invites[i].key] = c.id; S.profils.push(c); });
     }
     const titre = formule === 'trois_films' ? 'Le festival de ' + profil(ids[propKey]).nom : dict ? 'Dictature parentale' : formule === 'tirage' ? 'Cycle familial' : null;
-    const ligne = { cree_par: S.me.id, formule, mode_vote: mode, revelation: revel, date_prevue: quand, theme, selection_id: selection, test: TEST, titre,
+    const ligne = { cree_par: S.me.id, formule, mode_vote: mode, revelation: revel, date_prevue: quand, theme, selection_id: selection, test: TEST, titre, ...(secret ? { films_secrets: true } : {}),
       proposeur_id: formule === 'trois_films' ? ids[propKey] : null };
     if (dict) Object.assign(ligne, { etat: 'resultat', gagnant_tmdb: S.nouvelle.film, gagnant_profil: S.me.id, resultat: { impose: true } });
     const [s] = await DB.ins('soirees', [ligne]);
@@ -1426,6 +1433,13 @@ async function autoAvance(D) {
   if (!(D.parts.includes(S.me.id) || s.mode_vote === 'appareil')) return;
   if (!Logic.propositionsCompletes(s, D.parts, D.props)) return;
   S.autoVote.add(s.id);
+  if (s.films_secrets) {
+    try {
+      const r = await DB.upd('soirees', 'id=eq.' + s.id + '&prets=eq.false', { prets: true });
+      if (r && r.length) await notifier([s.cree_par], 'Tout le monde a proposé', 'Les films sont prêts et toujours secrets. Dévoile-les le jour de la soirée.', lienSoiree(s.id));
+    } catch (e) { S.autoVote.delete(s.id); console.warn(e); }
+    return;
+  }
   try {
     const patch = s.formule === 'tirage' ? { etat: 'reserve' } : { etat: 'vote', tour: 1, candidats: D.props.map(p => p.id) };
     const r = await DB.upd('soirees', 'id=eq.' + s.id + '&etat=eq.propositions', patch);
@@ -1435,6 +1449,31 @@ async function autoAvance(D) {
     }
     majSoiree(true);
   } catch (e) { S.autoVote.delete(s.id); console.warn(e); }
+}
+// Films secrets : l'organisateur dévoile les films (affiches, bandes-annonces), puis ouvre le vote
+const secretCache = s => s.films_secrets && !s.devoile;
+async function devoiler(D) {
+  if (D.props.length < 2) { toast('Il faut au moins deux films'); return; }
+  try { await DB.upd('soirees', 'id=eq.' + D.s.id, { devoile: true }); S.ecranSig = null; PARAMS.get('tv') ? ecranSoiree(D.s.id) : majSoiree(true); } catch (e) { erreur(e); }
+}
+async function ouvrirVote(D) {
+  const s = D.s;
+  if (D.props.length < 2) { toast('Il faut au moins deux films'); return; }
+  try {
+    const r = await DB.upd('soirees', 'id=eq.' + s.id + '&etat=eq.propositions', { etat: 'vote', tour: 1, candidats: D.props.map(p => p.id), devoile: true });
+    if (r && r.length) await notifier(Logic.votants(s, D.parts), 'À toi de voter !', 'Les films sont dévoilés : vote sur ton téléphone.', lienSoiree(s.id));
+    S.ecranSig = null; PARAMS.get('tv') ? ecranSoiree(s.id) : majSoiree(true);
+  } catch (e) { erreur(e); }
+}
+function blocSecret(D) {
+  const s = D.s; if (!s.films_secrets) return '';
+  const manquent = D.parts.filter(pid => s.formule === 'trois_films' ? pid === s.proposeur_id && D.props.length < 3 : !D.props.some(p => p.profil_id === pid));
+  const orga = s.cree_par === S.me.id;
+  const att = manquent.length ? 'Il manque ' + manquent.map(id => profil(id).nom.replace(/_test$/, '')).join(', ') + '.' : 'Tout le monde a proposé.';
+  if (!s.devoile) return '<div class="secret-b"><p><b>Films secrets.</b> ' + (orga ? att + ' Le jour de la soirée, dévoile les films sur l\'écran noir ou ici.' : 'Tu ne vois que ton film : les autres seront dévoilés le jour de la soirée.') + '</p>' +
+    (orga ? '<button class="btn red block" data-act="devoiler"' + (D.props.length < 2 ? ' disabled' : '') + '>Dévoiler les films' + (manquent.length ? ' quand même' : '') + '</button>' : '') + '</div>';
+  return '<div class="secret-b"><p><b>Les films sont dévoilés.</b> ' + (orga ? 'Regardez les bandes-annonces, puis ouvre le vote.' : 'Le vote va bientôt s\'ouvrir.') + '</p>' +
+    (orga ? '<button class="btn red block" data-act="ouvrir-vote">Ouvrir le vote</button>' : '') + '</div>';
 }
 const acteurs = D => D.s.mode_vote === 'appareil' ? D.parts : (D.parts.includes(S.me.id) ? [S.me.id] : []);
 
@@ -1488,8 +1527,10 @@ function renderSoiree(D) {
 
 function phasePropositions(D) {
   const s = D.s, A = acteurs(D);
-  const carte = p => A.includes(p.profil_id) ? affCand(p, 'mon-film', ' data-p="' + p.profil_id + '" data-r="' + p.id + '"') : affCand(p, 'film');
-  let html = '';
+  const cache = p => secretCache(s) && p.profil_id !== S.me.id
+    ? '<div class="affc vide attente"><span class="aff"><span class="ph">✓</span></span><span class="t">' + esc(profil(p.profil_id).nom.replace(/_test$/, '')) + ' a proposé</span><span class="qui">' + av(profil(p.profil_id)) + '</span></div>' : null;
+  const carte = p => cache(p) || (A.includes(p.profil_id) ? affCand(p, 'mon-film', ' data-p="' + p.profil_id + '" data-r="' + p.id + '"') : affCand(p, 'film'));
+  let html = blocSecret(D);
   if (s.formule !== 'trois_films') {
     const vides = D.parts.filter(pid => !D.props.some(x => x.profil_id === pid));
     // ma case d'abord, puis celles que je peux remplir pour d'autres, puis le reste
@@ -1516,9 +1557,10 @@ function invitation(s, orga, vue, tir, dict) {
     : tir ? 'Chacun choisit un film. À chaque soirée, on en tire un au sort. Choisis ton film !'
     : s.formule === 'trois_films' ? (s.proposeur_id === S.me.id ? 'Tu es le programmateur : choisis trois films, les autres voteront.' : prog + ' est le programmateur : il choisit trois films. Tu votes !')
     : 'Chacun propose un film et on vote ! Commence par choisir ton film.';
+  const principe2 = principe + (s.films_secrets && !s.devoile ? ' Les films restent secrets jusqu\'à la soirée : on les découvre ensemble.' : '');
   return '<div class="invit"><h2>' + esc(orga) + ' vous invite à une soirée films</h2>' +
     '<div class="invit-q">' + esc(s.date_prevue ? fmtQuand(s.date_prevue) : 'Date à fixer') + '</div>' +
-    (s.etat === 'vote' ? '' : '<p>' + esc(principe) + '</p>') + '</div>';
+    (s.etat === 'vote' ? '' : '<p>' + esc(principe2) + '</p>') + '</div>';
 }
 function phaseVote(D) {
   const s = D.s, cands = candidatsDe(D);
@@ -2215,12 +2257,22 @@ function ecranPlats() {
 async function ecranSoiree(id) {
   const D = await chargerSoiree(id), s = D.s;
   if (!s) return;
-  const sig = JSON.stringify([s.etat, s.tour, s.gagnant_tmdb, D.props.map(p => p.tmdb_id), D.votes.length, D.tirages.length, S.ecranVue]);
+  const sig = JSON.stringify([s.etat, s.tour, s.devoile, s.gagnant_tmdb, D.props.map(p => p.tmdb_id), D.votes.length, D.tirages.length, S.ecranVue]);
   if (sig === S.ecranSig) return;
   S.ecranSig = sig; S.ecranD = D;
   const titre = s.titre || 'Soirée films';
   let h = ecranTop('soiree') + '<div class="small" style="letter-spacing:3px;text-transform:uppercase;margin-top:18px">' + esc(titre) + (s.date_prevue ? ' · ' + esc(fmtQuand(s.date_prevue)) : '') + '</div>';
-  if (s.etat === 'propositions') {
+  const orgaTV = true;   // sur l'écran noir, celui qui tient la télécommande peut dévoiler et ouvrir le vote
+  if (s.etat === 'propositions' && s.films_secrets && !s.devoile) {
+    const manquent = D.parts.filter(pid => s.formule === 'trois_films' ? pid === s.proposeur_id && D.props.length < 3 : !D.props.some(p => p.profil_id === pid));
+    h += '<h2 class="ecran-h">' + D.props.length + ' films secrets</h2><div class="tv-grid">' + D.props.map(p => '<div class="poster tv-tile ecran-secret"><span>?</span><div class="t">' + av(profil(p.profil_id)) + '</div></div>').join('') + '</div>' +
+      (manquent.length ? '<p class="ecran-att">On attend ' + manquent.map(id => av(profil(id)) + ' ' + esc(profil(id).nom)).join(', ') + '</p>' : '') +
+      (orgaTV && D.props.length > 1 ? '<button class="btn red tv-tile ecran-ba" data-act="devoiler">Dévoiler les films</button>' : '');
+  } else if (s.etat === 'propositions' && s.films_secrets) {
+    h += '<h2 class="ecran-h">Place aux bandes-annonces</h2><div class="ecran-affs">' + D.props.map(p => { const f = S.films[p.tmdb_id] || {}; return '<div class="ecran-aff">' + poster(f.affiche, 'w342') + '<div class="t">' + esc(f.titre) + '</div></div>'; }).join('') + '</div>' +
+      '<div class="row" style="gap:16px;margin-top:16px"><button class="btn red tv-tile ecran-ba" data-act="ba-lancer">▶ Voir les bandes-annonces</button>' +
+      (orgaTV ? '<button class="btn tv-tile ecran-ba" data-act="ouvrir-vote">Ouvrir le vote</button>' : '') + '</div>';
+  } else if (s.etat === 'propositions') {
     const manquent = D.parts.filter(pid => s.formule === 'trois_films' ? pid === s.proposeur_id && D.props.length < 3 : !D.props.some(p => p.profil_id === pid));
     h += '<h2 class="ecran-h">Les films arrivent…</h2><div class="tv-grid">' + D.props.map(p => { const f = S.films[p.tmdb_id] || {};
       return '<div class="poster tv-tile">' + poster(f.affiche, 'w342') + '<div class="t">' + esc(f.titre) + '</div></div>'; }).join('') + '</div>' +
@@ -3301,6 +3353,8 @@ const ACT = {
   'fiche-vote': el => { const b = S.bulletin; S.retourBulletin = { pid: b.pid, ordre: b.ordre.slice() }; openFilm(el.dataset.id); S.apresFermeture = () => { const r = S.retourBulletin; S.retourBulletin = null; if (r && S.tab === 'soiree') modalVote(r.pid, r.ordre); }; },
   'ba-film': el => { const f = S.films[el.dataset.id]; if (f && f.video) lancerBA([f]); else toast('Pas de bande-annonce'); },
   'choisir-prop': el => choisirProp(el.dataset.id, el.dataset.p),
+  'devoiler': () => devoiler(PARAMS.get('tv') ? S.ecranD : S.D),
+  'ouvrir-vote': () => ouvrirVote(PARAMS.get('tv') ? S.ecranD : S.D),
   'retirer-prop': async el => { try { await DB.del('propositions', 'id=eq.' + el.dataset.id); majSoiree(true); } catch (e) { erreur(e); } },
   'pf-duree': el => { S.prop.duree = S.prop.duree === +el.dataset.k ? 0 : +el.dataset.k; document.querySelectorAll('[data-act="pf-duree"]').forEach(b => b.classList.toggle('on', +b.dataset.k === S.prop.duree)); drawPropositions(); },
   'pf-age': el => { S.prop.age = !S.prop.age; el.classList.toggle('on', S.prop.age); drawPropositions(); },
@@ -3393,7 +3447,7 @@ const ACT = {
   'ecran-plats': () => { S.ecranVue = 'plats'; ecranPlats(); },
   'ecran-chercher': () => ecranChercher(),
   'ecran-soiree': () => { S.ecranVue = 'soiree'; S.ecranSig = ''; ecranMaj(); },
-  'ba-lancer': () => { const D = S.ecranD; const l = candidatsDe(D).map(p => S.films[p.tmdb_id]).filter(Boolean); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } lancerBA(l); },
+  'ba-lancer': () => { const D = S.ecranD; const l = (D.s.etat === 'propositions' ? D.props : candidatsDe(D)).map(p => S.films[p.tmdb_id]).filter(Boolean); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } lancerBA(l); },
   'ba-gagnant': () => lancerBA([S.films[S.ecranD.s.gagnant_tmdb]]),
   'ba-suiv': () => baAller(1),
   'ba-prec': () => baAller(-1),
