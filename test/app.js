@@ -832,32 +832,37 @@ function offresHtml(f, compact) {
 const LBL = 'OPTIONAL { ?a rdfs:label ?lfr. FILTER(LANG(?lfr) = "fr") } OPTIONAL { ?a rdfs:label ?len. FILTER(LANG(?len) = "en") } BIND(COALESCE(?lfr, ?len) AS ?l)';
 const PRESTIGE = [/oscar|academy award/i, /palme d'or/i, /césar|cesar/i, /lion d'or|golden lion/i, /ours d'or|golden bear/i, /golden globe/i, /bafta/i, /grand prix/i, /prix du jury|jury prize/i, /annie/i];
 const rangPrix = l => { const i = PRESTIGE.findIndex(r => r.test(l)); return i < 0 ? 99 : i; };
-async function recompenses(ids) {
+async function recompenses(ids, tv) {
   S.recomp = S.recomp || lsGet('sf_recomp', {});
-  const tous = [...new Set(ids)].filter(Boolean), manque0 = tous.filter(id => !S.recomp[id] || Date.now() - S.recomp[id].t > 30 * 864e5);
+  const K = id => (tv ? 'tv' : '') + id;
+  const tous = [...new Set(ids)].filter(Boolean), manque0 = tous.filter(id => !S.recomp[K(id)] || Date.now() - S.recomp[K(id)].t > 30 * 864e5);
   for (let i = 0; i < manque0.length; i += 40) {
     const manque = manque0.slice(i, i + 40);
-    const q = 'SELECT ?tmdb ?l ?type ?score ?par WHERE { VALUES ?tmdb {' + manque.map(id => '"' + id + '"').join(' ') + '} ?film wdt:P4947 ?tmdb. ' +
+    const q = 'SELECT ?tmdb ?l ?type ?score ?par WHERE { VALUES ?tmdb {' + manque.map(id => '"' + id + '"').join(' ') + '} ?film wdt:' + (tv ? 'P4983' : 'P4947') + ' ?tmdb. ' +
       '{ ?film wdt:P166 ?a. BIND("prix" AS ?type) ' + LBL + ' } UNION { ?film wdt:P1411 ?a. BIND("nomination" AS ?type) ' + LBL + ' } UNION { ?film p:P444 ?st. ?st ps:P444 ?score. OPTIONAL { ?st pq:P447 ?pa. ?pa rdfs:label ?par. FILTER(LANG(?par) = "en") } BIND("note" AS ?type) } }';
     const r = await fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), { headers: { Accept: 'application/sparql-results+json' } }).then(x => x.json());
     const t = Date.now();
-    manque.forEach(id => { S.recomp[id] = { t, prix: [], nom: [], notes: {} }; });
+    manque.forEach(id => { S.recomp[K(id)] = { t, prix: [], nom: [], notes: {} }; });
     (r.results.bindings || []).forEach(b => {
-      const x = S.recomp[b.tmdb.value]; if (!x) return;
+      const x = S.recomp[K(b.tmdb.value)]; if (!x) return;
       if (b.type.value === 'note') { const par = b.par ? b.par.value : ''; if (/rotten|metacritic/i.test(par)) x.notes[/rotten/i.test(par) ? 'Rotten Tomatoes' : 'Metacritic'] = b.score.value; return; }
       if (!b.l) return; const l = b.l.value; const liste = b.type.value === 'prix' ? x.prix : x.nom; if (!liste.includes(l)) liste.push(l);
     });
     lsSet('sf_recomp', S.recomp);
   }
-  const out = {}; ids.forEach(id => { out[id] = S.recomp[id]; }); return out;
+  const out = {}; ids.forEach(id => { out[id] = S.recomp[K(id)]; }); return out;
 }
 // Niveau 1 (couronne) : meilleur film des grandes cérémonies et festivals ; niveau 2 : réalisation, scénario,
 // interprétation, Grand prix / Prix du jury de Cannes, Avoriaz-Gérardmer, Annecy, Sundance ; le reste ne compte pas.
 const N1 = [/^oscar du meilleur film( international| en langue étrangère| d'animation)?$/i, /^academy award for best (picture|international feature film|foreign language film|animated feature)$/i,
   /palme d'or/i, /lion d'or|golden lion/i, /ours d'or|golden bear/i, /^césar du meilleur film$/i, /^c[ée]sar award for best film$/i,
-  /^golden globe (du meilleur film|award for best motion picture)/i, /^(bafta|british academy film award)[^,]*(meilleur film|best film)$/i];
+  /^golden globe (du meilleur film|award for best motion picture)/i, /^(bafta|british academy film award)[^,]*(meilleur film|best film)$/i,
+  /emmy.*(outstanding (drama|comedy|limited|limited or anthology|miniseries) series|meilleure (série|mini-série))/i,
+  /golden globe.*(best (television|tv) (series|limited series|miniseries)|meilleure (série|mini-série))/i,
+  /british academy television award for best (drama|comedy|limited|mini) ?series|bafta.*meilleure série/i];
 const N2 = [/(oscar|academy award|césar|cesar|golden globe|bafta|british academy).*(réalisat|director|scénario|screenplay|acteur|actrice|actor|actress|interprétation)/i,
-  /grand prix.*cannes|cannes.*grand prix|prix du jury.*cannes|cannes.*jury prize/i, /avoriaz|gérardmer|gerardmer/i, /annecy|cristal du long/i, /sundance.*grand jury/i];
+  /grand prix.*cannes|cannes.*grand prix|prix du jury.*cannes|cannes.*jury prize/i, /avoriaz|gérardmer|gerardmer/i, /annecy|cristal du long/i, /sundance.*grand jury/i,
+  /emmy.*(lead|actor|actress|directing|writing|acteur|actrice|réalisation|scénario)/i, /séries mania|series mania/i, /peabody/i];
 const niveauPrix = l => N1.some(r => r.test(l.trim())) ? 1 : N2.some(r => r.test(l)) ? 2 : 0;
 const meilleurPrix = x => { if (!x) return null; const l = x.prix.filter(p => niveauPrix(p) === 1); return l[0] || null; };
 const estPrime = x => !!meilleurPrix(x);
@@ -875,17 +880,17 @@ function recompHtml(x) {
 }
 // Couronne sur les affiches de films primés (niveau 1), partout dans l'appli
 function couronner() {
-  const els = [...document.querySelectorAll('.poster [data-act="film"][data-id], .affc[data-id]')].filter(e => !e.dataset.cour);
-  if (!els.length) return;
-  els.forEach(e => { e.dataset.cour = '1'; });
-  recompenses(els.map(e => +e.dataset.id)).then(r => els.forEach(e => {
+  const tous = [...document.querySelectorAll('.poster [data-act="film"][data-id], .poster [data-act="serie"][data-id], .affc[data-id]')].filter(e => !e.dataset.cour);
+  if (!tous.length) return;
+  tous.forEach(e => { e.dataset.cour = '1'; });
+  [false, true].forEach(tv => { const els = tous.filter(e => (e.dataset.act === 'serie') === tv); if (els.length) recompenses(els.map(e => +e.dataset.id), tv).then(r => els.forEach(e => {
     if (!estPrime(r[+e.dataset.id])) return;
     const c = e.closest('.poster') || e; if (c.querySelector('.prime')) return;
     // la couronne se range à côté du logo de la plateforme, en haut à gauche (les avatars sont à droite)
     const a = c.querySelector('.aff'); if (!a) return;
     let coin = a.querySelector('.coin'); if (!coin) { a.insertAdjacentHTML('beforeend', '<span class="coin"></span>'); coin = a.querySelector('.coin'); }
     coin.insertAdjacentHTML('beforeend', '<span class="prime" title="' + esc(meilleurPrix(r[+e.dataset.id])) + '">' + ico('couronne') + '</span>');
-  })).catch(() => {});
+  })).catch(() => {}); });
 }
 // Logo de notre plateforme (abonnement ou gratuit) sur les affiches qui n'en ont pas encore
 async function offresFilm(id, tv) {
@@ -2726,10 +2731,11 @@ async function openSerie(id, versGroupe) {
     S.groupe = { id: g && g.id, tmdb: s.tmdb_id, membres: g ? g.membres || [] : [S.me.id], saison: g && g.saison, episode: g && g.episode };
     const info = infoEpisodes(s);
     const fam = famille();
+    setTimeout(() => recompenses([+id], true).then(r => { const el = $('#recomp'), x = r[+id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {}), 0);
     setSheet('<div class="hero">' + poster(s.affiche, 'w342') + '<div><h2><span class="badge b-abo hero-serie">Série</span>' + esc(s.titre) + '</h2>' +
       (s.titre_original && s.titre_original !== s.titre ? '<div class="small muted">' + esc(s.titre_original) + '</div>' : '') +
       '<div class="small muted" style="margin-top:6px">' + [String(s.debut || '').slice(0, 4), s.nb_saisons ? s.nb_saisons + ' saison' + (s.nb_saisons > 1 ? 's' : '') : '', s.nb_episodes ? s.nb_episodes + ' épisodes' : '', STATUT_SERIE[s.statut], s.genres].filter(Boolean).map(esc).join(' · ') + '</div>' +
-      '<div class="badges">' + badgeStatut({ offres: s.offres }) + '</div>' + (info ? '<p class="small" style="font-weight:600">' + esc(info) + '</p>' : '') + '</div></div>' +
+      '<div class="small" id="recomp"></div><div class="badges">' + badgeStatut({ offres: s.offres }) + '</div>' + (info ? '<p class="small" style="font-weight:600">' + esc(info) + '</p>' : '') + '</div></div>' +
       avisBoutons('serie', s.tmdb_id, r && r.statut, r && r.avis) +
       actionsBoutons([['idee', 'proposer', 'Proposer à…', s.tmdb_id, ' data-type="serie"']]) +
       bandeAnnonce(s.video) +
