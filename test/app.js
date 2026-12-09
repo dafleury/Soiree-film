@@ -2106,12 +2106,13 @@ async function critPlus(debut) {
       if (S.critRes !== R || S.critSig !== R.sig) return;
       rep.forEach((r, j) => { const i = j % R.combis.length; if (r.total_pages != null) R.total[i] = Math.min(r.total_pages, maxP); });
       if (rep.every(r => !(r.results || []).length)) R.total = R.total.map(() => 0);
+      const brutVide = rep.every(r => !(r.results || []).length);
       if (R.filtre) rep.forEach(r => { r.results = (r.results || []).filter(m => R.filtre.has(m.id)); });
       if (R.filtre && debut) { const n = Math.min(Math.max(...R.total), maxP) * 20; el.innerHTML = '<div class="loader">Je passe en revue ' + Math.min(R.page * 20, n) + ' films sur ' + n + '… ' + (R.liste.length + rep.reduce((t, r) => t + (r.results || []).length, 0)) + ' primés trouvés</div>'; }
       const deja = new Set(R.liste.map(m => m.id));
       const neufs = dedupe(rep.flatMap(r => r.results || [])).filter(m => !deja.has(m.id)).sort((a, b) => ((vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0)) || ((b.popularity || 0) - (a.popularity || 0)));
       R.liste = R.liste.concat(neufs);
-      if (!neufs.length && rep.every(r => !(r.results || []).length)) break;
+      if (!neufs.length && brutVide) break;
     }
     if (R.parDate && !R.trie) { R.liste.sort((a, b) => String(b.release_date || '').localeCompare(String(a.release_date || ''))); R.trie = true; }
     const lot = R.liste.slice(R.vus, R.vus + CRIT_LOT); R.vus += lot.length;
