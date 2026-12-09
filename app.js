@@ -1235,7 +1235,7 @@ async function majSoiree(force) {
       if (['propositions', 'reserve'].includes(s2.etat) && s2.mode_vote !== 'appareil') {
         if (!D.parts.includes(S.me.id)) { await DB.ins('participants', [{ soiree_id: s2.id, profil_id: S.me.id }]).catch(() => {}); D.parts.push(S.me.id); }
         const peut = s2.formule === 'trois_films' ? s2.proposeur_id === S.me.id : true;
-        if (peut && !D.props.some(p => p.profil_id === S.me.id)) modalProposer(S.me.id);
+        if (peut && !D.props.some(p => p.profil_id === S.me.id)) { S.viaLien = true; modalProposer(S.me.id); }
       } else if (s2.etat === 'vote') S.voterDirect = s2.id;
     }
     if (S.voterDirect === D.s.id) {
@@ -1302,6 +1302,7 @@ function renderSoiree(D) {
     '<div class="small muted">' + esc([orga && (vue ? 'Signalée par ' : 'Organisée par ') + orga, vue ? fmtJourDate(s.date_film) : s.date_prevue ? fmtQuand(s.date_prevue) : ''].filter(Boolean).join(' · ')) +
     (s.theme ? ' · thème : ' + esc(s.theme) : '') + '</div>' +
     (vue || dict ? '' : '<div class="step">' + etapes.map((e, i) => '<i class="' + (i <= idx ? 'on' : '') + '"></i>').join('') + '</div>');
+  html += invitation(s, orga, vue, tir, dict);
   if (!vue && ['propositions', 'vote', 'reserve'].includes(s.etat)) {
     html += '<div style="display:flex;justify-content:flex-end;margin:-6px 0 10px"><button class="hd-ic partage" data-act="partager" title="Partager le lien de la soirée" aria-label="Partager le lien de la soirée">' + ico('partage') + '</button></div>';
     if (!D.parts.includes(S.me.id) && ['propositions', 'reserve'].includes(s.etat) && s.mode_vote !== 'appareil')
@@ -1330,12 +1331,27 @@ function phasePropositions(D) {
   return html;
 }
 function candidatsDe(D) { return D.s.candidats.map(id => D.props.find(p => p.id === id)).filter(Boolean); }
+// Bloc d'invitation pour ceux qui n'ont pas créé la soirée : qui invite, quand, et le principe en une phrase
+function invitation(s, orga, vue, tir, dict) {
+  if (vue || !orga || s.cree_par === S.me.id || !['propositions', 'vote', 'reserve', 'resultat'].includes(s.etat)) return '';
+  if (s.etat === 'resultat' && !dict) return '';
+  const prog = s.formule === 'trois_films' ? profil(s.proposeur_id).nom.replace(/_test$/, '') : '';
+  const film = dict && S.films[s.gagnant_tmdb] ? S.films[s.gagnant_tmdb].titre : '';
+  const principe = dict ? 'Dictature parentale : ce soir, on a choisi : ' + film + '. Présence obligatoire !'
+    : tir ? 'Chacun choisit un film. À chaque soirée, on en tire un au sort. Choisis ton film !'
+    : s.formule === 'trois_films' ? (s.proposeur_id === S.me.id ? 'Tu es le programmateur : choisis trois films, les autres voteront.' : prog + ' est le programmateur : il choisit trois films. Tu votes !')
+    : 'Chacun propose un film et on vote ! Commence par choisir ton film.';
+  return '<div class="invit"><h2>' + esc(orga) + ' vous invite à une soirée films</h2>' +
+    '<div class="invit-q">' + esc(s.date_prevue ? fmtQuand(s.date_prevue) : 'Date à fixer') + '</div>' +
+    (s.etat === 'vote' ? '' : '<p>' + esc(principe) + '</p>') + '</div>';
+}
 function phaseVote(D) {
   const s = D.s, cands = candidatsDe(D);
   const attendus = Logic.votantsAttendus(s, D.parts, cands);
   const ontVote = new Set(D.votes.filter(v => v.tour === s.tour).map(v => v.votant_id));
   const A = acteurs(D).filter(id => attendus.includes(id) && !ontVote.has(id));
   let html = (s.tour > 1 ? '<p class="muted">Égalité au tour précédent : on revote entre les ex-aequo.</p>' : '') +
+    (A.length ? '<p class="regle-vote">3 points à ton film préféré, 2 au suivant, 1 au troisième.</p>' : '') +
     '<div class="affs">' + cands.map(p => acteurs(D).includes(p.profil_id) ? affCand(p, 'mon-film', ' data-p="' + p.profil_id + '" data-r="' + p.id + '"') : affCand(p, 'film')).join('') + '</div>' +
     '<div class="sec"><h3>' + [...ontVote].filter(id => attendus.includes(id)).length + ' / ' + attendus.length + ' ont voté</h3><div class="who">' +
     attendus.map(id => '<span class="' + (ontVote.has(id) ? 'done' : '') + '">' + av(profil(id)) + esc(profil(id).nom) + '</span>').join('') + '</div></div>';
@@ -1440,7 +1456,9 @@ function phaseReserve(D) {
 async function modalProposer(pid, remplace) {
   const D = S.D, p = profil(pid), s = D.s;
   S.prop = { pid, duree: 0, age: false, abo: false, rows: [], fam: [], recos: [], remplace: remplace || null };
-  openModal('<h2>' + (s.etat === 'vote' ? 'Changer le film de ' : 'Le film de ') + esc(p.nom.replace(/_test$/, '')) + '</h2>' +
+  const inv = S.viaLien ? invitation(s, s.cree_par ? profil(s.cree_par).nom.replace(/_test$/, '') : '', false, s.formule === 'tirage', false) : '';
+  S.viaLien = false;
+  openModal(inv + '<h2>' + (s.etat === 'vote' ? 'Changer le film de ' : 'Le film de ') + esc(p.nom.replace(/_test$/, '')) + '</h2>' +
     (s.etat === 'vote' ? '<p class="small muted">Les votes repartiront à zéro.</p>' : '') +
     '<div class="qrow" style="margin-top:12px"><input type="search" id="pq" placeholder="Chercher un film" autocomplete="off"><button class="crit-b" data-act="crit-ouvrir" data-pf="p" title="Chercher par critères" aria-label="Chercher par critères">' + ico('criteres') + '</button></div>' +
     '<div id="crit-p" hidden></div><div id="pres"></div>' +
