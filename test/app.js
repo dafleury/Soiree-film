@@ -3380,3 +3380,11 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target
 
 init();
 }
+
+// numéro de version (date de mise en ligne), pour vérifier que la page est bien rechargée
+(() => {
+  const s = document.querySelector('script[src*="app.js"]'), m = s && s.src.match(/v=(\d+)/), el = document.getElementById('ver');
+  if (!m || !el) return;
+  const d = new Date(+m[1] * 1000), z = n => String(n).padStart(2, '0');
+  el.textContent = 'v ' + z(d.getDate()) + '/' + z(d.getMonth() + 1) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes());
+})();
