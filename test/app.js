@@ -2272,7 +2272,14 @@ async function renderStats() {
       lignes.map(([id, x]) => '<tr><td>' + av(profil(id)) + ' ' + esc(profil(id).nom) + '</td><td>' + x.wins + '</td><td>' + (x.props ? Math.round(100 * x.wins / x.props) + ' %' : '–') +
         '</td><td>' + m(x.notesDonnees) + '</td><td>' + m(x.notesRecues) + '</td></tr>').join('') + '</tbody></table></div>' +
       '<p class="small muted">Réussite : part de ses propositions qui ont gagné. « Ses films notés » : note moyenne donnée par les autres aux films qu\'il ou elle a proposés.</p></div>' +
-      (affinites.length ? '<div class="sec"><h3>Qui vote pour qui</h3>' + affinites.map(([k, pts]) => { const [a, b] = k.split('>'); return '<div class="offre">' + av(profil(a)) + '<span class="n">' + esc(profil(a).nom) + ' → ' + esc(profil(b).nom) + '</span><b>' + pts + ' pts</b></div>'; }).join('') + '</div>' : '') +
+      (affinites.length ? (() => {
+        // tableau à double entrée : en ligne qui vote, en colonne qui a proposé, points donnés au total
+        const ids = [...new Set(Object.keys(donne).flatMap(k => k.split('>')))].filter(id => profil(id).id).sort((a, b) => profil(a).nom.localeCompare(profil(b).nom));
+        const mx = Math.max(1, ...Object.values(donne));
+        return '<div class="sec"><h3>Qui vote pour qui</h3><div class="scroll"><table class="tab qvq"><thead><tr><th class="small">vote ↓ · pour →</th>' + ids.map(b => '<th title="' + esc(profil(b).nom) + '">' + av(profil(b)) + '</th>').join('') + '</tr></thead><tbody>' +
+          ids.map(a => '<tr><th>' + av(profil(a)) + ' ' + esc(profil(a).nom.replace(/_test$/, '')) + '</th>' + ids.map(b => { const v = donne[a + '>' + b] || 0;
+            return a === b ? '<td class="diag">–</td>' : '<td style="background:rgba(232,73,44,' + (v ? (0.12 + 0.6 * v / mx).toFixed(2) : 0) + ')">' + (v || '') + '</td>'; }).join('') + '</tr>').join('') +
+          '</tbody></table></div><p class="small muted">Points donnés (tous tours) par chacun, en ligne, aux films proposés par chacun, en colonne.</p></div>'; })() : '') +
       (desac.length ? '<div class="sec"><h3>Plus gros désaccords</h3>' + desac.map(d => '<div class="offre"><span class="n">' + esc((S.films[d.tmdb] || {}).titre) + '<br><span class="small muted">' +
         esc(profil(d.hi.profil_id).nom) + ' ' + d.hi.etoiles + '★ · ' + esc(profil(d.lo.profil_id).nom) + ' ' + d.lo.etoiles + '★</span></span><b>' + d.ecart + ' ★ d\'écart</b></div>').join('') + '</div>' : '') +
       (Object.keys(plat).length ? '<div class="sec"><h3>Plateformes des films vus</h3>' + Object.entries(plat).sort((a, b) => b[1] - a[1]).map(([n, c]) =>
