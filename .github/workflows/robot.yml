@@ -8,6 +8,10 @@ on:
       mode:
         description: 'envoi ou quotidien'
         default: 'envoi'
+# un seul passage à la fois (cron-job.org + GitHub) : pas de notification envoyée deux fois
+concurrency:
+  group: robot
+  cancel-in-progress: false
 jobs:
   robot:
     runs-on: ubuntu-latest
