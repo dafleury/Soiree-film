@@ -748,9 +748,9 @@ async function openPerson(id) {
     // ses vrais films : réalisations d'abord, puis rôles de fiction ; pas d'apparitions dans des documentaires
     const apparition = x => (x.genre_ids || []).includes(99) || /\b(self|himself|herself|themselves|archive|lui-même|elle-même|narrat)/i.test(x.character || '');
     const parPop = (a, b) => (b.popularity || 0) - (a.popularity || 0);
-    const real = (c.crew || []).filter(x => x.job === 'Director' && !(x.genre_ids || []).includes(99)).sort(parPop);
-    const roles = (c.cast || []).filter(x => !apparition(x)).sort(parPop);
-    const films = dedupe(p.known_for_department === 'Directing' ? real.concat(roles) : roles.concat(real)).filter(m => m.release_date).slice(0, 40);
+    const real = (c.crew || []).filter(x => x.job === 'Director' && !(x.genre_ids || []).includes(99)).map(x => ({ ...x, role: 'Réalisation' }));
+    const roles = (c.cast || []).filter(x => !apparition(x)).map(x => ({ ...x, role: x.character || '' }));
+    const films = dedupe(p.known_for_department === 'Directing' ? real.concat(roles) : roles.concat(real)).filter(m => m.release_date).sort(parPop).slice(0, 40);
     S.personne = { id: p.id, nom: p.name, photo: p.profile_path, suivi: suivi.length > 0 };
     setSheet('<div class="hero" style="grid-template-columns:90px 1fr">' + poster(p.profile_path, 'w185') + '<div><h2>' + esc(p.name) + '</h2>' +
       '<div class="small muted">' + esc(p.known_for_department === 'Directing' ? 'Réalisation' : 'Interprétation') + (p.birthday ? ' · né·e en ' + esc(p.birthday.slice(0, 4)) : '') + '</div>' +
@@ -758,48 +758,30 @@ async function openPerson(id) {
       '</div></div>' +
       '<div id="filmo">' + (films.length ? '<div class="loader">…</div>' : '') + '</div>');
     if (!films.length) return;
-    // disponibilité de toute la filmographie (par paquets, sans écrire en base)
+    // même présentation que partout : des affiches avec nos logos, d'abord ce qui est dispo chez nous
     const res = {}, tous = films;
     await loadProviders().catch(() => {});
+    filmsPrimes(['prime']).catch(() => {});
+    const prime = id => !!(S.primes && Object.values(S.primes.par).some(l => l.includes(id)));
+    // les films marquants d'abord : note corrigée par le nombre de votes, bonus si primé
+    const marquant = m => ((m.vote_count || 0) * (m.vote_average || 0) + 200 * 6.3) / ((m.vote_count || 0) + 200) + (prime(m.id) ? 0.8 : 0);
+    const sousTitre = m => { const r = m.role && m.role.length > 26 ? m.role.slice(0, 25) + '…' : m.role; return String(m.release_date).slice(0, 4) + (r ? ' · ' + r : ''); };
+    const tuileP = (m, st) => tuile({ ...m, badge: sousTitre(m), coin: st.provs[0] && st.rang < 3 ? logo(st.provs[0]) : '' });
     const dessiner = fini => {
-      let films;
       const el = document.getElementById('filmo'); if (!el) return false;
-      // un paragraphe par plateforme : d'abord nos abonnements, puis les autres
-      const plats = {}, payant = [], rien = [];
-      films = tous.filter(m => res[m.id]);
-      // « Prime Video with Ads » et compagnie = la même plateforme
-      const canon = n => String(n || '').replace(/\s+(standard |basic )?with ads$/i, '').trim();
-      const ajoute = (p, m, gratuit) => { const k = canon(p.n); (plats[k] = plats[k] || { p: Object.assign({}, p, { n: k }), gratuit, films: [] }).films.push(m); };
-      films.forEach(m => {
-        const o = res[m.id] || {};
-        const vus = new Set();
-        (o.flatrate || []).forEach(p => { if (!vus.has(canon(p.n))) { vus.add(canon(p.n)); ajoute(p, m, false); } });
-        [...(o.free || []), ...(o.ads || [])].forEach(p => { if (!vus.has(canon(p.n))) { vus.add(canon(p.n)); ajoute(p, m, true); } });
-        if (!vus.size) ((payants().location && (o.rent || []).length) || (payants().achat && (o.buy || []).length) ? payant : rien).push(m);
-      });
-      const nomAbo = id => ((S.providers || []).find(p => p.provider_id === id) || {}).provider_name || '';
-      const logoAbo = id => ((S.providers || []).find(p => p.provider_id === id) || {}).logo_path;
-      const tete = (nom, logo, n, cls) => '<h3 class="plat-h">' + (logo ? '<img src="https://image.tmdb.org/t/p/w92' + logo + '" alt="">' : '') + '<span>' + esc(nom) + '</span><span class="cnt">' + n + '</span></h3>';
-      const grille = l => '<div class="grid">' + l.map(m => tuile({ ...m, badge: String(m.release_date).slice(0, 4) })).join('') + '</div>';
-      const nomsAbos = [...new Set(S.abos.map(id => canon(nomAbo(id))).filter(Boolean))];
-      const nosAbos = nomsAbos.map(n => plats[n] || { p: { n, l: logoAbo(S.abos.find(id => canon(nomAbo(id)) === n)) }, films: [] });
-      const avec = nosAbos.filter(x => x.films.length).sort((a, b) => b.films.length - a.films.length);
-      const sans = nosAbos.filter(x => !x.films.length && x.p.n);
-      const autres = Object.entries(plats).filter(([k]) => !nomsAbos.includes(k)).map(([, x]) => x).sort((a, b) => b.films.length - a.films.length);
-      el.innerHTML = '<div class="sec"><h3 class="titre-grp">Sur nos abonnements</h3>' +
-        (avec.length ? avec.map(x => '<div class="plat plat-abo">' + tete(x.p.n, x.p.l, x.films.length) + grille(x.films) + '</div>').join('') : '<p class="small muted">Aucun de ses films sur nos abonnements en ce moment.</p>') +
-        (sans.length ? '<p class="small muted" style="margin-top:8px">Rien sur ' + esc(sans.map(x => x.p.n).join(', ')) + '.</p>' : '') + '</div>' +
-        (autres.length ? '<div class="sec"><h3 class="titre-grp">Ailleurs</h3>' + autres.map(x => '<div class="plat">' + tete(x.p.n + (x.gratuit ? ' (gratuit)' : ''), x.p.l, x.films.length) + grille(x.films) + '</div>').join('') + '</div>' : '') +
-        (payant.length ? '<div class="sec"><div class="plat">' + tete('Location ou achat seulement', null, payant.length) + grille(payant) + '</div></div>' : '') +
-        (rien.length ? '<div class="sec"><div class="plat">' + tete('Pas dispo en streaming', null, rien.length) + grille(rien) + '</div></div>' : '') +
-        (fini ? '' : '<div class="loader">Vérification des autres films… (' + films.length + '/' + tous.length + ')</div>');
+      const grp = [[], [], []];
+      tous.filter(m => res[m.id]).forEach(m => { const st = statut({ offres: res[m.id], sortie: m.release_date }); grp[st.rang <= 1 ? 0 : st.rang <= 3 ? 1 : 2].push([m, st]); });
+      grp.forEach(g => g.sort((a, b) => marquant(b[0]) - marquant(a[0])));
+      const grille = (g, cls) => '<div class="grid' + (cls || '') + '">' + g.map(([m, st]) => tuileP(m, st)).join('') + '</div>';
+      el.innerHTML = '<div class="sec"><h3 class="titre-grp">Dispo chez nous <span class="cnt">' + grp[0].length + '</span></h3>' +
+        (grp[0].length ? grille(grp[0]) : '<p class="small muted">Aucun de ses films sur nos abonnements en ce moment.</p>') + '</div>' +
+        (grp[1].length ? '<div class="sec"><h3 class="titre-grp">Ailleurs <span class="cnt">' + grp[1].length + '</span></h3>' + grille(grp[1]) + '</div>' : '') +
+        (grp[2].length ? '<details class="sec"><summary class="titre-grp">Voir les ' + grp[2].length + ' films pas dispo en ce moment</summary>' + grille(grp[2], ' gris') + '</details>' : '') +
+        (fini ? '' : '<div class="loader">Vérification des autres films… (' + Object.keys(res).length + '/' + tous.length + ')</div>');
       return true;
     };
     for (let i = 0; i < tous.length; i += 8) {
-      await Promise.all(tous.slice(i, i + 8).map(async m => {
-        try { const w = await TMDB('/movie/' + m.id + '/watch/providers'); res[m.id] = compactOffres(w.results && w.results.FR); }
-        catch (e) { res[m.id] = {}; }
-      }));
+      await Promise.all(tous.slice(i, i + 8).map(async m => { try { res[m.id] = await offresFilm(m.id); } catch (e) { res[m.id] = {}; } }));
       if (!dessiner(i + 8 >= tous.length)) return;
     }
   } catch (e) { erreur(e); }
@@ -966,7 +948,7 @@ async function openFilm(id) {
     setSheet('<div class="hero">' + poster(f.affiche, 'w342') + '<div><h2' + titreTaille(f.titre) + '>' + esc(f.titre) + '</h2>' +
       (f.titre_original && f.titre_original !== f.titre ? '<div class="small muted">' + esc(f.titre_original) + '</div>' : '') +
       '<div class="small muted" style="margin-top:6px">' + [annee(f), duree(f.duree), f.genres, CERTIF[f.certif]].filter(Boolean).map(esc).join(' · ') + '</div>' +
-      '<div class="small" id="realis"></div><div class="small" id="recomp"></div>' +
+      '<div class="small" id="realis"></div><div class="small" id="avec"></div><div class="small" id="recomp"></div>' +
       '<div class="badges">' + badgeStatut(f) + '</div></div></div>' +
       avisBoutons('film', f.tmdb_id, mien ? (mien.vu ? 'vu' : 'envie') : null, mien && mien.avis, mien && mien.revoir) +
       bandeAnnonce(f.video) +
@@ -983,6 +965,8 @@ async function openFilm(id) {
     TMDB('/movie/' + f.tmdb_id + '/credits').then(c => {
       const r = dedupe((c.crew || []).filter(x => x.job === 'Director'));
       if (r.length && $('#realis')) $('#realis').innerHTML = 'Réalisé par ' + r.slice(0, 2).map(x => '<button class="lien" data-act="personne-fiche" data-id="' + x.id + '" data-f="' + f.tmdb_id + '">' + esc(x.name) + '</button>').join(' et ');
+      const act = (c.cast || []).slice().sort((x, y) => (x.order || 0) - (y.order || 0)).slice(0, 3);
+      if (act.length && $('#avec')) $('#avec').innerHTML = 'Avec ' + act.map(x => '<button class="lien" data-act="personne-fiche" data-id="' + x.id + '" data-f="' + f.tmdb_id + '">' + esc(x.name) + '</button>').join(', ');
     }).catch(() => {});
     soireesDuFilm(f.tmdb_id).catch(() => {});
     const [envies, histo, mine] = await Promise.all([
