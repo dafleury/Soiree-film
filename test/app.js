@@ -40,7 +40,17 @@ const DB = {
     if (!r.ok) throw new Error('Base de données (' + r.status + ') : ' + t.slice(0, 200));
     return t ? JSON.parse(t) : null;
   },
-  sel(t, q = '') { return this.req('GET', t + '?' + q); },
+  // la base renvoie au plus 1 000 lignes par requête : au-delà, on enchaîne les pages
+  async sel(t, q = '') {
+    if (/(^|&)limit=/.test(q)) return this.req('GET', t + '?' + q);
+    let tout = [];
+    for (let off = 0; off < 50000; off += 1000) {
+      const r = await this.req('GET', t + '?' + q + (q ? '&' : '') + 'limit=1000&offset=' + off);
+      tout = tout.concat(r || []);
+      if (!r || r.length < 1000) break;
+    }
+    return tout;
+  },
   ins(t, rows) { return this.req('POST', t, rows, 'return=representation'); },
   ups(t, rows, conflict) { return this.req('POST', t + '?on_conflict=' + conflict, rows, 'return=representation,resolution=merge-duplicates'); },
   upd(t, q, patch) { return this.req('PATCH', t + '?' + q, patch, 'return=representation'); },

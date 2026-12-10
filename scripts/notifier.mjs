@@ -15,7 +15,13 @@ async function db(method, path, body, prefer) {
   if (!r.ok) throw new Error(method + ' ' + path + ' → ' + r.status + ' ' + t.slice(0, 200));
   return t ? JSON.parse(t) : null;
 }
-const sel = (t, q) => db('GET', t + '?' + q);
+// au plus 1 000 lignes par requête côté base : on enchaîne les pages
+async function sel(t, q) {
+  if (/(^|&)limit=/.test(q)) return db('GET', t + '?' + q);
+  let tout = [];
+  for (let off = 0; off < 50000; off += 1000) { const r = await db('GET', t + '?' + q + '&limit=1000&offset=' + off); tout = tout.concat(r || []); if (!r || r.length < 1000) break; }
+  return tout;
+}
 const ins = (t, rows, prefer = 'return=minimal') => db('POST', t, rows, prefer);
 const upd = (t, q, patch) => db('PATCH', t + '?' + q, patch, 'return=minimal');
 async function tmdb(path, params = {}) {
