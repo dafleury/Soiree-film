@@ -1283,7 +1283,7 @@ async function modalNouvelleSoiree(filmInitial) {
     '<details class="opts"><summary>Options</summary>' +
     '<input type="text" id="ns-theme" placeholder="Thème" maxlength="60" style="margin-top:10px">' +
     (S.selections.length ? '<select id="ns-sel" style="margin-top:8px"><option value="">Sélection imposée : aucune</option>' + S.selections.map(s => '<option value="' + s.id + '">' + esc(s.nom) + '</option>').join('') + '</select>' : '') +
-    '<div class="bareme-ch" id="bareme-zone"><span class="small">Vote</span><label><input type="radio" name="bareme" value="3" checked> 3 · 2 · 1</label><label><input type="radio" name="bareme" value="2"> 2 · 1</label></div>' +
+    '<div class="bareme-ch" id="bareme-zone"><span class="small">Vote</span><label><input type="radio" name="bareme" value="2" checked> 2 · 1</label><label><input type="radio" name="bareme" value="3"> 3 · 2 · 1</label></div>' +
     '<label class="incog" id="secret-zone"><input type="checkbox" id="ns-secret"><b>Soirée incognito</b><span>On découvre les films au moment du vote</span></label>' +
     '<div id="vote-zone" hidden><input type="radio" name="mode" value="telephones" checked><input type="radio" name="revel" value="organisateur" checked></div></details>' +
     '<p class="small" id="film-initial" style="margin-top:12px"></p>' +
@@ -1412,8 +1412,8 @@ async function creerSoiree() {
       crees.forEach((c, i) => { ids[invites[i].key] = c.id; S.profils.push(c); });
     }
     const titre = formule === 'trois_films' ? 'Le festival de ' + profil(ids[propKey]).nom : dict ? 'Dictature parentale' : formule === 'tirage' ? 'Cycle familial' : null;
-    const bareme = +((document.querySelector('input[name=bareme]:checked') || {}).value || 3);
-    const ligne = { cree_par: S.me.id, formule, mode_vote: mode, revelation: revel, date_prevue: quand, theme, selection_id: selection, test: TEST, titre, ...(secret ? { films_secrets: true } : {}), ...(bareme === 2 ? { bareme: 2 } : {}),
+    const bareme = +((document.querySelector('input[name=bareme]:checked') || {}).value || 2);
+    const ligne = { cree_par: S.me.id, formule, mode_vote: mode, revelation: revel, date_prevue: quand, theme, selection_id: selection, test: TEST, titre, ...(secret ? { films_secrets: true } : {}), bareme,
       proposeur_id: formule === 'trois_films' ? ids[propKey] : null };
     if (dict) Object.assign(ligne, { etat: 'resultat', gagnant_tmdb: S.nouvelle.film, gagnant_profil: S.me.id, resultat: { impose: true } });
     const [s] = await DB.ins('soirees', [ligne]);
@@ -1617,7 +1617,7 @@ async function majSoiree(force) {
       S.voterDirect = null;
       if (D.s.etat === 'vote' && D.s.mode_vote === 'telephones' && !S.modalOpen) {
         const att = Logic.votantsAttendus(D.s, D.parts, candidatsDe(D));
-        if (att.includes(S.me.id) && !D.votes.some(v => v.tour === D.s.tour && v.votant_id === S.me.id)) modalVote(S.me.id);
+        if (att.includes(S.me.id) && !D.votes.some(v => v.tour === D.s.tour && v.votant_id === S.me.id)) { const z = $('#bul'); if (z) z.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
       }
     }
   } catch (e) { console.warn(e); }
@@ -1719,6 +1719,7 @@ function renderSoiree(D) {
   html += PH[s.etat](D);
   if (s.cree_par === S.me.id || S.me.parent) html += '<div class="act-ic" style="margin-top:32px">' + (['propositions', 'vote', 'reserve', 'resultat'].includes(s.etat) && s.formule !== 'vue' ? '<button data-act="modifier-soiree" title="Modifier la soirée" aria-label="Modifier la soirée">' + ico('crayon') + '</button>' : '') + '<button data-act="supprimer-soiree" title="Supprimer la soirée" aria-label="Supprimer la soirée">' + ico('corbeille') + '</button></div>';
   app.innerHTML = html;
+  if ($('#bul') && S.bulletin && S.bulletin.inline) drawBulletin();
 }
 
 function phasePropositions(D) {
@@ -1763,12 +1764,21 @@ function phaseVote(D) {
   const attendus = Logic.votantsAttendus(s, D.parts, cands);
   const ontVote = new Set(D.votes.filter(v => v.tour === s.tour).map(v => v.votant_id));
   const A = acteurs(D).filter(id => attendus.includes(id) && !ontVote.has(id));
+  const regle = '<p class="regle-vote">' + (s.bareme === 2 ? '2 points à ton film préféré, 1 au suivant.' : '3 points à ton film préféré, 2 au suivant, 1 au troisième.') + ' Touche une affiche pour voir sa fiche, le rond pour donner les points.</p>';
+  const direct = s.mode_vote === 'telephones' && A.length === 1 && A[0] === S.me.id;
+  if (direct) {
+    const b = S.bulletin, cle = s.id + '|' + s.tour;
+    if (!(b && b.inline && b.cle === cle)) {
+      const elig = Logic.eligibles(cands, S.me.id);
+      S.bulletin = { pid: S.me.id, ordre: [], elig, bar: Logic.bareme(elig.length, s.bareme), inline: true, cle };
+    }
+  }
   let html = (s.tour > 1 ? '<p class="muted">Égalité au tour précédent : on revote entre les ex-aequo.</p>' : '') +
-    (A.length ? '<p class="regle-vote">' + (s.bareme === 2 ? '2 points à ton film préféré, 1 au suivant.' : '3 points à ton film préféré, 2 au suivant, 1 au troisième.') + '</p>' : '') +
-    '<div class="affs">' + cands.map(p => acteurs(D).includes(p.profil_id) ? affCand(p, 'mon-film', ' data-p="' + p.profil_id + '" data-r="' + p.id + '"') : affCand(p, 'film')).join('') + '</div>' +
+    (A.length ? regle : '') +
+    (direct ? '<div id="bul" class="affs vote"></div><button class="btn red block" id="valider-vote" data-act="valider-vote" style="margin-top:16px;min-height:52px" disabled>Valider mon vote</button>' : '<div class="affs">' + cands.map(p => acteurs(D).includes(p.profil_id) ? affCand(p, 'mon-film', ' data-p="' + p.profil_id + '" data-r="' + p.id + '"') : affCand(p, 'film')).join('') + '</div>') +
     '<div class="sec"><h3>' + [...ontVote].filter(id => attendus.includes(id)).length + ' / ' + attendus.length + ' ont voté</h3><div class="who">' +
     attendus.map(id => '<span class="' + (ontVote.has(id) ? 'done' : '') + '">' + av(profil(id)) + esc(profil(id).nom) + '</span>').join('') + '</div></div>';
-  if (A.length) html += '<div class="stack" style="margin-top:16px">' + A.map(id => '<button class="btn red block" style="min-height:52px" data-act="voter" data-p="' + id + '">' +
+  if (A.length && !direct) html += '<div class="stack" style="margin-top:16px">' + A.map(id => '<button class="btn red block" style="min-height:52px" data-act="voter" data-p="' + id + '">' +
     (s.mode_vote === 'appareil' ? 'Bulletin de ' + esc(profil(id).nom) : 'Voter') + '</button>').join('') + '</div>';
   const tous = attendus.every(id => ontVote.has(id));
   if (!A.length && !tous && attendus.includes(S.me.id) && ontVote.has(S.me.id)) html += '<p class="muted" style="text-align:center;margin-top:16px">A voté ✓ En attente des autres…</p>';
@@ -1788,7 +1798,7 @@ function phaseResultat(D) {
   const f = S.films[s.gagnant_tmdb] || {};
   let html = '<div class="winner">' + poster(f.affiche, 'w342') + '<div><div class="small" style="font-weight:600;letter-spacing:2px;text-transform:uppercase">Le film du soir</div>' +
     '<h2 style="margin-top:6px">' + esc(f.titre) + '</h2><div class="small">' + (r.impose ? 'imposé par ' : 'proposé par ') + esc(profil(s.gagnant_profil).nom) + '</div>' +
-    (r.tirage ? '<div class="small">départagé par tirage au sort</div>' : '') +
+    (departageTxt(r) ? '<div class="small">' + departageTxt(r) + '</div>' : '') +
     (f.video ? '<button class="btn" style="margin-top:10px;background:var(--bg)" data-act="film" data-id="' + f.tmdb_id + '">Fiche et bande-annonce</button>' : '') + '</div></div>';
   const moi = D.parts.includes(S.me.id) || s.mode_vote === 'appareil';
   const passee = s.date_prevue && new Date(s.date_prevue) < new Date();
@@ -2038,17 +2048,19 @@ async function validerVote() {
   const b = S.bulletin, s = S.D.s;
   try {
     await DB.ins('votes', b.ordre.map((id, i) => ({ soiree_id: s.id, tour: s.tour, votant_id: b.pid, proposition_id: id, points: b.bar[i] })));
-    closeModal(); toast(s.mode_vote === 'appareil' ? 'Vote enregistré, passe l\'appareil' : 'Vote enregistré');
+    if (b.inline) S.bulletin = null; else closeModal();
+    toast(s.mode_vote === 'appareil' ? 'Vote enregistré, passe l\'appareil' : 'Vote enregistré');
     majSoiree(true);
   } catch (e) { erreur(e); }
 }
+const departageTxt = r => r.critere === 'votants' ? 'départagé : plus de votants' : r.critere === 'premiers' ? 'départagé : plus de premiers choix' : r.critere === 'points1' ? 'départagé : plus de points au 1er tour' : r.tirage ? 'départagé par tirage au sort' : '';
 async function depouiller(id, ecran) {
   const D = await chargerSoiree(id || S.soireeId), s = D.s;
   const maj = () => ecran ? (S.ecranSig = '', ecranMaj()) : majSoiree(true);
   if (s.etat !== 'vote') return maj();
   const cands = s.candidats;
   const res = Logic.depouiller(cands, D.votes.filter(v => v.tour === s.tour));
-  const next = Logic.suite(s.tour, cands, res);
+  const next = Logic.suite(s.tour, cands, res, Math.random, D.votes);
   const tours = ((s.resultat && s.resultat.tours) || []).concat([{ tour: s.tour, candidats: cands, totaux: Object.fromEntries(res.classement.map(c => [c.id, c.points])) }]);
   const filtre = 'id=eq.' + s.id + '&etat=eq.vote&tour=eq.' + s.tour;
   try {
@@ -2059,7 +2071,7 @@ async function depouiller(id, ecran) {
     } else {
       const final = Logic.classementFinal(next.id, tours).map(c => { const p = D.props.find(x => x.id === c.id); return { ...c, tmdb_id: p.tmdb_id, profil_id: p.profil_id }; });
       const g = D.props.find(x => x.id === next.id);
-      const r = await DB.upd('soirees', filtre, { etat: 'resultat', resultat: { tours, final, tirage: next.tirage }, gagnant_tmdb: g.tmdb_id, gagnant_profil: g.profil_id });
+      const r = await DB.upd('soirees', filtre, { etat: 'resultat', resultat: { tours, final, tirage: next.tirage, critere: next.critere || null }, gagnant_tmdb: g.tmdb_id, gagnant_profil: g.profil_id });
       if (r && r.length) await notifier(D.parts, 'Le film du soir', (S.films[g.tmdb_id] || {}).titre + ', proposé par ' + profil(g.profil_id).nom + ' !', lienSoiree(s.id));
       await getFilm(g.tmdb_id, true).catch(() => {});
     }
@@ -2851,7 +2863,7 @@ async function ecranSoiree(id) {
     h += '<div class="podium' + (deja ? ' deja' : '') + '"><div class="pod-affs">' + fin.map((c, i) => { const g = S.films[c.tmdb_id] || {};
       return '<div class="pod' + (i === 0 ? ' p1' : '') + '" style="animation-delay:' + dl(i) + 's">' + poster(g.affiche, i === 0 ? 'w500' : 'w342') +
         '<div class="pod-t"><b>' + (i === 0 ? 'Le film du soir' : (c.rang || i + 1) + (c.rang === 1 ? 'er' : 'e')) + (c.points != null ? ' · ' + c.points + ' pts' : '') + '</b><span>' + esc(g.titre || '') + '</span><small>' + esc(profil(c.profil_id).nom.replace(/_test$/, '')) + '</small></div></div>'; }).join('') + '</div>' +
-      '<div class="pod-info" style="animation-delay:' + (dl(0) + 1) + 's"><h2>' + esc(f.titre) + '</h2><p>' + (r.impose ? 'imposé par ' : 'proposé par ') + esc(profil(s.gagnant_profil).nom.replace(/_test$/, '')) + (r.tirage ? ' · départagé par tirage au sort' : '') + '</p>' +
+      '<div class="pod-info" style="animation-delay:' + (dl(0) + 1) + 's"><h2>' + esc(f.titre) + '</h2><p>' + (r.impose ? 'imposé par ' : 'proposé par ') + esc(profil(s.gagnant_profil).nom.replace(/_test$/, '')) + (departageTxt(r) ? ' · ' + departageTxt(r) : '') + '</p>' +
       '<div class="pod-ou">' + badgeStatut(f) + (statut(f).provs || []).slice(0, 3).map(logo).join('') + '</div>' +
       (f.video ? '<button class="btn red tv-tile" data-act="ba-gagnant">▶ Bande-annonce</button>' : '') +
       '<button class="btn tv-tile" data-act="rev-rejouer">↻ Rejouer la révélation</button></div></div>';
@@ -4120,7 +4132,7 @@ const ACT = {
   'crit-plus': async el => { const g = el.parentNode.querySelector('.grid'), n = g ? g.children.length : 0; el.disabled = true; el.textContent = '…'; await critPlus(false); const nv = g && g.children[n]; if (nv) nv.focus(); },
   crit: el => critToggle(el.dataset.pf, el.dataset.g, el.dataset.k),
   'pas-vod': () => toast('Pas disponible en VOD'),
-  'fiche-vote': el => { const b = S.bulletin; S.retourBulletin = { pid: b.pid, ordre: b.ordre.slice() }; openFilm(el.dataset.id); S.apresFermeture = () => { const r = S.retourBulletin; S.retourBulletin = null; if (r && S.tab === 'soiree') modalVote(r.pid, r.ordre); }; },
+  'fiche-vote': el => { const b = S.bulletin; if (b.inline) { openFilm(el.dataset.id); return; } S.retourBulletin = { pid: b.pid, ordre: b.ordre.slice() }; openFilm(el.dataset.id); S.apresFermeture = () => { const r = S.retourBulletin; S.retourBulletin = null; if (r && S.tab === 'soiree') modalVote(r.pid, r.ordre); }; },
   'ba-film': el => { const f = S.films[el.dataset.id]; if (f && f.video) lancerBA([f]); else toast('Pas de bande-annonce'); },
   'prop-source': el => { S.propSrc = el.dataset.k + el.dataset.id; propSource(el.dataset.k, +el.dataset.id, el.dataset.n, el.dataset.p); },
   'prop-source-retour': () => { S.propSrc = null; const el = $('#pres'); if (el && S.propRes && S.propRes.html) el.innerHTML = S.propRes.html; },
