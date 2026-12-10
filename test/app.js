@@ -432,7 +432,7 @@ function etatSoiree(s) {
   const passee = s.etat === 'resultat' && s.date_prevue && new Date(s.date_prevue) < new Date(new Date().setHours(0, 0, 0, 0));
   if (s.etat === 'propositions' && s.films_secrets && (s.prets || s.devoile)) {
     if (s.cree_par === S.me.id) return ['action', s.devoile ? 'Ouvre le vote' : 'Dévoile les films'];
-    return ['attente', s.devoile ? 'Films dévoilés' : 'Films secrets jusqu\'à la soirée'];
+    return ['attente', s.devoile ? 'Films dévoilés' : 'Soirée incognito'];
   }
   if (s.etat === 'propositions') {
     if (s.formule === 'trois_films' && s.proposeur_id !== S.me.id) return ['attente', profil(s.proposeur_id).nom + ' choisit les films'];
@@ -1150,7 +1150,7 @@ async function modalNouvelleSoiree(filmInitial) {
     '<details class="opts"><summary>Options</summary>' +
     '<input type="text" id="ns-theme" placeholder="Thème" maxlength="60" style="margin-top:10px">' +
     (S.selections.length ? '<select id="ns-sel" style="margin-top:8px"><option value="">Sélection imposée : aucune</option>' + S.selections.map(s => '<option value="' + s.id + '">' + esc(s.nom) + '</option>').join('') + '</select>' : '') +
-    '<label class="opt" id="secret-zone" style="margin-top:10px"><input type="checkbox" id="ns-secret"><span>Films secrets jusqu\'à la soirée<br><span class="small muted">Personne ne voit les films des autres. Le jour J, tu les dévoiles puis tu ouvres le vote.</span></span></label>' +
+    '<label class="incog" id="secret-zone"><input type="checkbox" id="ns-secret"><b>Soirée incognito</b><span>On découvre les films au moment du vote</span></label>' +
     '<div id="vote-zone" hidden><input type="radio" name="mode" value="telephones" checked><input type="radio" name="revel" value="organisateur" checked></div></details>' +
     '<p class="small" id="film-initial" style="margin-top:12px"></p>' +
     '<button class="btn red block" data-act="creer-soiree" style="margin-top:14px;min-height:54px">C\'est parti</button>');
@@ -1468,7 +1468,7 @@ async function autoAvance(D) {
   if (s.films_secrets) {
     try {
       const r = await DB.upd('soirees', 'id=eq.' + s.id + '&prets=eq.false', { prets: true });
-      if (r && r.length) await notifier([s.cree_par], 'Tout le monde a proposé', 'Les films sont prêts et toujours secrets. Dévoile-les le jour de la soirée.', lienSoiree(s.id));
+      if (r && r.length) await notifier([s.cree_par], 'Tout le monde a proposé', 'Les films restent incognito. Dévoile-les le jour de la soirée.', lienSoiree(s.id));
     } catch (e) { S.autoVote.delete(s.id); console.warn(e); }
     return;
   }
@@ -1502,7 +1502,7 @@ function blocSecret(D) {
   const manquent = D.parts.filter(pid => s.formule === 'trois_films' ? pid === s.proposeur_id && D.props.length < 3 : !D.props.some(p => p.profil_id === pid));
   const orga = s.cree_par === S.me.id;
   const att = manquent.length ? 'Il manque ' + manquent.map(id => profil(id).nom.replace(/_test$/, '')).join(', ') + '.' : 'Tout le monde a proposé.';
-  if (!s.devoile) return '<div class="secret-b"><p><b>Films secrets.</b> ' + (orga ? att + ' Le jour de la soirée, dévoile les films sur l\'écran noir ou ici.' : 'Tu ne vois que ton film : les autres seront dévoilés le jour de la soirée.') + '</p>' +
+  if (!s.devoile) return '<div class="secret-b"><p><b>Soirée incognito.</b> ' + (orga ? att + ' Le jour de la soirée, dévoile les films sur l\'écran noir ou ici.' : 'Tu ne vois que ton film : les autres seront dévoilés le jour de la soirée.') + '</p>' +
     (orga ? '<button class="btn red block" data-act="devoiler"' + (D.props.length < 2 ? ' disabled' : '') + '>Dévoiler les films' + (manquent.length ? ' quand même' : '') + '</button>' : '') + '</div>';
   return '<div class="secret-b"><p><b>Les films sont dévoilés.</b> ' + (orga ? 'Regardez les bandes-annonces, puis ouvre le vote.' : 'Le vote va bientôt s\'ouvrir.') + '</p>' +
     (orga ? '<button class="btn red block" data-act="ouvrir-vote">Ouvrir le vote</button>' : '') + '</div>';
@@ -1589,7 +1589,7 @@ function invitation(s, orga, vue, tir, dict) {
     : tir ? 'Chacun choisit un film. À chaque soirée, on en tire un au sort. Choisis ton film !'
     : s.formule === 'trois_films' ? (s.proposeur_id === S.me.id ? 'Tu es le programmateur : choisis trois films, les autres voteront.' : prog + ' est le programmateur : il choisit trois films. Tu votes !')
     : 'Chacun propose un film et on vote ! Commence par choisir ton film.';
-  const principe2 = principe + (s.films_secrets && !s.devoile ? ' Les films restent secrets jusqu\'à la soirée : on les découvre ensemble.' : '');
+  const principe2 = principe + (s.films_secrets && !s.devoile ? ' Soirée incognito : on découvre les films au moment du vote.' : '');
   return '<div class="invit"><h2>' + esc(orga) + ' vous invite à une soirée films</h2>' +
     '<div class="invit-q">' + esc(s.date_prevue ? fmtQuand(s.date_prevue) : 'Date à fixer') + '</div>' +
     (s.etat === 'vote' ? '' : '<p>' + esc(principe2) + '</p>') + '</div>';
@@ -2349,7 +2349,7 @@ async function ecranSoiree(id) {
   const orgaTV = true;   // sur l'écran noir, celui qui tient la télécommande peut dévoiler et ouvrir le vote
   if (s.etat === 'propositions' && s.films_secrets && !s.devoile) {
     const manquent = D.parts.filter(pid => s.formule === 'trois_films' ? pid === s.proposeur_id && D.props.length < 3 : !D.props.some(p => p.profil_id === pid));
-    h += '<h2 class="ecran-h">' + D.props.length + ' films secrets</h2><div class="tv-grid">' + D.props.map(p => '<div class="poster tv-tile ecran-secret"><span>?</span><div class="t">' + av(profil(p.profil_id)) + '</div></div>').join('') + '</div>' +
+    h += '<h2 class="ecran-h">' + D.props.length + ' films incognito</h2><div class="tv-grid">' + D.props.map(p => '<div class="poster tv-tile ecran-secret"><span>?</span><div class="t">' + av(profil(p.profil_id)) + '</div></div>').join('') + '</div>' +
       (manquent.length ? '<p class="ecran-att">On attend ' + manquent.map(id => av(profil(id)) + ' ' + esc(profil(id).nom)).join(', ') + '</p>' : '') +
       (orgaTV && D.props.length > 1 ? '<button class="btn red tv-tile ecran-ba" data-act="devoiler">Dévoiler les films</button>' : '');
   } else if (s.etat === 'propositions' && s.films_secrets) {
