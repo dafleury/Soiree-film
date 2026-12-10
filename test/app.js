@@ -262,6 +262,7 @@ window.addEventListener('popstate', () => {
     if (S.apresPop) { const g = S.apresPop; S.apresPop = null; setTimeout(g, 0); }
     return;
   }
+  if (S.choixProfil && !S.modalOpen) { S.choixProfil = false; if (S.meAvant) { S.me = S.meAvant; S.meAvant = null; startApp(); } return; }
   if (S.modalOpen) closeModal(true); if (S.apresPop) { const g = S.apresPop; S.apresPop = null; setTimeout(g, 0); } });
 
 /* ---------- Démarrage ---------- */
@@ -2860,7 +2861,7 @@ async function ecranSoiree(id) {
     if (S.revRejouer) { deja = false; S.revRejouer = false; }
     const fin = (r.final && r.final.length ? r.final : [{ id: null, points: null, rang: 1, tmdb_id: s.gagnant_tmdb, profil_id: s.gagnant_profil }]).slice(0, 5);
     const n = fin.length, pas = 1.4, dl = i => (n - 1 - i) * pas + .4;   // le dernier d'abord, le gagnant en dernier
-    h += '<div class="podium' + (deja ? ' deja' : '') + '"><div class="pod-affs">' + fin.map((c, i) => { const g = S.films[c.tmdb_id] || {};
+    h += '<div class="tv-podium' + (deja ? ' deja' : '') + '"><div class="pod-affs">' + fin.map((c, i) => { const g = S.films[c.tmdb_id] || {};
       return '<div class="pod' + (i === 0 ? ' p1' : '') + '" style="animation-delay:' + dl(i) + 's">' + poster(g.affiche, i === 0 ? 'w500' : 'w342') +
         '<div class="pod-t"><b>' + (i === 0 ? 'Le film du soir' : (c.rang || i + 1) + (c.rang === 1 ? 'er' : 'e')) + (c.points != null ? ' · ' + c.points + ' pts' : '') + '</b><span>' + esc(g.titre || '') + '</span><small>' + esc(profil(c.profil_id).nom.replace(/_test$/, '')) + '</small></div></div>'; }).join('') + '</div>' +
       '<div class="pod-info" style="animation-delay:' + (dl(0) + 1) + 's"><h2>' + esc(f.titre) + '</h2><p>' + (r.impose ? 'imposé par ' : 'proposé par ') + esc(profil(s.gagnant_profil).nom.replace(/_test$/, '')) + (departageTxt(r) ? ' · ' + departageTxt(r) : '') + '</p>' +
@@ -4053,13 +4054,14 @@ async function majEtat(filtre, patch) {
 const ACT = {
   fond: () => {},
   fermer: () => closeModal(),
-  choisir: el => { S.me = profil(el.dataset.id); store.set('sf_me', S.me.id); startApp(); },
+  choisir: el => { S.choixProfil = false; S.meAvant = null; S.me = profil(el.dataset.id); store.set('sf_me', S.me.id); startApp(); },
   'nouveau-profil': () => modalProfil(null),
   'editer-profil': el => modalProfil(el.dataset.id),
   couleur: el => { S.edition.couleur = el.dataset.k; document.querySelectorAll('.colors button').forEach(b => b.classList.toggle('on', b === el)); },
   'sauver-profil': sauverProfil,
   'archiver-profil': archiverProfil,
-  profils: () => { S.me = null; store.set('sf_me', ''); showProfils(); },
+  // changer de profil : l'ancien reste actif tant qu'on n'en a pas choisi un autre ; le retour arrière y revient
+  profils: () => { S.meAvant = S.me; S.choixProfil = true; try { history.pushState({ p: 1 }, ''); } catch (e) { /* rien */ } showProfils(); },
   reglages: () => go('reglages'),
   tab: el => go(el.dataset.k),
   filtre: el => { S.filtre = el.dataset.k; drawListe(); },
