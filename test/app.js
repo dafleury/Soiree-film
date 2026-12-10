@@ -4,7 +4,7 @@ const CFG = {
   tmdbKey: '3cec9c1b5efd8809678b1f5f99a4329a',
   supaUrl: 'https://uulxfdsyxdkrjntndpql.supabase.co',
   supaKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV1bHhmZHN5eGRrcmpudG5kcHFsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2NjQ4MzQsImV4cCI6MjExMjI0MDgzNH0.bQaPva7OjIATJJOIIDeERVTkCxc9tXyvL-0v3aAtq6Q',
-  vapid: 'BJmXzM5Er1pYSQ8-vKxNZ-cIwa7W_hwdoz48vmDrR28mJ8GuJn8jZMQFMPlBYdz-FDIsGjqyLrsRNn8aC_SAClM'
+  vapid: 'BBivTcUduRN7GEk4OoJ6fRp1cePzxfZMropWcfZlhQmtjeRvAnIpJ0VZSfvRV974mVRFHAB6uk-YQmzXY4JaOBU'
 };
 const TEST = /\/test\//.test(location.pathname);
 const TF = TEST ? '&test=is.true' : '&test=is.false';
@@ -332,7 +332,7 @@ async function startApp() {
   if (s || f || t || c || iid) { history.replaceState(null, '', location.pathname); ['s', 'f', 't', 'c', 'i'].forEach(k => PARAMS.delete(k)); }
   if (s) { S.proposerDirect = s; openSoiree(s); }
   else { go(S.tab === 'soiree' ? 'accueil' : S.tab); if (f) openFilm(f); if (t) openSerie(t); if (c) openSortie(c); if (iid) openIdee(iid); }
-  veille();
+  veille(); verifierAbonnementPush();
   clearInterval(S.timers.veille);
   S.timers.veille = setInterval(veille, 20000);
 }
@@ -2945,6 +2945,18 @@ async function renderReglages() {
       (p.logo_path ? '<img class="logo" src="' + IMG + 'w92' + esc(p.logo_path) + '" alt="">' : '') + esc(p.provider_name) + '</label>').join('');
   } catch (e) { $('#abos').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
+// Clé de notification changée : on refait l'abonnement de ce téléphone avec la nouvelle clé, sans rien demander
+async function verifierAbonnementPush() {
+  try {
+    if (!S.me || !('serviceWorker' in navigator) || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+    const cle = sub && sub.options && sub.options.applicationServerKey ? btoa(String.fromCharCode(...new Uint8Array(sub.options.applicationServerKey))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : null;
+    if (sub && cle === CFG.vapid) { const j = sub.toJSON(); await DB.ups('push_abonnements', [{ endpoint: j.endpoint, profil_id: S.me.id, abonnement: j }], 'endpoint'); return; }
+    if (sub) { await DB.del('push_abonnements', 'endpoint=eq.' + enc(sub.endpoint)).catch(() => {}); await sub.unsubscribe(); }
+    const n = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToUint8(CFG.vapid) }), j = n.toJSON();
+    await DB.ups('push_abonnements', [{ endpoint: j.endpoint, profil_id: S.me.id, abonnement: j }], 'endpoint');
+  } catch (e) { console.warn('abonnement push', e); }
+}
 async function majPushZone() {
   const z = $('#push-zone'); if (!z) return;
   try {
@@ -3103,7 +3115,7 @@ async function devenir(id) {
   stripTest(); closeModal();
   await chargerMesIds();
   if (S.tab === 'soiree') majSoiree(true); else go(S.tab);
-  veille(); toast('Tu es ' + p.nom);
+  veille(); verifierAbonnementPush(); toast('Tu es ' + p.nom);
 }
 async function archiverProfil() {
   try { await DB.upd('profils', 'id=eq.' + S.edition.id, { actif: false }); profil(S.edition.id).actif = false; closeModal(); renderReglages(); } catch (e) { erreur(e); }

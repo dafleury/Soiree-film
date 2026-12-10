@@ -4,7 +4,7 @@ import webpush from 'web-push';
 const SUPA = 'https://uulxfdsyxdkrjntndpql.supabase.co/rest/v1/';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV1bHhmZHN5eGRrcmpudG5kcHFsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2NjQ4MzQsImV4cCI6MjExMjI0MDgzNH0.bQaPva7OjIATJJOIIDeERVTkCxc9tXyvL-0v3aAtq6Q';
 const TMDB_KEY = '3cec9c1b5efd8809678b1f5f99a4329a';
-const VAPID_PUBLIC = 'BJmXzM5Er1pYSQ8-vKxNZ-cIwa7W_hwdoz48vmDrR28mJ8GuJn8jZMQFMPlBYdz-FDIsGjqyLrsRNn8aC_SAClM';
+const VAPID_PUBLIC = 'BBivTcUduRN7GEk4OoJ6fRp1cePzxfZMropWcfZlhQmtjeRvAnIpJ0VZSfvRV974mVRFHAB6uk-YQmzXY4JaOBU';
 const MODE = process.env.MODE || 'envoi';
 
 async function db(method, path, body, prefer) {
@@ -58,7 +58,7 @@ async function envoyer() {
         await webpush.sendNotification(s.abonnement, JSON.stringify({ titre: n.titre, corps: n.corps, url: n.url, tag: 'n' + n.id }), { TTL: 86400 });
         ok++;
       } catch (e) {
-        if (e.statusCode === 404 || e.statusCode === 410) await db('DELETE', 'push_abonnements?endpoint=eq.' + encodeURIComponent(s.endpoint));
+        if ([400, 403, 404, 410].includes(e.statusCode)) await db('DELETE', 'push_abonnements?endpoint=eq.' + encodeURIComponent(s.endpoint));
         else console.log('Échec envoi', e.statusCode || e.message);
       }
     }
