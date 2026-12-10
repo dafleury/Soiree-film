@@ -374,8 +374,41 @@ async function chargerMesActions(ids) {
   S.dejaProp = new Set(p.map(x => x.soiree_id)); S.dejaVote = new Set(v.map(x => x.soiree_id + ':' + x.tour));
 }
 /* ---------- Veille : soirées, confirmations et notes ---------- */
+// Cloche : les notifications envoyées ces 30 derniers jours restent consultables, pastille pour les non lues
+const cleNotifVu = () => 'sf_notif_vu_' + S.me.id;
+async function chargerNotifs() {
+  const depuis = new Date(Date.now() - 30 * 86400000).toISOString();
+  const l = await DB.sel('notifications', 'profil_id=eq.' + S.me.id + '&envoye_le=not.is.null&envoyer_apres=gte.' + depuis + '&order=envoyer_apres.desc&limit=100');
+  S.notifs = l;
+  const vu = store.get(cleNotifVu()) || '';
+  const n = l.filter(x => x.envoyer_apres > vu).length, el = $('#notif-n');
+  if (el) { el.hidden = !n; el.textContent = n > 9 ? '9+' : n; }
+  return l;
+}
+function quandNotif(d) {
+  const m = Math.round((Date.now() - new Date(d)) / 60000);
+  return m < 60 ? 'il y a ' + Math.max(1, m) + ' min' : m < 1440 ? 'il y a ' + Math.round(m / 60) + ' h' : m < 2880 ? 'hier' : 'il y a ' + Math.round(m / 1440) + ' j';
+}
+async function modalNotifs() {
+  openModal('<h2>Notifications</h2><div id="notif-l"><div class="loader">…</div></div>');
+  try {
+    const l = await chargerNotifs(), vu = store.get(cleNotifVu()) || '';
+    if (l.length) store.set(cleNotifVu(), l[0].envoyer_apres);
+    const el = $('#notif-n'); if (el) el.hidden = true;
+    const z = $('#notif-l'); if (!z) return;
+    z.innerHTML = l.length ? '<div class="notif-l">' + l.map(x => '<button class="notif' + (x.envoyer_apres > vu ? ' nv' : '') + '" data-act="notif-ouvrir" data-u="' + esc(x.url || '') + '"><b>' + esc(x.titre) + '</b><span class="q">' + quandNotif(x.envoyer_apres) + '</span>' + (x.corps ? '<p>' + esc(x.corps) + '</p>' : '') + '</button>').join('') + '</div>'
+      : '<p class="muted">Aucune notification ces 30 derniers jours.</p>';
+  } catch (e) { erreur(e); }
+}
+function ouvrirLienNotif(u) {
+  const q = new URLSearchParams(String(u || '').replace(/^[^?]*\?/, ''));
+  const s = q.get('s'), f = q.get('f'), t = q.get('t'), c = q.get('c'), i = q.get('i');
+  const faire = () => s ? openSoiree(s) : f ? openFilm(+f) : t ? openSerie(+t) : c ? openSortie(c) : i ? openIdee(i) : null;
+  if (S.modalOpen) { S.apresFermeture = faire; closeModal(); } else faire();
+}
 async function veille() {
   if (!S.me) return;
+  chargerNotifs().catch(() => {});
   try {
     const [r, idees] = await Promise.all([DB.sel('participants', 'profil_id=eq.' + S.me.id + '&select=soiree_id,statut,soirees(*)'), chargerIdees()]);
     const mes = r.filter(x => x.soirees && (TEST || !x.soirees.test));
@@ -2177,12 +2210,13 @@ async function modalFaceAFace(autre) {
 async function renderStats() {
   app.innerHTML = '<div class="loader">Calcul des statistiques…</div>';
   try {
-    const soirees = await DB.sel('soirees', 'etat=eq.terminee&order=cree_le.desc' + TF);
+    // les soirées dont le résultat est connu comptent dès le vote dépouillé (pas seulement une fois « terminées »)
+    const soirees = await DB.sel('soirees', 'etat=in.(resultat,en_cours,terminee)&order=cree_le.desc' + TF);
     const ids = soirees.map(s => s.id);
     const [props, votes, notes] = ids.length ? await Promise.all([
       DB.sel('propositions', 'soiree_id=in.(' + ids.join(',') + ')'), DB.sel('votes', 'soiree_id=in.(' + ids.join(',') + ')'), DB.sel('notes', 'soiree_id=in.(' + ids.join(',') + ')')]) : [[], [], []];
     if (S.tab !== 'stats') return;
-    await filmsEnCache(notes.map(n => n.tmdb_id));
+    await filmsEnCache(notes.map(n => n.tmdb_id).concat(soirees.map(s => s.gagnant_tmdb).filter(Boolean), props.map(p => p.tmdb_id)));
     const votees = soirees.filter(s => ['un_chacun', 'trois_films'].includes(s.formule));
     const pers = {};
     const P = id => pers[id] || (pers[id] = { props: 0, wins: 0, notesDonnees: [], notesRecues: [] });
@@ -2212,8 +2246,27 @@ async function renderStats() {
     const plat = {};
     soirees.forEach(s => { const f = S.films[s.gagnant_tmdb]; const st = f && statut(f); if (st && st.provs[0]) plat[st.provs[0].n] = (plat[st.provs[0].n] || 0) + 1; });
     const maxPlat = Math.max(1, ...Object.values(plat));
+    // Nos soirées : bilan d'ensemble et historique
+    const avecRes = soirees.filter(s => s.gagnant_tmdb);
+    const revotes = votees.filter(s => (s.resultat && s.resultat.tours || []).length > 1).length;
+    const departages = votees.filter(s => s.resultat && (s.resultat.tirage || s.resultat.critere)).length;
+    const nbProps = {}; props.filter(p => votees.some(s => s.id === p.soiree_id)).forEach(p => { nbProps[p.profil_id] = (nbProps[p.profil_id] || 0) + 1; });
+    const perdus = {}; props.forEach(p => { const s = votees.find(x => x.id === p.soiree_id); if (s && s.gagnant_tmdb && s.gagnant_tmdb !== p.tmdb_id) perdus[p.tmdb_id] = (perdus[p.tmdb_id] || 0) + 1; });
+    const perdants = Object.entries(perdus).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const genres = {}; avecRes.forEach(s => String((S.films[s.gagnant_tmdb] || {}).genres || '').split(/,\s*/).filter(Boolean).forEach(g => { genres[g] = (genres[g] || 0) + 1; }));
+    const topG = Object.entries(genres).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const chiffre = (n, t) => '<div class="chiffre"><b>' + n + '</b><span>' + t + '</span></div>';
+    const quand = s => fmtJour(s.date_prevue || s.cree_le);
+    const nosSoirees = '<div class="sec"><h3>Nos soirées</h3><div class="chiffres">' + chiffre(avecRes.length, 'films choisis ensemble') + chiffre(votees.length, 'soirées avec vote') + chiffre(revotes, 'revotes') + chiffre(departages, 'départages') + '</div>' +
+      (Object.keys(nbProps).length ? '<p class="small" style="margin-top:10px">Propositions : ' + Object.entries(nbProps).sort((a, b) => b[1] - a[1]).map(([id, n]) => esc(profil(id).nom.replace(/_test$/, '')) + ' ' + n).join(' · ') + '</p>' : '') +
+      (topG.length ? '<p class="small">Genres gagnants : ' + topG.map(([g, n]) => esc(g) + ' (' + n + ')').join(' · ') + '</p>' : '') +
+      (perdants.length ? '<p class="small">Toujours placés, jamais gagnants : ' + perdants.map(([id, n]) => esc((S.films[id] || {}).titre || '?') + ' (' + n + ' fois)').join(' · ') + '</p>' : '') +
+      (avecRes.length ? '<div class="stack" style="margin-top:12px">' + avecRes.slice(0, 15).map(s => { const f = S.films[s.gagnant_tmdb] || {}, r = s.resultat || {}, fin = (r.final || []);
+        const autres = fin.slice(1, 4).map(c => esc((S.films[c.tmdb_id] || {}).titre || '?') + ' (' + c.points + ' pts)').join(' · ');
+        return '<button class="hist" data-act="ouvrir-soiree" data-id="' + s.id + '">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre || '…') + '</b><br><span class="small muted">' + esc(quand(s)) + ' · ' + (r.impose ? 'imposé par ' : 'proposé par ') + esc(profil(s.gagnant_profil).nom.replace(/_test$/, '')) +
+          (fin[0] && fin[0].points != null ? ' · ' + fin[0].points + ' pts' : '') + (departageTxt(r) ? ' · ' + departageTxt(r) : '') + '</span>' + (autres ? '<br><span class="small muted">Ensuite : ' + autres + '</span>' : '') + '</span></button>'; }).join('') + '</div>' : '') + '</div>';
     app.innerHTML = '<div class="row titre-ret"><h1>Statistiques</h1></div>' +
-      '<p class="small muted">' + soirees.length + ' soirées terminées, dont ' + votees.length + ' avec vote.</p>' +
+      '<p class="small muted">' + avecRes.length + (avecRes.length > 1 ? ' soirées' : ' soirée') + ' avec un film choisi, dont ' + votees.length + ' avec vote.</p>' + nosSoirees +
       '<div id="nos-gouts"><div class="loader">…</div></div>' +
       '<div class="sec"><h3>Par personne</h3><div class="scroll"><table class="tab"><thead><tr><th>Qui</th><th>Victoires</th><th>Réussite</th><th>Note donnée</th><th>Ses films notés</th></tr></thead><tbody>' +
       lignes.map(([id, x]) => '<tr><td>' + av(profil(id)) + ' ' + esc(profil(id).nom) + '</td><td>' + x.wins + '</td><td>' + (x.props ? Math.round(100 * x.wins / x.props) + ' %' : '–') +
@@ -3167,7 +3220,7 @@ async function majPushZone() {
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();
     z.innerHTML = sub && Notification.permission === 'granted'
-      ? '<p>Notifications activées sur ce téléphone pour ' + esc(S.me.nom) + '.</p><button class="btn ghost" data-act="push-off">Désactiver</button>'
+      ? '<p>Notifications activées sur ce téléphone pour ' + esc(S.me.nom) + '.</p><div class="row"><button class="btn" data-act="push-test">M\'envoyer une notification d\'essai</button><button class="btn ghost" data-act="push-off">Désactiver</button></div>'
       : Notification.permission === 'denied' ? '<p class="muted">Les notifications sont bloquées pour ce site : autorise-les dans les paramètres de Chrome (cadenas à gauche de l\'adresse).</p>'
         : '<button class="btn red" data-act="push-on">Activer les notifications</button>';
   } catch (e) { z.innerHTML = '<p class="muted">Notifications indisponibles ici.</p>'; }
@@ -4258,6 +4311,10 @@ const ACT = {
   'ba-lancer': () => { const D = S.ecranD; const l = (D.s.etat === 'propositions' ? D.props : candidatsDe(D)).map(p => S.films[p.tmdb_id]).filter(Boolean); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } lancerBA(l); },
   'tv-depouiller': () => { const D = S.ecranD; if (D) depouiller(D.s.id, true); },
   'rev-rejouer': () => { S.revRejouer = true; S.ecranSig = ''; ecranMaj(); },
+  notifs: () => modalNotifs(),
+  // essai : réabonne ce téléphone puis met une notification dans la file (le robot l'envoie dans la minute)
+  'push-test': async () => { try { await verifierAbonnementPush(); await DB.ins('notifications', [{ profil_id: S.me.id, type: 'soirees', titre: 'Essai réussi', corps: 'Les notifications de Soirée films arrivent bien sur ce téléphone.', url: null }]); toast('Envoyée : elle doit arriver d\'ici une à deux minutes'); } catch (e) { erreur(e); } },
+  'notif-ouvrir': el => ouvrirLienNotif(el.dataset.u),
   'ba-gagnant': () => lancerBA([S.films[S.ecranD.s.gagnant_tmdb]]),
   'ba-suiv': () => baAller(1),
   'ba-prec': () => baAller(-1),

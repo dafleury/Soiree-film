@@ -764,6 +764,10 @@ body.tv #platv .sec h3{font-size:2.2vh;letter-spacing:.2vh;margin:1vh 0 .6vh;opa
 body.tv #platv .rangee .poster .t{font-size:2.4vh}
 body.tv #pn-qui{margin-bottom:1vh}body.tv #pn-qui .qui{font-size:2vh}
 body.tv #pn-qui+.crit-type{margin-bottom:1.5vh}
+.cloche{position:relative}.pastille{position:absolute;top:2px;right:0;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;line-height:17px;text-align:center}
+.notif-l{display:flex;flex-direction:column;gap:0}.notif{display:grid;grid-template-columns:1fr auto;gap:4px 10px;text-align:left;padding:12px 4px;border-bottom:1px solid var(--line);background:none;width:100%}
+.notif b{font-size:15px}.notif .q{font-size:12px;opacity:.6;white-space:nowrap}.notif p{grid-column:1/-1;margin:0;font-size:14px;opacity:.85}.notif.nv b::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:6px;vertical-align:middle}
+.chiffres{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.chiffre{display:flex;flex-direction:column;align-items:center;text-align:center;padding:10px 4px;border:2px solid var(--ink)}.chiffre b{font-family:Oswald,sans-serif;font-size:28px;line-height:1}.chiffre span{font-size:11px;margin-top:4px}
 </style>
 </head>
 <body>
@@ -771,6 +775,7 @@ body.tv #pn-qui+.crit-type{margin-bottom:1.5vh}
   <h1>Soirée <span>films</span></h1>
   <span id="ver" class="ver"></span>
   <button class="hd-ic" data-act="ecran-noir" title="Grand écran (vidéoprojecteur)" aria-label="Grand écran"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="12" rx="1"/><path d="M8.5 20h7M12 16.5V20"/></svg></button>
+  <button class="hd-ic cloche" data-act="notifs" title="Notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span id="notif-n" class="pastille" hidden></span></button>
   <button class="hd-ic" data-act="tab" data-k="stats" title="Statistiques" aria-label="Statistiques"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M7 16.5v-5M12 16.5V7M17 16.5v-8"/></svg></button>
   <div id="test-strip" class="ts"></div>
   <button class="chip-me" style="flex:none" data-act="profils" id="me-chip" aria-label="Changer de profil"></button>
@@ -789,7 +794,7 @@ body.tv #pn-qui+.crit-type{margin-bottom:1.5vh}
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1796938651"></script>
-<script src="app.js?v=1796938651"></script>
+<script src="logic.js?v=1796939061"></script>
+<script src="app.js?v=1796939061"></script>
 </body>
 </html>

@@ -643,6 +643,9 @@ body.tv .tv-tile.poster .avs{position:absolute;top:6px;right:6px;display:flex;fl
 .fe-col{display:flex;flex-direction:column;gap:16px;align-items:stretch}.fe-col>.aff{width:calc(62vh * 2 / 3)!important;height:62vh!important;max-height:none;aspect-ratio:auto}.fe-col>.aff img{width:100%;height:100%;object-fit:cover}.fe-col .btn{font-size:22px;min-height:58px}.fe-sansba{text-align:center;opacity:.6;font-size:18px;padding:16px 0}
 .fe-info{overflow:hidden;max-height:76vh}.fe-info h2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .tv-q{display:flex;gap:12px;align-items:center;margin:4px 0 10px}.tv-q-b{font-size:16px;opacity:.8}#tv-q{flex:1;max-width:520px;font-size:22px;padding:10px 14px;background:#1b1917;color:#f1e9dc;border:2px solid #f1e9dc}
+.cf-l{display:grid;grid-template-columns:54px 1fr auto;gap:10px;align-items:center;border-bottom:1px solid var(--line,#ddd);padding-bottom:8px}.cf-l .aff{width:54px;height:81px}.cf-t{display:flex;flex-direction:column;gap:2px;min-width:0}.cf-t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cf-s{display:flex;gap:0;margin-top:2px}.cf-s button{font-size:22px;padding:0 3px;min-width:0}.cf-b{display:flex;flex-direction:column;gap:6px}.cf-b .btn{min-width:44px;padding:6px 10px}
+.tt-interdit{opacity:.38;filter:grayscale(1);cursor:not-allowed}.tt-interdit small{display:block;font-weight:600;text-transform:none;letter-spacing:0}
+.studio-t{display:flex;align-items:center;gap:14px}.studio-t img{max-height:48px;max-width:140px;background:#fff;padding:6px;border-radius:6px}.studio-t h2{margin:0}
 .n-vide{opacity:.2}.nn{white-space:nowrap;color:var(--red)}
 .faf-t{display:grid;grid-template-columns:1fr 110px 1fr;font-size:13px;font-weight:600;margin:10px 0 4px;text-align:center}
 .faf{display:grid;grid-template-columns:1fr 110px 1fr;align-items:center;gap:6px}.faf-n{text-align:center;color:var(--red);font-size:16px;white-space:nowrap}.faf-m{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;text-align:center}.faf-m .aff{width:84px;height:126px}
@@ -735,6 +738,7 @@ body.tv .tv-art:focus{border-color:var(--red);transform:scale(1.06)}
 .sheet.fiche-ecran .fe-resume{height:calc(2.7vh * 1.45 * 6);-webkit-line-clamp:6!important;margin:0 0 2vh!important}
 .sheet.fiche-ecran .fe-petit .fe-meta,.sheet.fiche-ecran .fe-petit .fe-gens,.sheet.fiche-ecran .fe-petit .fe-recomp,.sheet.fiche-ecran .fe-petit .fe-ou{font-size:2vh!important;margin-bottom:.8vh!important;opacity:.85}
 .sheet.fiche-ecran .fe-petit .fe-ou img{width:3.4vh;height:3.4vh}
+.bareme-ch{display:flex;align-items:center;gap:14px;margin-top:12px}.bareme-ch label{display:flex;align-items:center;gap:6px;font-weight:700;padding:6px 12px;border:2px solid var(--ink)}.bareme-ch input{margin:0}
 /* Grand écran : révélation du résultat, les affiches se déplient une à une (le dernier d'abord, le gagnant en dernier) */
 .tv-podium{display:flex;gap:4vh;align-items:flex-end;margin-top:2vh}
 .pod-affs{display:flex;gap:2.4vh;align-items:flex-end;flex:none}
@@ -760,6 +764,10 @@ body.tv #platv .sec h3{font-size:2.2vh;letter-spacing:.2vh;margin:1vh 0 .6vh;opa
 body.tv #platv .rangee .poster .t{font-size:2.4vh}
 body.tv #pn-qui{margin-bottom:1vh}body.tv #pn-qui .qui{font-size:2vh}
 body.tv #pn-qui+.crit-type{margin-bottom:1.5vh}
+.cloche{position:relative}.pastille{position:absolute;top:2px;right:0;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;line-height:17px;text-align:center}
+.notif-l{display:flex;flex-direction:column;gap:0}.notif{display:grid;grid-template-columns:1fr auto;gap:4px 10px;text-align:left;padding:12px 4px;border-bottom:1px solid var(--line);background:none;width:100%}
+.notif b{font-size:15px}.notif .q{font-size:12px;opacity:.6;white-space:nowrap}.notif p{grid-column:1/-1;margin:0;font-size:14px;opacity:.85}.notif.nv b::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:6px;vertical-align:middle}
+.chiffres{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.chiffre{display:flex;flex-direction:column;align-items:center;text-align:center;padding:10px 4px;border:2px solid var(--ink)}.chiffre b{font-family:Oswald,sans-serif;font-size:28px;line-height:1}.chiffre span{font-size:11px;margin-top:4px}
 </style>
 </head>
 <body>
@@ -767,6 +775,7 @@ body.tv #pn-qui+.crit-type{margin-bottom:1.5vh}
   <h1>Soirée <span>films</span></h1>
   <span id="ver" class="ver"></span>
   <button class="hd-ic" data-act="ecran-noir" title="Grand écran (vidéoprojecteur)" aria-label="Grand écran"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="12" rx="1"/><path d="M8.5 20h7M12 16.5V20"/></svg></button>
+  <button class="hd-ic cloche" data-act="notifs" title="Notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span id="notif-n" class="pastille" hidden></span></button>
   <button class="hd-ic" data-act="tab" data-k="stats" title="Statistiques" aria-label="Statistiques"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M7 16.5v-5M12 16.5V7M17 16.5v-8"/></svg></button>
   <div id="test-strip" class="ts"></div>
   <button class="chip-me" style="flex:none" data-act="profils" id="me-chip" aria-label="Changer de profil"></button>
@@ -785,7 +794,7 @@ body.tv #pn-qui+.crit-type{margin-bottom:1.5vh}
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1796938651"></script>
-<script src="app.js?v=1796938651"></script>
+<script src="logic.js?v=1796939061"></script>
+<script src="app.js?v=1796939061"></script>
 </body>
 </html>

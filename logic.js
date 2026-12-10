@@ -13,8 +13,10 @@ const Logic = (() => {
   }
 
   // Points à distribuer : 3, 2, 1 (moins s'il y a moins de films éligibles)
-  function bareme(nbEligibles) {
-    return [3, 2, 1].slice(0, Math.min(3, nbEligibles));
+  // max = 3 (barème 3-2-1) ou 2 (barème 2-1, choisi dans les options de la soirée)
+  function bareme(nbEligibles, max) {
+    const m = max === 2 ? 2 : 3;
+    return [3, 2, 1].slice(3 - m).slice(0, Math.min(m, nbEligibles));
   }
 
   // Votants qui ont effectivement quelque chose à départager
@@ -45,14 +47,37 @@ const Logic = (() => {
 
   // Suite à donner après un tour :
   //  - gagnant unique → fin
-  //  - égalité → revote entre ex-aequo
-  //  - égalité qui ne départage plus rien (même liste qu'au tour précédent, dès le 2e tour) → tirage au sort
-  function suite(tour, candidatIds, res, hasard = Math.random) {
+  //  - égalité au 1er tour → un seul revote entre ex-aequo
+  //  - encore égalité ensuite → on départage sans revoter (voir departager)
+  function suite(tour, candidatIds, res, hasard = Math.random, votes = []) {
     if (!res.egalite) return { type: 'gagnant', id: res.premiers[0], tirage: false };
-    const progres = res.premiers.length < candidatIds.length;
-    if (tour === 1 || progres) return { type: 'revote', candidats: res.premiers };
-    const id = res.premiers[Math.floor(hasard() * res.premiers.length)];
-    return { type: 'gagnant', id, tirage: true };
+    if (tour === 1 && res.premiers.length > 1) return { type: 'revote', candidats: res.premiers };
+    const d = departager(res.premiers, votes, hasard);
+    return { type: 'gagnant', id: d.id, tirage: d.critere === 'tirage', critere: d.critere };
+  }
+
+  // Départage des ex-aequo, dans l'ordre : le plus de votants (tous tours), le plus de premiers choix,
+  // le plus de points au 1er tour, et seulement en dernier recours le tirage au sort
+  function departager(ids, votes, hasard = Math.random) {
+    const votants = {}, premiers = {}, pts1 = {};
+    ids.forEach(id => { votants[id] = new Set(); premiers[id] = 0; pts1[id] = 0; });
+    const maxBulletin = {};
+    votes.forEach(v => { const k = v.tour + '|' + v.votant_id; maxBulletin[k] = Math.max(maxBulletin[k] || 0, v.points); });
+    votes.forEach(v => {
+      if (!(v.proposition_id in votants) || !v.points) return;
+      votants[v.proposition_id].add(v.votant_id);
+      if (v.points === maxBulletin[v.tour + '|' + v.votant_id]) premiers[v.proposition_id]++;
+      if (v.tour === 1) pts1[v.proposition_id] += v.points;
+    });
+    const criteres = [['votants', id => votants[id].size], ['premiers', id => premiers[id]], ['points1', id => pts1[id]]];
+    let reste = ids.slice();
+    for (const [nom, f] of criteres) {
+      const max = Math.max(...reste.map(f));
+      const garde = reste.filter(id => f(id) === max);
+      if (garde.length === 1) return { id: garde[0], critere: nom };
+      reste = garde;
+    }
+    return { id: reste[Math.floor(hasard() * reste.length)], critere: 'tirage' };
   }
 
   // Classement final : gagnant en tête, puis les autres selon leurs points du 1er tour
@@ -73,6 +98,6 @@ const Logic = (() => {
     });
   }
 
-  return { votants, eligibles, bareme, votantsAttendus, propositionsCompletes, depouiller, suite, classementFinal };
+  return { votants, eligibles, bareme, votantsAttendus, propositionsCompletes, depouiller, suite, departager, classementFinal };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;
