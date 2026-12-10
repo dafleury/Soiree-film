@@ -657,16 +657,9 @@ body.tv .tv-tile.poster .avs{position:absolute;top:6px;right:6px;display:flex;fl
 .sheet.fiche-ecran .fe-resume{font-size:2.7vh!important;-webkit-line-clamp:5!important;margin:1.5vh 0!important}
 .sheet.fiche-ecran .fe-aide{font-size:2vh!important}.sheet.fiche-ecran .fe-nav{font-size:9vh!important}
 .sheet.fiche-ecran>.close,.sheet.fiche-ecran .sheet-x{top:2vh!important;right:2vh!important}
-/* bouton bande-annonce façon affiche des années 50 : bandeau rouge, double filet crème, coins découpés comme un ticket */
-.sheet.fiche-ecran .fe-col .fe-ba{align-self:center;width:78%;min-height:0!important;height:7.5vh;padding:0 1.5vh!important;display:flex;align-items:center;justify-content:center;gap:1.6vh;
-  background:var(--red);color:#f3e9d6;border:0;box-shadow:inset 0 0 0 .45vh #f3e9d6,inset 0 0 0 .8vh var(--red),inset 0 0 0 1vh #f3e9d6;
-  -webkit-mask:radial-gradient(circle 1.4vh at 0 0,#0000 98%,#000) top left,radial-gradient(circle 1.4vh at 100% 0,#0000 98%,#000) top right,radial-gradient(circle 1.4vh at 0 100%,#0000 98%,#000) bottom left,radial-gradient(circle 1.4vh at 100% 100%,#0000 98%,#000) bottom right;
-  -webkit-mask-size:51% 51%;-webkit-mask-repeat:no-repeat;mask:radial-gradient(circle 1.4vh at 0 0,#0000 98%,#000) top left,radial-gradient(circle 1.4vh at 100% 0,#0000 98%,#000) top right,radial-gradient(circle 1.4vh at 0 100%,#0000 98%,#000) bottom left,radial-gradient(circle 1.4vh at 100% 100%,#0000 98%,#000) bottom right;mask-size:51% 51%;mask-repeat:no-repeat;
-  transform:rotate(-1.5deg);transition:transform .15s}
-.fe-ba-t{display:flex;flex-direction:column;align-items:center;line-height:1;font-family:Oswald,sans-serif;text-transform:uppercase;font-weight:700;font-size:2.7vh;letter-spacing:.35vh}
-.fe-ba-t small{font-family:Georgia,serif;font-style:italic;text-transform:none;font-weight:400;font-size:1.7vh;letter-spacing:.05vh;margin-bottom:.3vh}
-.fe-ba-s{font-size:2vh;opacity:.9}
-.sheet.fiche-ecran .fe-col .fe-ba:focus,.sheet.fiche-ecran .fe-col .fe-ba:hover{transform:rotate(-1.5deg) scale(1.06);background:#f3e9d6;color:var(--red);box-shadow:inset 0 0 0 .45vh var(--red),inset 0 0 0 .8vh #f3e9d6,inset 0 0 0 1vh var(--red);outline:none}
+/* bouton bande-annonce : sobre, fin et petit */
+.sheet.fiche-ecran .fe-col .btn.fe-ba{align-self:center;width:auto;min-height:0;padding:.9vh 2.6vh;font-size:2.2vh;border-width:2px;letter-spacing:.02em}
+.sheet.fiche-ecran .fe-col .btn.fe-ba:focus{transform:scale(1.06);box-shadow:0 0 0 3px #F0E9DC}
 /* Grand écran : bandeau fixe (titre, écrans, rechercher) ; affiches plus petites pour voir deux rangées */
 body.tv main{overflow:visible;overflow-x:clip}
 body.tv .tv-top{position:sticky;top:0;z-index:30;background:var(--bg);margin:-32px -48px 14px;padding:1.6vh 48px;border-bottom:2px solid var(--line)}
@@ -690,6 +683,32 @@ body.tv .qui{font-size:2.2vh}body.tv .qui button{padding:.4vh 1.4vh .4vh .4vh;bo
 body.tv #crit-res-t{margin-top:1vh}body.tv .tv-top+*{margin-top:1.6vh}
 body.tv .tv-top .tv-q-x{padding:1vh 1.6vh}
 body.tv #tv-q::-webkit-search-cancel-button{display:none}
+/* Grand écran : affiches du Vidéoclub plus grandes (une seule ligne), flèches de défilement, transitions */
+body.tv .tv-ligne{grid-auto-columns:27vh;scroll-behavior:smooth}
+body.tv main{max-width:none!important}body.tv .crit-tv .crit-l{flex-wrap:wrap!important;overflow:visible!important}
+body.tv .tv-ligne .poster .t{font-size:2.4vh}
+body.tv .fl-p{position:relative}
+body.tv .fl{position:absolute;z-index:6;width:46px;height:46px;margin-top:-23px;border-radius:50%;background:#F0E9DC;color:#141414;display:grid;place-items:center;font-size:34px;line-height:1;font-weight:700;padding-bottom:4px;box-shadow:0 2px 10px rgba(0,0,0,.6);pointer-events:none;opacity:0;transform:scale(.6);transition:opacity .25s,transform .25s}
+body.tv .fl.on{opacity:.92;transform:scale(1)}
+body.tv .fl-d.on{animation:flPouls 1.6s ease-in-out infinite}
+@keyframes flPouls{50%{transform:translateX(5px)}}
+body.tv .tv-tile.poster{transition:transform .22s cubic-bezier(.2,.8,.3,1.2),border-color .15s,box-shadow .22s}
+body.tv .tv-tile.poster:focus{transform:scale(1.07);box-shadow:0 10px 28px rgba(0,0,0,.7);z-index:3}
+body.tv .rangee>*,body.tv .tv-ligne>*{animation:tvIn .45s ease-out both}
+body.tv .rangee>:nth-child(2),body.tv .tv-ligne>:nth-child(2){animation-delay:45ms}
+body.tv .rangee>:nth-child(3),body.tv .tv-ligne>:nth-child(3){animation-delay:90ms}
+body.tv .rangee>:nth-child(4),body.tv .tv-ligne>:nth-child(4){animation-delay:135ms}
+body.tv .rangee>:nth-child(5),body.tv .tv-ligne>:nth-child(5){animation-delay:180ms}
+body.tv .rangee>:nth-child(6),body.tv .tv-ligne>:nth-child(6){animation-delay:225ms}
+body.tv .rangee>:nth-child(7),body.tv .tv-ligne>:nth-child(7){animation-delay:270ms}
+body.tv .rangee>:nth-child(8),body.tv .tv-ligne>:nth-child(8){animation-delay:315ms}
+body.tv .rangee>:nth-child(9),body.tv .tv-ligne>:nth-child(9){animation-delay:360ms}
+@keyframes tvIn{from{opacity:0;transform:translateY(18px) scale(.96)}}
+body.tv #app>*{animation:tvFondu .35s ease-out both}
+@keyframes tvFondu{from{opacity:0}}
+body.tv .sheet.fiche-ecran{animation:tvFiche .3s ease-out both}
+@keyframes tvFiche{from{opacity:0;transform:scale(.97)}}
+@media (prefers-reduced-motion:reduce){body.tv *{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -715,7 +734,7 @@ body.tv #tv-q::-webkit-search-cancel-button{display:none}
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1796930346"></script>
-<script src="app.js?v=1796930346"></script>
+<script src="logic.js?v=1796930666"></script>
+<script src="app.js?v=1796930666"></script>
 </body>
 </html>

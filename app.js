@@ -1028,7 +1028,7 @@ async function ficheEcran(id, tv) {
     setSheet((car ? '<button class="fe-nav fe-g" data-act="fe-nav" data-k="-1" tabindex="-1" aria-label="Film précédent"' + (car.i > 0 ? '' : ' hidden') + '>‹</button>' +
       '<button class="fe-nav fe-d" data-act="fe-nav" data-k="1" tabindex="-1" aria-label="Film suivant"' + (car.i < car.n - 1 || car.plus ? '' : ' hidden') + '>›</button>' : '') +
       '<div class="fe"><div class="fe-col">' + poster(f.affiche, 'w500') +
-      (f.video ? '<button class="tv-tile fe-ba" data-act="fe-ba" data-id="' + f.tmdb_id + '" data-tv="' + (tv ? 1 : '') + '"><span class="fe-ba-s">★</span><span class="fe-ba-t"><small>Voir la</small>Bande-annonce</span><span class="fe-ba-s">★</span></button>' : '<span class="fe-sansba">Pas de bande-annonce</span>') + '</div><div class="fe-info"><h2>' + esc(f.titre) + '</h2><div class="fe-meta">' + esc(meta) + '</div>' +
+      (f.video ? '<button class="btn red tv-tile fe-ba" data-act="fe-ba" data-id="' + f.tmdb_id + '" data-tv="' + (tv ? 1 : '') + '">▶ Bande-annonce</button>' : '<span class="fe-sansba">Pas de bande-annonce</span>') + '</div><div class="fe-info"><h2>' + esc(f.titre) + '</h2><div class="fe-meta">' + esc(meta) + '</div>' +
       '<div class="fe-gens" id="fe-gens"></div><div class="fe-recomp" id="recomp"></div>' + ou +
       '<p class="fe-resume">' + esc(resume.length > 420 ? resume.slice(0, 400).replace(/\s+\S*$/, '') + '…' : resume) + '</p>' +
       '<div class="fe-btns">' +
@@ -2809,6 +2809,26 @@ function defilerEcran(t, cur, dir) {
   const cible = rg ? (rg.closest('.sec') || rg.closest('#crit-res-t') || rg) : t.closest('.tv-grid') ? t : null;
   if (!cible) { const r = t.getBoundingClientRect(); if (r.top < h + 10) scrollBy({ top: r.top - h - 10, behavior: 'smooth' }); else if (r.bottom > innerHeight - 10) scrollBy({ top: r.bottom - innerHeight + 10, behavior: 'smooth' }); return; }
   scrollTo({ top: Math.max(0, cible.getBoundingClientRect().top + scrollY - h - 10), behavior: 'smooth' });
+}
+// Grand écran : petites flèches de part et d'autre d'une ligne d'affiches, quand il reste des films à gauche ou à droite
+function flechesEcran() {
+  if (!PARAMS.get('tv')) return;
+  document.querySelectorAll('.rangee, .tv-ligne').forEach(r => {
+    const p = r.parentElement; if (!p) return;
+    p.classList.add('fl-p');
+    const fl = k => p.querySelector(':scope > .fl-' + k) || p.appendChild(Object.assign(document.createElement('span'), { className: 'fl fl-' + k, textContent: k === 'g' ? '‹' : '›' }));
+    const g = fl('g'), dr = fl('d'), y = r.offsetTop + r.clientHeight * .42;
+    g.style.top = dr.style.top = y + 'px';
+    g.style.left = (r.offsetLeft - 6) + 'px'; dr.style.left = (r.offsetLeft + r.clientWidth - 40) + 'px';
+    const suite = r.classList.contains('tv-ligne') && document.querySelector('#crit-res-t .crit-plus');
+    g.classList.toggle('on', r.scrollLeft > 4);
+    dr.classList.toggle('on', r.scrollLeft + r.clientWidth < r.scrollWidth - 4 || !!suite);
+  });
+}
+if (PARAMS.get('tv')) {
+  let flT = 0; const flPlus = () => { cancelAnimationFrame(flT); flT = requestAnimationFrame(flechesEcran); };
+  document.addEventListener('scroll', flPlus, true); addEventListener('resize', flPlus);
+  new MutationObserver(() => { clearTimeout(S.flM); S.flM = setTimeout(flechesEcran, 120); }).observe(document.body, { childList: true, subtree: true });
 }
 function focaliser(el) { if (!estNatif(el)) el.tabIndex = 0; el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
 document.addEventListener('keydown', ev => {
