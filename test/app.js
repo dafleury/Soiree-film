@@ -2072,6 +2072,7 @@ function critToggle(pf, g, k) {
 const EPOQUES = { old: [null, '1969-12-31'], '70': ['1970-01-01', '1989-12-31'], '90': ['1990-01-01', '2009-12-31'], new: ['2010-01-01', null] };
 async function rechercheCriteres(pf) {
   const C = S.crit[pf], el = $('#crit-res-' + pf); if (!el) return;
+  noterIgnores();
   const p = { sort_by: 'popularity.desc', watch_region: 'FR', include_adult: 'false', 'vote_count.gte': 30 };
   if (C.genres.length) p.with_genres = C.genres.join('|');
   if (C.duree.length) p['with_runtime.lte'] = Math.max(...C.duree.map(Number));
@@ -2190,6 +2191,20 @@ const CRIT_LOT = 24;
 // classement des résultats : note TMDB corrigée par le nombre de votes (un 8 avec 20 votes compte moins qu'un 7,8 avec 5 000), bonus si primé
 const estPrimeL = id => !!(S.primes && Object.values(S.primes.par).some(l => l.includes(id)));
 const marquant = m => ((m.vote_count || 0) * (m.vote_average || 0) + 200 * 6.3) / ((m.vote_count || 0) + 200) + (estPrimeL(m.id) ? 0.8 : 0) + Math.min(m.popularity || 0, 200) / 400;
+// Rotation : tirage du jour pondéré par la note ; les films laissés de côté plusieurs fois descendent ; « Mélanger » relance le tirage
+function ignores() { S.ign = S.ign || lsGet('sf_ign', {}); const lim = Date.now() - 30 * 864e5; Object.keys(S.ign).forEach(k => { if (S.ign[k].t < lim) delete S.ign[k]; }); return S.ign; }
+function noterIgnores() {
+  const m = S.montres; S.montres = null; if (!m || !m.ids.size) return;
+  const ig = ignores(), jour = isoJour(new Date());
+  m.ids.forEach(id => { const x = ig[id] || { n: 0, j: '' }; if (x.j !== jour) { x.n++; x.j = jour; } x.t = Date.now(); ig[id] = x; });
+  lsSet('sf_ign', ig);
+}
+function ordreTournant(l) {
+  const rnd = graine(((S.me && S.me.id) || 'tv') + isoJour(new Date()) + 'm' + (S.melange || 0)), ig = ignores();
+  const cle = m => marquant(m) + 1.4 * rnd() - 0.6 * Math.min((ig[m.id] || {}).n || 0, 4) - (S.etat[m.id] && S.etat[m.id].vu ? 20 : 0);
+  return l.map(m => [m, cle(m)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+}
+document.addEventListener('click', e => { const b = e.target.closest('[id^="crit-res-"] [data-id]'); if (b && S.montres) S.montres.ids.delete(+b.dataset.id); }, true);
 async function critPlus(debut) {
   const R = S.critRes; if (!R) return;
   const el = $('#crit-res-' + R.pf); if (!el) return;
@@ -2199,7 +2214,7 @@ async function critPlus(debut) {
     if (R.filtre && !R.direct) { R.direct = true; R.total = R.total.map(() => 0); R.liste = (await primesDirect(R, el, debut)).filter(m => !(R.exclus && R.exclus.has(m.id))); if (S.critRes !== R) return; }
     const maxP = R.filtre ? 100 : 20, pas = R.filtre ? 5 : 4;
     // au premier affichage on prend 5 pages (100 films) pour pouvoir les reclasser
-    while ((R.parDate || R.filtre || R.liste.length < R.vus + CRIT_LOT || (!R.vus && R.page < 5)) && R.total.some(t => t > R.page)) {
+    while ((R.parDate || R.filtre || R.liste.length < R.vus + CRIT_LOT || (!R.vus && R.page < 9)) && R.total.some(t => t > R.page)) {
       const n = R.page === 0 || R.parDate ? 1 : pas, pages = []; for (let k = 1; k <= n; k++) pages.push(R.page + k);
       R.page += n;
       const rep = (await Promise.all(pages.map(pg => Promise.all(R.combis.map((q, i) => R.total[i] >= pg ? TMDB('/discover/movie', Object.assign({}, q, { page: pg })).catch(() => ({})) : Promise.resolve({})))))).flat();
@@ -2214,7 +2229,7 @@ async function critPlus(debut) {
       R.liste = R.liste.concat(neufs);
       if (!neufs.length && brutVide) break;
     }
-    if (!R.parDate) { const cmp = (a, b) => (((S.etat[a.id] || {}).vu ? 1 : 0) - ((S.etat[b.id] || {}).vu ? 1 : 0)) || (marquant(b) - marquant(a)); R.liste = R.liste.slice(0, R.vus).concat(R.liste.slice(R.vus).sort(cmp)); }
+    if (!R.parDate && !R.direct) R.liste = R.liste.slice(0, R.vus).concat(ordreTournant(R.liste.slice(R.vus)));
     if (R.parDate && !R.trie) { R.liste.sort((a, b) => String(b.release_date || '').localeCompare(String(a.release_date || ''))); R.trie = true; }
     const lot = R.liste.slice(R.vus, R.vus + CRIT_LOT); R.vus += lot.length;
     const html = lot.map(m => R.pf === 't'
@@ -2224,7 +2239,9 @@ async function critPlus(debut) {
       : tuile(Object.assign({}, m, { badge: String(m.release_date || '').slice(0, 4) }))).join('');
     const encore = R.liste.length > R.vus || R.total.some(t => t > R.page);
     const diag = R.filtre && S.primes ? '<p class="small muted">Liste Wikidata : ' + Object.entries(S.primes.par).map(([k, l]) => k + ' ' + l.length).join(' · ') + ' — ' + R.filtre.size + ' films primés pour ces cases, ' + R.liste.length + ' disponibles avec tes autres critères. <button class="lien" data-act="primes-raz">Recharger la liste</button></p>' : '';
-    if (debut) el.innerHTML = R.vus ? '<div class="grid' + (R.pf === 't' ? ' tv-grid' : '') + '">' + html + '</div>' : '<p class="muted">Aucun film ne coche toutes ces cases.</p>' + diag;
+    if (debut && !R.parDate && !R.direct && ['c', 'pl'].includes(R.pf)) S.montres = { pf: R.pf, ids: new Set(lot.map(m => m.id)) };
+    const melanger = !R.parDate && !R.direct && R.pf !== 'p' && R.liste.length > CRIT_LOT ? '<div class="melanger"><button class="lien' + (R.pf === 't' ? ' tv-tile' : '') + '" data-act="crit-melanger">⟳ Mélanger</button></div>' : '';
+    if (debut) el.innerHTML = R.vus ? melanger + '<div class="grid' + (R.pf === 't' ? ' tv-grid' : '') + '">' + html + '</div>' : '<p class="muted">Aucun film ne coche toutes ces cases.</p>' + diag;
     else { const g = el.querySelector('.grid'); if (g) g.insertAdjacentHTML('beforeend', html); }
     const old = el.querySelector('.crit-plus'); if (old) old.remove();
     if (encore && R.vus) el.insertAdjacentHTML('beforeend', '<button class="btn ghost block crit-plus' + (R.pf === 't' ? ' tv-tile' : '') + '" data-act="crit-plus" style="margin-top:14px">Voir plus</button>');
@@ -3369,6 +3386,7 @@ const ACT = {
   'crit-ouvrir': el => critOuvrir(el.dataset.pf),
   'primes-raz': () => { S.primes = null; try { localStorage.removeItem('sf_primes'); } catch (e) { /* rien */ } const pf = S.critRes && S.critRes.pf; if (pf) rechercheCriteres(pf); },
   'crit-fam': el => { S.critOuv = S.critOuv || {}; const pf = el.dataset.pf; S.critOuv[pf] = S.critOuv[pf] === el.dataset.g ? null : el.dataset.g; const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); },
+  'crit-melanger': () => { const R = S.critRes; if (!R) return; noterIgnores(); S.melange = (S.melange || 0) + 1; R.liste = ordreTournant(R.liste); R.vus = 0; critPlus(true); },
   'crit-plus': async el => { const g = el.parentNode.querySelector('.grid'), n = g ? g.children.length : 0; el.disabled = true; el.textContent = '…'; await critPlus(false); const nv = g && g.children[n]; if (nv) nv.focus(); },
   crit: el => critToggle(el.dataset.pf, el.dataset.g, el.dataset.k),
   'pas-vod': () => toast('Pas disponible en VOD'),
