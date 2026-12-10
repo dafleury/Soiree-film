@@ -1022,12 +1022,14 @@ async function ficheEcran(id, tv) {
     const ou = st.provs.length && st.rang < 3 ? '<div class="fe-ou">' + st.provs.slice(0, 3).map(p => logo(p) + '<span>' + esc(p.n) + '</span>').join('') + '</div>' : '<div class="fe-ou muted">' + esc(st.label) + '</div>';
     const resume = String(f.resume || '');
     const car = carrouselEtat();
-    setSheet((car ? '<div class="fe-car"><span class="fe-fl' + (car.i > 0 ? '' : ' off') + '">‹</span><span>' + (car.i + 1) + ' / ' + car.n + (car.plus ? '+' : '') + '</span><span class="fe-fl' + (car.i < car.n - 1 || car.plus ? '' : ' off') + '">›</span></div>' : '') +
+    // grandes flèches cliquables de part et d'autre (la télécommande utilise gauche / droite)
+    setSheet((car ? '<button class="fe-nav fe-g" data-act="fe-nav" data-k="-1" tabindex="-1" aria-label="Film précédent"' + (car.i > 0 ? '' : ' hidden') + '>‹</button>' +
+      '<button class="fe-nav fe-d" data-act="fe-nav" data-k="1" tabindex="-1" aria-label="Film suivant"' + (car.i < car.n - 1 || car.plus ? '' : ' hidden') + '>›</button>' : '') +
       '<div class="fe">' + poster(f.affiche, 'w500') + '<div class="fe-info"><h2>' + esc(f.titre) + '</h2><div class="fe-meta">' + esc(meta) + '</div>' +
       '<div class="fe-gens" id="fe-gens"></div><div class="fe-recomp" id="recomp"></div>' + ou +
       '<p class="fe-resume">' + esc(resume.length > 420 ? resume.slice(0, 400).replace(/\s+\S*$/, '') + '…' : resume) + '</p>' +
       '<div class="fe-btns">' + (f.video ? '<button class="btn red tv-tile" data-act="fe-ba" data-id="' + f.tmdb_id + '" data-tv="' + (tv ? 1 : '') + '">▶ Bande-annonce</button>' : '<span class="muted">Pas de bande-annonce</span>') +
-      '<span class="fe-aide">OK : bande-annonce · ‹ › : film voisin · Retour : fermer</span></div></div></div>');
+      '<span class="fe-aide">‹ › film voisin · Retour pour fermer</span></div></div></div>');
     const b = document.querySelector('#modal [data-act=fe-ba]') || document.querySelector('#modal [data-act=fermer]'); if (b) b.focus();
     recompenses([f.tmdb_id], !!tv).then(r => { const el = $('#recomp'), x = r[f.tmdb_id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {});
     TMDB((tv ? '/tv/' : '/movie/') + f.tmdb_id + '/credits').then(c => {
@@ -2291,8 +2293,10 @@ async function rechercheCriteres(pf) {
     if (C.jv) exclus = vusS;
   } else if (C.jv) {
     const qui = pf === 't' ? [...(S.qui && S.qui.size ? S.qui : famille().map(p => p.id))] : pf === 'pl' && S.qui && S.qui.size ? [...S.qui] : [S.me && S.me.id].filter(Boolean);
-    exclus = new Set(Object.keys(S.etat || {}).filter(id => qui.includes(S.me && S.me.id) && (S.etat[id] || {}).vu).map(Number));
-    const autres = qui.filter(id => !S.me || id !== S.me.id);
+    // mes films vus sont connus localement, sauf sur l'écran noir (pas de liste chargée) : là, on lit tout en base
+    const local = pf !== 't' && S.me && S.etat && Object.keys(S.etat).length;
+    exclus = new Set(local ? Object.keys(S.etat).filter(id => qui.includes(S.me.id) && (S.etat[id] || {}).vu).map(Number) : []);
+    const autres = qui.filter(id => !local || id !== S.me.id);
     if (autres.length) try { (await DB.sel('liste', 'vu=eq.true&profil_id=in.(' + autres.join(',') + ')&select=tmdb_id')).forEach(r => exclus.add(r.tmdb_id)); } catch (e) { /* tant pis */ }
     if (S.critSig !== sig) return;
   }
@@ -2459,9 +2463,9 @@ async function modeTele() {
   S.timers.ecran = setInterval(() => { if (!S.modalOpen && !S.ba) ecranMaj(); }, 4000);
 }
 const ecranTop = actif => '<div class="tv-top"><h1>Écran <span style="color:var(--red)">noir</span></h1><div class="row">' +
-  (S.ecranSoiree ? '<button class="btn tv-tile' + (actif === 'soiree' ? ' on' : '') + '" data-act="ecran-soiree">La soirée</button>' : '') +
-  '<button class="btn tv-tile' + (actif === 'plats' ? ' on' : '') + '" data-act="ecran-plats">Pour nous</button>' +
-  '<button class="btn tv-tile' + (actif === 'chercher' ? ' on' : '') + '" data-act="ecran-chercher">Explorer</button>' +
+  (S.ecranSoiree ? '<button class="btn tv-tile' + (actif === 'soiree' ? ' on' : '') + '" data-act="ecran-soiree">La séance</button>' : '') +
+  '<button class="btn tv-tile' + (actif === 'plats' ? ' on' : '') + '" data-act="ecran-plats">À l\'affiche</button>' +
+  '<button class="btn tv-tile' + (actif === 'chercher' ? ' on' : '') + '" data-act="ecran-chercher">Vidéoclub</button>' +
   (/SoireeFilmsTV/.test(navigator.userAgent) ? '' : '<button class="btn tv-tile" data-act="quitter-tv">Quitter</button>') + '</div></div>';
 async function ecranMaj(premier) {
   try {
@@ -2501,7 +2505,7 @@ async function chargerPourNous(focus) {
     const d = S.pnType === 'tv' ? await donneesSeriesPN() : await donneesPlateforme(sel);
     if (jeton !== S.pnJeton || !$('#platv')) return;
     el.innerHTML = rangee('Vos envies dispo ce soir', d.liste, true, '') + rangee('Ça pourrait vous plaire', d.pourVous, true, '') + rangee(S.pnType === 'tv' ? 'Nouvelles séries chez nous' : 'Récents chez nous', d.recents, true, '') +
-      (d.liste.length + d.pourVous.length + d.recents.length ? '' : '<p class="muted">Rien à proposer pour ces présents : essayez Explorer.</p>');
+      (d.liste.length + d.pourVous.length + d.recents.length ? '' : '<p class="muted">Rien à proposer pour ces présents : essayez le Vidéoclub.</p>');
     if (focus) { const t = el.querySelector('.tv-tile.poster'); if (t) t.focus(); }
   } catch (e) { el.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
@@ -3756,6 +3760,7 @@ const ACT = {
   'pn-type': el => { S.pnType = el.dataset.k; document.querySelectorAll('[data-act=pn-type]').forEach(b => b.classList.toggle('on', b.dataset.k === S.pnType)); $('#platv').innerHTML = '<div class="loader">…</div>'; chargerPourNous(false); },
   'ecran-chercher': () => ecranChercher(),
   'ecran-soiree': () => { S.ecranVue = 'soiree'; S.ecranSig = ''; ecranMaj(); },
+  'fe-nav': el => carrouselAller(+el.dataset.k),
   'fe-ba': el => { const f = el.dataset.tv ? S.series[+el.dataset.id] : S.films[+el.dataset.id]; if (f) lancerBA([f]); },
   'ba-lancer': () => { const D = S.ecranD; const l = (D.s.etat === 'propositions' ? D.props : candidatsDe(D)).map(p => S.films[p.tmdb_id]).filter(Boolean); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } lancerBA(l); },
   'ba-gagnant': () => lancerBA([S.films[S.ecranD.s.gagnant_tmdb]]),
