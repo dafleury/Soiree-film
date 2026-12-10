@@ -1028,9 +1028,10 @@ async function ficheEcran(id, tv) {
     setSheet((car ? '<button class="fe-nav fe-g" data-act="fe-nav" data-k="-1" tabindex="-1" aria-label="Film précédent"' + (car.i > 0 ? '' : ' hidden') + '>‹</button>' +
       '<button class="fe-nav fe-d" data-act="fe-nav" data-k="1" tabindex="-1" aria-label="Film suivant"' + (car.i < car.n - 1 || car.plus ? '' : ' hidden') + '>›</button>' : '') +
       '<div class="fe"><div class="fe-col">' + poster(f.affiche, 'w500') +
-      (f.video ? '<button class="btn red tv-tile fe-ba" data-act="fe-ba" data-id="' + f.tmdb_id + '" data-tv="' + (tv ? 1 : '') + '">▶ Bande-annonce</button>' : '<span class="fe-sansba">Pas de bande-annonce</span>') + '</div><div class="fe-info"><h2>' + esc(f.titre) + '</h2><div class="fe-meta">' + esc(meta) + '</div>' +
-      '<div class="fe-gens" id="fe-gens"></div><div class="fe-recomp" id="recomp"></div>' + ou +
+      (f.video ? '<button class="btn red tv-tile fe-ba" data-act="fe-ba" data-id="' + f.tmdb_id + '" data-tv="' + (tv ? 1 : '') + '">▶ Bande-annonce</button>' : '<span class="fe-sansba">Pas de bande-annonce</span>') + '</div><div class="fe-info"><div class="fe-tt"><h2>' + esc(f.titre) + '</h2></div>' +
       '<p class="fe-resume">' + esc(resume.length > 420 ? resume.slice(0, 400).replace(/\s+\S*$/, '') + '…' : resume) + '</p>' +
+      '<div class="fe-petit"><div class="fe-meta">' + esc(meta) + '</div>' +
+      '<div class="fe-gens" id="fe-gens"></div><div class="fe-recomp" id="recomp"></div>' + ou + '</div>' +
       '<div class="fe-btns">' +
       '<span class="fe-aide">‹ › film voisin · Retour pour fermer</span></div></div></div>');
     const b = document.querySelector('#modal [data-act=fe-ba]') || document.querySelector('#modal [data-act=fermer]'); if (b) b.focus({ preventScroll: true });
@@ -2828,7 +2829,28 @@ async function tvChercherTitre(q) {
     const r = await TMDB('/search/multi', { query: q, include_adult: 'false' });
     if (S.tvQ !== q) return;
     const l = (r.results || []).filter(m => m.media_type === 'movie' || m.media_type === 'tv').map(m => ({ ...m, title: m.title || m.name, badge: String(m.release_date || m.first_air_date || '').slice(0, 4) }));
-    el.innerHTML = l.length ? '<div class="grid tv-ligne">' + l.map(tuileEcran).join('') + '</div>' : '<p class="muted">Rien trouvé.</p>';
+    const pers = (r.results || []).filter(m => m.media_type === 'person' && ['Acting', 'Directing'].includes(m.known_for_department)).slice(0, 8);
+    el.innerHTML = (l.length ? '<div class="grid tv-ligne">' + l.map(tuileEcran).join('') + '</div>' : '') +
+      (pers.length ? '<h3 class="tv-pers-t">Artistes</h3><div class="tv-pers">' + pers.map(x => '<button class="tv-tile tv-art" data-act="tv-artiste" data-id="' + x.id + '">' +
+        (x.profile_path ? '<img src="' + IMG + 'w185' + esc(x.profile_path) + '" alt="">' : '<span class="tv-art-ph">' + esc((x.name || '?')[0]) + '</span>') + '<span>' + esc(x.name) + '</span></button>').join('') + '</div>' : '') ||
+      '<p class="muted">Rien trouvé.</p>';
+  } catch (e) { el.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+// Grand écran : la filmographie d'un artiste, en une ligne (films et séries, les plus connus d'abord)
+async function tvArtiste(id) {
+  const el = $('#crit-res-t'); if (!el) return;
+  el.innerHTML = '<div class="loader">…</div>';
+  try {
+    const p = await TMDB('/person/' + id, { append_to_response: 'movie_credits,tv_credits' });
+    const vu = new Set(), l = [];
+    const ajout = (x, tv) => { const k = (tv ? 'tv' : '') + x.id; if (vu.has(k) || (tv && (x.genre_ids || []).some(g => [10767, 10763, 10764].includes(g)))) return; vu.add(k);
+      l.push({ ...x, media_type: tv ? 'tv' : 'movie', title: x.title || x.name, badge: String(x.release_date || x.first_air_date || '').slice(0, 4) }); };
+    const mc = p.movie_credits || {}, tc = p.tv_credits || {};
+    (mc.crew || []).filter(x => x.job === 'Director').forEach(x => ajout(x));
+    (mc.cast || []).forEach(x => ajout(x)); (tc.cast || []).forEach(x => ajout(x, true));
+    l.sort((a, b) => (b.vote_count || 0) * .02 + (b.popularity || 0) - ((a.vote_count || 0) * .02 + (a.popularity || 0)));
+    el.innerHTML = '<h3 class="tv-pers-t">' + esc(p.name) + '</h3>' + (l.length ? '<div class="grid tv-ligne">' + l.slice(0, 60).map(tuileEcran).join('') + '</div>' : '<p class="muted">Rien trouvé.</p>');
+    const t = el.querySelector('.tv-tile'); if (t) t.focus({ preventScroll: true });
   } catch (e) { el.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
 async function ecranChercher() {
@@ -4163,6 +4185,7 @@ const ACT = {
   'ecran-chercher': () => ecranChercher(),
   'ecran-soiree': () => { S.ecranVue = 'soiree'; S.ecranSig = ''; ecranMaj(); },
   // Grand écran : une croix efface le titre, referme le champ et revient aux critères
+  'tv-artiste': el => tvArtiste(+el.dataset.id),
   'tv-q-effacer': () => { const i = $('#tv-q'); if (i) { i.value = ''; i.hidden = true; } const x = $('.tv-q-x'); if (x) x.hidden = true; const b = $('.tv-q-b'); if (b) { b.hidden = false; b.focus(); } tvChercherTitre(''); },
   'tv-q-ouvrir': async () => { if (!$('#crit-res-t')) { await ecranChercher(); S.focusPremier = false; } const i = $('#tv-q'); if (!i) return; i.hidden = false; const x = $('.tv-q-x'); if (x) x.hidden = false; const b = $('.tv-q-b'); if (b) b.hidden = true; i.focus();
     if (!i.dataset.ok) { i.dataset.ok = '1'; i.addEventListener('input', () => { clearTimeout(S.tvQT); S.tvQT = setTimeout(() => tvChercherTitre(i.value), 400); });

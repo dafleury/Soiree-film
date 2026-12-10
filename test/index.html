@@ -661,7 +661,7 @@ body.tv .tv-tile.poster .avs{position:absolute;top:6px;right:6px;display:flex;fl
 .sheet.fiche-ecran .fe-aide{font-size:2vh!important}.sheet.fiche-ecran .fe-nav{font-size:9vh!important}
 .sheet.fiche-ecran>.close,.sheet.fiche-ecran .sheet-x{top:2vh!important;right:2vh!important}
 /* bouton bande-annonce : sobre, fin et petit */
-.sheet.fiche-ecran .fe-col .btn.fe-ba{align-self:center;width:auto;min-height:0;padding:.9vh 2.6vh;font-size:2.2vh;border-width:2px;letter-spacing:.02em}
+.sheet.fiche-ecran .fe-col .btn.fe-ba{align-self:center;width:auto;min-height:0!important;height:auto;padding:.8vh 2.4vh!important;font-size:2vh!important;line-height:1.2;border-width:2px;letter-spacing:.04em}
 .sheet.fiche-ecran .fe-col .btn.fe-ba:focus{transform:scale(1.06);box-shadow:0 0 0 3px #F0E9DC}
 /* Grand écran : bandeau fixe (titre, écrans, rechercher) ; affiches plus petites pour voir deux rangées */
 body.tv main{overflow:visible;overflow-x:clip}
@@ -712,6 +712,32 @@ body.tv #app>*{animation:tvFondu .35s ease-out both}
 body.tv .sheet.fiche-ecran{animation:tvFiche .3s ease-out both}
 @keyframes tvFiche{from{opacity:0;transform:scale(.97)}}
 @media (prefers-reduced-motion:reduce){body.tv *{animation:none!important;transition:none!important}}
+/* Grand écran, Vidéoclub : recherche à droite de Films / Séries ; zone des critères de hauteur fixe (les affiches ne bougent pas) ; grandes affiches */
+body.tv #crit-t{position:relative}
+body.tv #crit-t .tv-q{position:absolute;top:0;left:calc(24vh + 16px);margin:0;z-index:2}
+body.tv #crit-ch-t .crit-type{width:24vh;display:flex}body.tv #crit-ch-t .crit-type button{flex:1}
+body.tv .crit-tv .crit-l{flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden;scrollbar-width:none}
+body.tv .crit-tv .crit-l::-webkit-scrollbar{display:none}
+body.tv .crit-tv .crit-l button{font-size:2vh;padding:0 1.2vh;height:4.2vh;min-height:0!important;white-space:nowrap}
+body.tv .crit-tv .crit-l button{border:2px solid #F0E9DC}body.tv .crit-tv .crit-l button.on{border-color:var(--red)}body.tv .crit-tv .crit-l button:focus{border-color:#fff;outline:2px solid var(--red)!important}
+body.tv .crit-type button,body.tv .tv-q .btn{font-size:2vh!important;padding:0 1.4vh!important;height:4.4vh;min-height:0}
+body.tv #tv-q{font-size:2vh;padding:0 1vh;width:34vw;height:4.4vh!important;min-height:0!important;box-sizing:border-box;outline-offset:0!important;outline-width:2px!important}
+body.tv #crit-ch-t{height:18vh;margin-bottom:0}body.tv #crit-ch-t>*{flex:none}
+body.tv .crit-sous{margin-top:.6vh;padding:.5vh!important}
+body.tv #crit-res-t{margin-top:.5vh;position:relative}
+body.tv #crit-res-t .melanger{position:absolute;right:0;top:-3vh;margin:0}
+body.tv .tv-ligne{grid-auto-columns:35vh}
+body.tv .tv-pers-t{margin:1vh 0 .6vh;font-size:2.4vh}
+body.tv .tv-pers{display:flex;gap:2vh;overflow-x:auto;padding:4px;scrollbar-width:none}
+body.tv .tv-art{display:flex;flex-direction:column;align-items:center;gap:.6vh;width:14vh;flex:none;background:none;border:3px solid transparent;padding:.6vh;color:inherit;font-size:1.8vh}
+body.tv .tv-art img,body.tv .tv-art-ph{width:11vh;height:11vh;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#262320;font-size:4vh}
+body.tv .tv-art:focus{border-color:var(--red);transform:scale(1.06)}
+/* Fiche grand écran : gros titre (place fixe), résumé, puis les infos en petit */
+.sheet.fiche-ecran .fe-tt{height:13vh;display:flex;align-items:flex-end;margin-bottom:1.5vh}
+.sheet.fiche-ecran .fe-tt h2{font-size:6vh!important;margin:0!important;line-height:1.05}
+.sheet.fiche-ecran .fe-resume{height:calc(2.7vh * 1.45 * 6);-webkit-line-clamp:6!important;margin:0 0 2vh!important}
+.sheet.fiche-ecran .fe-petit .fe-meta,.sheet.fiche-ecran .fe-petit .fe-gens,.sheet.fiche-ecran .fe-petit .fe-recomp,.sheet.fiche-ecran .fe-petit .fe-ou{font-size:2vh!important;margin-bottom:.8vh!important;opacity:.85}
+.sheet.fiche-ecran .fe-petit .fe-ou img{width:3.4vh;height:3.4vh}
 </style>
 </head>
 <body>
@@ -737,7 +763,7 @@ body.tv .sheet.fiche-ecran{animation:tvFiche .3s ease-out both}
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1796930933"></script>
-<script src="app.js?v=1796930933"></script>
+<script src="logic.js?v=1796931656"></script>
+<script src="app.js?v=1796931656"></script>
 </body>
 </html>
