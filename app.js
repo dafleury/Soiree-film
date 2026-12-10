@@ -2050,7 +2050,8 @@ async function donneesPlateforme(sel) {
   if (mt) bases.push({ watch_region: 'FR', with_watch_monetization_types: mt });
   const fusion = (l, cle) => ({ results: dedupe(l.flatMap(r => r.results || [])).sort((a, b) => (b[cle] || 0) - (a[cle] || 0)) });
   const [pop, pourV] = await Promise.all([
-    Promise.all(bases.map(b => TMDB('/discover/movie', Object.assign({ sort_by: 'popularity.desc' }, b)).catch(() => ({})))).then(l => fusion(l, 'popularity')),
+    // un vivier plus large (5 pages), reclassé comme dans Chercher : note pondérée, primés, rotation du jour
+    Promise.all(bases.flatMap(b => [1, 2, 3, 4, 5].map(pg => TMDB('/discover/movie', Object.assign({ sort_by: 'popularity.desc', 'vote_count.gte': 30, page: pg }, b)).catch(() => ({}))))).then(l => fusion(l, 'popularity')),
     tousGenres.length ? Promise.all(bases.map(b => TMDB('/discover/movie', Object.assign({ sort_by: 'vote_average.desc', 'vote_count.gte': 300, with_genres: tousGenres.join('|') }, b)).catch(() => ({})))).then(l => fusion(l, 'vote_average')) : Promise.resolve({})
   ]);
   const pourVous = (pourV.results || []).filter(m => !vus.has(m.id) && !par[m.id]).map(m => {
@@ -2058,7 +2059,8 @@ async function donneesPlateforme(sel) {
     const gs = [...new Set(pour.flatMap(p => gouts[p]).filter(g => (m.genre_ids || []).includes(g)))].map(g => G._nom[g]).slice(0, 2);
     return Object.assign({}, m, { pour, badge: pour.length ? 'Pour ' + noms(pour) + (gs.length ? ' · ' + gs.join(', ').toLowerCase() : '') : '' });
   }).filter(m => m.pour.length).sort((a, b) => b.pour.length - a.pour.length).slice(0, 18);
-  const populaire = (pop.results || []).filter(m => !vus.has(m.id)).slice(0, 18).map(m => Object.assign({}, m, { badge: String(m.release_date || '').slice(0, 4) }));
+  filmsPrimes(['prime']).catch(() => {});
+  const populaire = ordreTournant((pop.results || []).filter(m => !vus.has(m.id) && !par[m.id])).slice(0, 18).map(m => Object.assign({}, m, { badge: String(m.release_date || '').slice(0, 4) }));
   return { liste, pourVous, populaire, sansGouts: !tousGenres.length };
 }
 function rangee(titre, items, tv, vide) {
@@ -2088,7 +2090,7 @@ async function vuePlateforme(sel, el, tv, sansFocus) {
       (tv ? '' : '<div id="crit-pl">' + critPanel('pl') + '</div>') + '<div id="plat-rangs">' +
       rangee('Dans vos listes', d.liste, tv, 'Aucun film de vos listes sur cette plateforme en ce moment.') +
       rangee('Pour vous', d.pourVous, tv, d.sansGouts ? 'Marquez des films « Aimé » ou notez-les : les suggestions apparaîtront ici.' : 'Rien qui corresponde aux goûts des présents.') +
-      rangee('Populaire en ce moment', d.populaire, tv, 'Rien trouvé.') + '</div>';
+      rangee('À voir en ce moment', d.populaire, tv, 'Rien trouvé.') + '</div>';
     if (tv && !sansFocus) { const t = el.querySelector('.tv-tile'); if (t) t.focus(); }
   } catch (e) { el.innerHTML += '<div class="err">' + esc(e.message) + '</div>'; }
 }
