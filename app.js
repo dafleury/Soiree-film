@@ -293,6 +293,8 @@ async function init() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   const id = store.get('sf_me');
   S.me = S.profils.find(p => p.id === id && p.actif) || null;
+  // dans l'appli du vidéoprojecteur, seulement l'écran noir : la version téléphone n'y est pas adaptée
+  if (!PARAMS.get('tv') && /SoireeFilmsTV/.test(navigator.userAgent)) { location.replace(location.pathname + '?tv=1'); return; }
   if (PARAMS.get('tv')) return modeTele();
   if (!S.me) showProfils(); else startApp();
 }
@@ -2334,7 +2336,7 @@ const ecranTop = actif => '<div class="tv-top"><h1>Écran <span style="color:var
   '<button class="btn tv-tile' + (actif === 'plats' ? ' on' : '') + '" data-act="ecran-plats">Plateformes</button>' +
   '<button class="btn tv-tile' + (actif === 'chercher' ? ' on' : '') + '" data-act="ecran-chercher">Chercher</button>' +
   (S.ecranSoiree ? '<button class="btn tv-tile' + (actif === 'soiree' ? ' on' : '') + '" data-act="ecran-soiree">La soirée</button>' : '') +
-  '<button class="btn tv-tile" data-act="quitter-tv">Quitter</button></div></div>';
+  (/SoireeFilmsTV/.test(navigator.userAgent) ? '' : '<button class="btn tv-tile" data-act="quitter-tv">Quitter</button>') + '</div></div>';
 async function ecranMaj(premier) {
   try {
     const [s] = await DB.sel('soirees', 'etat=in.(propositions,vote,resultat,reserve)&order=cree_le.desc&limit=1' + TF);
@@ -3553,7 +3555,7 @@ const ACT = {
   'sortie-annuler': async el => { try { await DB.upd('sorties', 'id=eq.' + el.dataset.id, { annulee: true }); toast('Sortie annulée'); closeModal(); if (S.tab === 'soirees') renderSoirees(); } catch (e) { erreur(e); } },
   'push-on': pushOn,
   'push-off': pushOff,
-  'quitter-tv': () => { location.href = location.pathname; },
+  'quitter-tv': () => { if (!/SoireeFilmsTV/.test(navigator.userAgent)) location.href = location.pathname; },
   'ecran-noir': () => { location.href = location.pathname + '?tv=1'; },
   plat: el => S.tab === 'tv' ? (S.ecranVue = 'plats', vuePlateforme(+el.dataset.id, $('#platv'), true)) : pagePlateforme(el.dataset.id),
   qui: el => { const id = el.dataset.id; S.qui.has(id) ? S.qui.delete(id) : S.qui.add(id); if (S.plat) vuePlateforme(S.plat, $('#platv'), S.tab === 'tv'); },
