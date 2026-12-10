@@ -756,6 +756,14 @@ body.tv .tv-art:focus{border-color:var(--red);transform:scale(1.06)}
 @keyframes apparait{from{opacity:0;transform:translateY(2vh)}}
 .ecran-rev{margin-top:2vh;min-height:0!important;padding:1vh 2vh!important;font-size:2.2vh!important}
 .cand .badges{flex-wrap:wrap}.cand .badge{white-space:normal;max-width:100%}
+/* Grand écran, À l'affiche : comme le Vidéoclub, une ligne par écran, titre en petit, grandes affiches */
+body.tv #platv .rangee{grid-auto-columns:35vh;gap:2.2vh;scroll-behavior:smooth;scrollbar-width:none;padding:4px}
+body.tv #platv .rangee::-webkit-scrollbar{display:none}
+body.tv #platv .sec{margin:0 0 3vh;padding:0;border:0}
+body.tv #platv .sec h3{font-size:2.2vh;letter-spacing:.2vh;margin:1vh 0 .6vh;opacity:.85}body.tv #platv .rangee{padding-top:2.2vh!important}
+body.tv #platv .rangee .poster .t{font-size:2.4vh}
+body.tv #pn-qui{margin-bottom:1vh}body.tv #pn-qui .qui{font-size:2vh}
+body.tv #pn-qui+.crit-type{margin-bottom:1.5vh}
 </style>
 </head>
 <body>
@@ -781,7 +789,7 @@ body.tv .tv-art:focus{border-color:var(--red);transform:scale(1.06)}
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1796938529"></script>
-<script src="app.js?v=1796938529"></script>
+<script src="logic.js?v=1796938651"></script>
+<script src="app.js?v=1796938651"></script>
 </body>
 </html>
