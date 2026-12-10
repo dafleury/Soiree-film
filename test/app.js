@@ -1027,7 +1027,7 @@ async function ficheEcran(id, tv) {
     setSheet((car ? '<button class="fe-nav fe-g" data-act="fe-nav" data-k="-1" tabindex="-1" aria-label="Film précédent"' + (car.i > 0 ? '' : ' hidden') + '>‹</button>' +
       '<button class="fe-nav fe-d" data-act="fe-nav" data-k="1" tabindex="-1" aria-label="Film suivant"' + (car.i < car.n - 1 || car.plus ? '' : ' hidden') + '>›</button>' : '') +
       '<div class="fe"><div class="fe-col">' + poster(f.affiche, 'w500') +
-      (f.video ? '<button class="btn red tv-tile" data-act="fe-ba" data-id="' + f.tmdb_id + '" data-tv="' + (tv ? 1 : '') + '">▶ Bande-annonce</button>' : '<span class="fe-sansba">Pas de bande-annonce</span>') + '</div><div class="fe-info"><h2>' + esc(f.titre) + '</h2><div class="fe-meta">' + esc(meta) + '</div>' +
+      (f.video ? '<button class="tv-tile fe-ba" data-act="fe-ba" data-id="' + f.tmdb_id + '" data-tv="' + (tv ? 1 : '') + '"><span class="fe-ba-s">★</span><span class="fe-ba-t"><small>Voir la</small>Bande-annonce</span><span class="fe-ba-s">★</span></button>' : '<span class="fe-sansba">Pas de bande-annonce</span>') + '</div><div class="fe-info"><h2>' + esc(f.titre) + '</h2><div class="fe-meta">' + esc(meta) + '</div>' +
       '<div class="fe-gens" id="fe-gens"></div><div class="fe-recomp" id="recomp"></div>' + ou +
       '<p class="fe-resume">' + esc(resume.length > 420 ? resume.slice(0, 400).replace(/\s+\S*$/, '') + '…' : resume) + '</p>' +
       '<div class="fe-btns">' +
