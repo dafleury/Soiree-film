@@ -919,8 +919,11 @@ async function logos() {
   els.forEach(e => { e.dataset.lg = '1'; });
   for (let i = 0; i < els.length; i += 6) await Promise.all(els.slice(i, i + 6).map(async e => {
     try {
-      const st = statut({ offres: await offresFilm(+e.dataset.id, e.dataset.act === 'serie') });
-      if (!['abo', 'gratuit'].includes(st.code) || !st.provs[0]) return;
+      const o = await offresFilm(+e.dataset.id, e.dataset.act === 'serie'), st = statut({ offres: o });
+      // sur la page d'une plateforme, on montre le logo de cette plateforme si le film y est
+      const ici = S.plat && e.closest('#platv') ? [...(o.flatrate || []), ...(o.free || []), ...(o.ads || [])].find(p => p.id === S.plat) : null;
+      if (ici) st.provs = [ici];
+      else if (!['abo', 'gratuit'].includes(st.code) || !st.provs[0]) return;
       const a = e.querySelector('.aff'); if (!a || a.querySelector('.coin img')) return;
       const c = a.querySelector('.coin');
       if (c) c.insertAdjacentHTML('afterbegin', logo(st.provs[0])); else a.insertAdjacentHTML('beforeend', '<span class="coin">' + logo(st.provs[0]) + '</span>');
@@ -1605,6 +1608,10 @@ function phaseVote(D) {
     (s.mode_vote === 'appareil' ? 'Bulletin de ' + esc(profil(id).nom) : 'Voter') + '</button>').join('') + '</div>';
   const tous = attendus.every(id => ontVote.has(id));
   if (!A.length && !tous && attendus.includes(S.me.id) && ontVote.has(S.me.id)) html += '<p class="muted" style="text-align:center;margin-top:16px">A voté ✓ En attente des autres…</p>';
+  // un absent qui ne votera pas (il a proposé un film à distance) : l'organisateur peut révéler sans lui
+  const manquent = attendus.filter(id => !ontVote.has(id));
+  if (!tous && ontVote.size && (s.cree_par === S.me.id || s.mode_vote === 'appareil'))
+    html += '<button class="btn ghost block" style="margin-top:12px" data-act="depouiller">Révéler sans attendre ' + esc(manquent.map(id => profil(id).nom.replace(/_test$/, '')).join(', ')) + '</button>';
   if (tous) {
     const peutReveler = s.revelation !== 'organisateur' || s.cree_par === S.me.id || s.mode_vote === 'appareil';
     html += peutReveler ? '<button class="btn gold block" style="margin-top:16px;min-height:52px" data-act="depouiller">' + (s.revelation === 'organisateur' ? 'Révéler le résultat à tous' : 'Découvrir le résultat') + '</button>'
