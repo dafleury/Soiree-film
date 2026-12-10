@@ -767,8 +767,9 @@ async function openPerson(id) {
       '<div class="hero" style="grid-template-columns:90px 1fr">' + poster(p.profile_path, 'w185') + '<div><h2>' + esc(p.name) + '</h2>' +
       '<div class="small muted">' + esc(p.known_for_department === 'Directing' ? 'Réalisation' : 'Interprétation') + (p.birthday ? ' · né·e en ' + esc(p.birthday.slice(0, 4)) : '') + '</div>' +
       '<button class="btn ' + (S.personne.suivi ? '' : 'red') + '" style="margin-top:10px" data-act="suivre">' + ico('suivre') + ' ' + (S.personne.suivi ? 'Suivi' : 'Suivre') + '</button>' +
-      '</div></div>' +
+      '<div class="small" id="wiki" style="margin-top:8px"></div></div></div>' +
       '<div id="filmo">' + (films.length ? '<div class="loader">…</div>' : '') + '</div>');
+    lienWiki($('#wiki'), 'personne', p.id, p.name);
     if (!films.length) return;
     // même présentation que partout : des affiches avec nos logos, d'abord ce qui est dispo chez nous
     const res = {}, tous = films;
@@ -928,6 +929,31 @@ async function logos() {
 }
 let couronneT = null;
 new MutationObserver(() => { clearTimeout(couronneT); couronneT = setTimeout(() => { couronner(); logos(); }, 400); }).observe(document.body, { childList: true, subtree: true });
+// Lien Wikipédia : on cherche la page via Wikidata (identifiant TMDB) ; à défaut, une recherche Wikipédia
+const WP_PROP = { film: 'P4947', serie: 'P4983', personne: 'P4985' };
+async function lienWiki(el, type, id, titre) {
+  if (!el) return;
+  const rech = 'https://fr.wikipedia.org/w/index.php?search=' + enc(titre) + '&go=Go';
+  const dessine = (url, lang) => { if (el.isConnected) el.innerHTML = '<a class="lien wiki" href="' + esc(url) + '" target="_blank" rel="noopener">Wikipédia' + (lang ? ' (' + lang + ')' : '') + ' ↗</a>'; };
+  dessine(rech);
+  S.wikiC = S.wikiC || lsGet('sf_wiki', {});
+  const k = type + id;
+  if (S.wikiC[k]) { if (S.wikiC[k].u) dessine(S.wikiC[k].u, S.wikiC[k].l); return; }
+  try {
+    const W = 'https://www.wikidata.org/w/api.php?format=json&origin=*&';
+    const q = await (await fetch(W + 'action=query&list=search&srlimit=1&srsearch=' + enc('haswbstatement:' + WP_PROP[type] + '=' + id))).json();
+    const qid = (((q.query || {}).search || [])[0] || {}).title;
+    let u = null, l = null;
+    if (qid) {
+      const e = await (await fetch(W + 'action=wbgetentities&props=sitelinks&sitefilter=frwiki|enwiki&ids=' + qid)).json();
+      const sl = ((e.entities || {})[qid] || {}).sitelinks || {};
+      if (sl.frwiki) u = 'https://fr.wikipedia.org/wiki/' + enc(sl.frwiki.title.replace(/ /g, '_'));
+      else if (sl.enwiki) { u = 'https://en.wikipedia.org/wiki/' + enc(sl.enwiki.title.replace(/ /g, '_')); l = 'en anglais'; }
+    }
+    S.wikiC[k] = { u, l, t: Date.now() }; lsSet('sf_wiki', S.wikiC);
+    if (u) dessine(u, l);
+  } catch (e) { /* on garde la recherche */ }
+}
 // Fiche film : les soirées où on l'a regardé, et celles où il a été proposé sans gagner
 const TYPE_SOIREE = { un_chacun: 'Soirée avec vote', trois_films: 'Festival', tirage: 'Cycle familial', dictature: 'Dictature parentale', vue: 'Vu ensemble' };
 async function soireesDuFilm(id) {
@@ -966,7 +992,7 @@ async function openFilm(id) {
     setSheet('<div class="hero">' + poster(f.affiche, 'w342') + '<div><h2' + titreTaille(f.titre) + '>' + esc(f.titre) + '</h2>' +
       (f.titre_original && f.titre_original !== f.titre ? '<div class="small muted">' + esc(f.titre_original) + '</div>' : '') +
       '<div class="small muted" style="margin-top:6px">' + [annee(f), duree(f.duree), f.genres, CERTIF[f.certif]].filter(Boolean).map(esc).join(' · ') + '</div>' +
-      '<div class="small" id="realis"></div><div class="small" id="avec"></div><div class="small" id="recomp"></div>' +
+      '<div class="small" id="realis"></div><div class="small" id="avec"></div><div class="small" id="recomp"></div><div class="small" id="wiki"></div>' +
       '<div class="badges">' + badgeStatut(f) + '</div></div></div>' +
       avisBoutons('film', f.tmdb_id, mien ? (mien.vu ? 'vu' : 'envie') : null, mien && mien.avis, mien && mien.revoir) +
       bandeAnnonce(f.video) +
@@ -987,6 +1013,7 @@ async function openFilm(id) {
       if (act.length && $('#avec')) $('#avec').innerHTML = 'Avec ' + act.map(x => '<button class="lien" data-act="personne-fiche" data-id="' + x.id + '" data-f="' + f.tmdb_id + '">' + esc(x.name) + '</button>').join(', ');
     }).catch(() => {});
     soireesDuFilm(f.tmdb_id).catch(() => {});
+    lienWiki($('#wiki'), 'film', f.tmdb_id, f.titre + ' film ' + String(f.sortie || '').slice(0, 4));
     const [envies, histo, mine] = await Promise.all([
       DB.sel('liste', 'tmdb_id=eq.' + f.tmdb_id + '&or=(vu.eq.false,revoir.eq.true)&select=profil_id'),
       DB.sel('historique_offres', 'tmdb_id=eq.' + f.tmdb_id + '&order=date.desc&limit=10'),
@@ -2920,10 +2947,11 @@ async function openSerie(id, versGroupe) {
     const info = infoEpisodes(s);
     const fam = famille();
     setTimeout(() => recompenses([+id], true).then(r => { const el = $('#recomp'), x = r[+id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {}), 0);
+    setTimeout(() => lienWiki($('#wiki'), 'serie', +id, (s.titre || s.name || '') + ' série'), 0);
     setSheet('<div class="hero">' + poster(s.affiche, 'w342') + '<div><h2><span class="badge b-abo hero-serie">Série</span>' + esc(s.titre) + '</h2>' +
       (s.titre_original && s.titre_original !== s.titre ? '<div class="small muted">' + esc(s.titre_original) + '</div>' : '') +
       '<div class="small muted" style="margin-top:6px">' + [String(s.debut || '').slice(0, 4), s.nb_saisons ? s.nb_saisons + ' saison' + (s.nb_saisons > 1 ? 's' : '') : '', s.nb_episodes ? s.nb_episodes + ' épisodes' : '', STATUT_SERIE[s.statut], s.genres].filter(Boolean).map(esc).join(' · ') + '</div>' +
-      '<div class="small" id="recomp"></div><div class="badges">' + badgeStatut({ offres: s.offres }) + '</div>' + (info ? '<p class="small" style="font-weight:600">' + esc(info) + '</p>' : '') + '</div></div>' +
+      '<div class="small" id="recomp"></div><div class="small" id="wiki"></div><div class="badges">' + badgeStatut({ offres: s.offres }) + '</div>' + (info ? '<p class="small" style="font-weight:600">' + esc(info) + '</p>' : '') + '</div></div>' +
       avisBoutons('serie', s.tmdb_id, r && r.statut, r && r.avis) +
       actionsBoutons([['idee', 'proposer', 'Proposer à…', s.tmdb_id, ' data-type="serie"']]) +
       bandeAnnonce(s.video) +
