@@ -304,7 +304,7 @@ async function init() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   const id = store.get('sf_me');
   S.me = S.profils.find(p => p.id === id && p.actif) || null;
-  // dans l'appli du vidéoprojecteur, seulement l'écran noir : la version téléphone n'y est pas adaptée
+  // dans l'appli du vidéoprojecteur, seulement l'grand écran : la version téléphone n'y est pas adaptée
   if (!PARAMS.get('tv') && /SoireeFilmsTV/.test(navigator.userAgent)) { location.replace(location.pathname + '?tv=1'); return; }
   if (PARAMS.get('tv')) return modeTele();
   if (!S.me) showProfils(); else startApp();
@@ -1009,7 +1009,7 @@ async function soireesDuFilm(id) {
 }
 // taille du titre de fiche selon le mot le plus long, pour ne jamais couper un mot
 const titreTaille = t => { const m = Math.max(...String(t || '').split(/\s+/).map(w => w.length)), n = String(t || '').length; return m > 11 || n > 40 ? ' class="t-xs"' : m > 8 || n > 24 ? ' class="t-s"' : ''; };
-// Écran noir : une fiche en largeur, sans défilement ni boutons d'avis ; la bande-annonce d'abord
+// Grand écran : une fiche en largeur, sans défilement ni boutons d'avis ; la bande-annonce d'abord
 async function ficheEcran(id, tv) {
   openModal('<div class="loader">Chargement…</div>');
   document.querySelector('#modal .sheet').classList.add('fiche-ecran');
@@ -1039,7 +1039,7 @@ async function ficheEcran(id, tv) {
     }).catch(() => {});
   } catch (e) { erreur(e); }
 }
-// Carrousel : depuis une affiche de l'écran noir, gauche / droite passent à la fiche du film voisin dans la même liste
+// Carrousel : depuis une affiche de l'grand écran, gauche / droite passent à la fiche du film voisin dans la même liste
 function carrouselTuiles() {
   const t = S.carTile; if (!t || !t.isConnected) return null;
   return [...t.parentElement.querySelectorAll(':scope > .tv-tile.poster')];
@@ -1658,7 +1658,7 @@ function blocSecret(D) {
   const manquent = D.parts.filter(pid => s.formule === 'trois_films' ? pid === s.proposeur_id && D.props.length < 3 : !D.props.some(p => p.profil_id === pid));
   const orga = s.cree_par === S.me.id;
   const att = manquent.length ? 'Il manque ' + manquent.map(id => profil(id).nom.replace(/_test$/, '')).join(', ') + '.' : 'Tout le monde a proposé.';
-  if (!s.devoile) return '<div class="secret-b"><p><b>Soirée incognito.</b> ' + (orga ? att + ' Le jour de la soirée, dévoile les films sur l\'écran noir ou ici.' : 'Tu ne vois que ton film : les autres seront dévoilés le jour de la soirée.') + '</p>' +
+  if (!s.devoile) return '<div class="secret-b"><p><b>Soirée incognito.</b> ' + (orga ? att + ' Le jour de la soirée, dévoile les films sur le grand écran ou ici.' : 'Tu ne vois que ton film : les autres seront dévoilés le jour de la soirée.') + '</p>' +
     (orga ? '<button class="btn red block" data-act="devoiler"' + (D.props.length < 2 ? ' disabled' : '') + '>Dévoiler les films' + (manquent.length ? ' quand même' : '') + '</button>' : '') + '</div>';
   return '<div class="secret-b"><p><b>Les films sont dévoilés.</b> ' + (orga ? 'Regardez les bandes-annonces, puis ouvre le vote.' : 'Le vote va bientôt s\'ouvrir.') + '</p>' +
     (orga ? '<button class="btn red block" data-act="ouvrir-vote">Ouvrir le vote</button>' : '') + '</div>';
@@ -2124,7 +2124,7 @@ async function renderStats() {
 }
 
 /* ---------- Mode télé ---------- */
-/* ---------- Vue par abonnement (téléphone et Écran noir) ---------- */
+/* ---------- Vue par abonnement (téléphone et Grand écran) ---------- */
 const nomProv = id => ((S.providers || []).find(p => p.provider_id === id) || {}).provider_name || '';
 const logoProv = id => ((S.providers || []).find(p => p.provider_id === id) || {}).logo_path;
 // « Netflix Standard with Ads », « Prime Video with Ads »… = la même plateforme que sans pub
@@ -2206,7 +2206,7 @@ async function donneesPlateforme(sel) {
   const populaire = ordreTournant((pop.results || []).filter(m => !vus.has(m.id) && !par[m.id])).slice(0, 18).map(m => Object.assign({}, m, { badge: String(m.release_date || '').slice(0, 4) }));
   return { liste, pourVous: pourVous.length ? pourVous : populaire.filter(m => !recents.some(r => r.id === m.id)), populaire, recents, sansGouts: !tousGenres.length };
 }
-// Écran noir : affiche avec badges d'information (non cliquables) : qui en a envie, qui l'a déjà vu
+// Grand écran : affiche avec badges d'information (non cliquables) : qui en a envie, qui l'a déjà vu
 function tuileEcran(m) {
   const tv = m.media_type === 'tv', F = (S.ecranFam || {})[(tv ? 'tv' : '') + m.id] || {}, qui = S.qui || new Set();
   const env = (F.envie || []).filter(id => qui.has(id)), vus = (F.vu || []).filter(id => qui.has(id));
@@ -2356,7 +2356,7 @@ async function rechercheCriteres(pf) {
   }));
   const rc = C.recomp || [];
   const sig = (tvS ? 'tv' : '') + JSON.stringify(combis) + rc.join() + (C.jv ? 'jv' + [...(S.qui || [])].join() : ''); S.critSig = sig;
-  // « Jamais vu » : par moi dans Chercher, par les présents sur la page d'une plateforme et l'écran noir
+  // « Jamais vu » : par moi dans Chercher, par les présents sur la page d'une plateforme et l'grand écran
   let exclus = null, vusS = null;
   if (tvS) {
     // séries vues ou en cours : par moi (et par les présents avec « Jamais vu » sur une plateforme)
@@ -2366,7 +2366,7 @@ async function rechercheCriteres(pf) {
     if (C.jv) exclus = vusS;
   } else if (C.jv) {
     const qui = pf === 't' ? [...(S.qui && S.qui.size ? S.qui : famille().map(p => p.id))] : pf === 'pl' && S.qui && S.qui.size ? [...S.qui] : [S.me && S.me.id].filter(Boolean);
-    // mes films vus sont connus localement, sauf sur l'écran noir (pas de liste chargée) : là, on lit tout en base
+    // mes films vus sont connus localement, sauf sur l'grand écran (pas de liste chargée) : là, on lit tout en base
     const local = pf !== 't' && S.me && S.etat && Object.keys(S.etat).length;
     exclus = new Set(local ? Object.keys(S.etat).filter(id => qui.includes(S.me.id) && (S.etat[id] || {}).vu).map(Number) : []);
     const autres = qui.filter(id => !local || id !== S.me.id);
@@ -2609,7 +2609,7 @@ function critOuvrir(pf) {
   if (!ouvert) rechercheCriteres(pf);
 }
 
-/* ---------- Écran noir (vidéoprojecteur) ---------- */
+/* ---------- Grand écran (vidéoprojecteur) ---------- */
 async function modeTele() {
   S.tab = 'tv';
   $('#top').hidden = true; $('#tabs').hidden = true; bannerEl.innerHTML = '';
@@ -2619,7 +2619,7 @@ async function modeTele() {
   clearInterval(S.timers.ecran);
   S.timers.ecran = setInterval(() => { if (!S.modalOpen && !S.ba) ecranMaj(); }, 4000);
 }
-const ecranTop = actif => '<div class="tv-top"><h1>Écran <span style="color:var(--red)">noir</span></h1><div class="row">' +
+const ecranTop = actif => '<div class="tv-top"><h1>Grand <span style="color:var(--red)">écran</span></h1><div class="row">' +
   (S.ecranSoiree ? '<button class="btn tv-tile' + (actif === 'soiree' ? ' on' : '') + '" data-act="ecran-soiree">La séance</button>' : '') +
   '<button class="btn tv-tile' + (actif === 'plats' ? ' on' : '') + '" data-act="ecran-plats">À l\'affiche</button>' +
   '<button class="btn tv-tile' + (actif === 'chercher' ? ' on' : '') + '" data-act="ecran-chercher">Vidéoclub</button>' +
@@ -2636,7 +2636,7 @@ async function ecranMaj(premier) {
     if (premier || !s && S.ecranVue === 'soiree') { S.ecranVue = 'plats'; ecranPlats(); }
   } catch (e) { console.warn(e); }
 }
-// Écran noir : plusieurs plateformes à la fois (et le gratuit, la location) ; résultats rafraîchis après un court délai
+// Grand écran : plusieurs plateformes à la fois (et le gratuit, la location) ; résultats rafraîchis après un court délai
 function ecranBasculer(el, f) {
   const E = S.ecranSel = S.ecranSel || { ids: [], gratuit: false, loc: false };
   f(E); S.ecranVue = 'plats';
@@ -2644,7 +2644,7 @@ function ecranBasculer(el, f) {
   if (z) { z.outerHTML = plateformesHtml(true); const b = document.querySelector('.plats [data-act="' + act + '"]' + (id ? '[data-id="' + id + '"]' : '')); if (b) b.focus(); }
   clearTimeout(S.platT); S.platT = setTimeout(() => vuePlateforme(selPlat(E.ids, E.gratuit, E.loc), $('#platv'), true, true), 700);
 }
-// Écran noir, « Pour nous » : qui regarde, films ou séries, puis trois rangées (envies dispo, ça pourrait vous plaire, récents chez nous)
+// Grand écran, « Pour nous » : qui regarde, films ou séries, puis trois rangées (envies dispo, ça pourrait vous plaire, récents chez nous)
 function ecranPlats() {
   S.ecranSig = ''; S.plat = null; S.pnType = S.pnType || 'movie';
   const tt = S.pnType === 'tv';
@@ -2695,7 +2695,7 @@ async function ecranSoiree(id) {
   S.ecranSig = sig; S.ecranD = D;
   const titre = s.titre || 'Soirée films';
   let h = ecranTop('soiree') + '<div class="small" style="letter-spacing:3px;text-transform:uppercase;margin-top:18px">' + esc(titre) + (s.date_prevue ? ' · ' + esc(fmtQuand(s.date_prevue)) : '') + '</div>';
-  const orgaTV = true;   // sur l'écran noir, celui qui tient la télécommande peut dévoiler et ouvrir le vote
+  const orgaTV = true;   // sur l'grand écran, celui qui tient la télécommande peut dévoiler et ouvrir le vote
   if (s.etat === 'propositions' && s.films_secrets && !s.devoile) {
     const manquent = D.parts.filter(pid => s.formule === 'trois_films' ? pid === s.proposeur_id && D.props.length < 3 : !D.props.some(p => p.profil_id === pid));
     h += '<h2 class="ecran-h">' + D.props.length + ' films incognito</h2><div class="tv-grid">' + D.props.map(p => '<div class="poster tv-tile ecran-secret"><span>?</span><div class="t">' + av(profil(p.profil_id)) + '</div></div>').join('') + '</div>' +
@@ -2932,7 +2932,7 @@ async function renderReglages() {
       '<button class="btn ghost" data-act="editer-profil" data-id="' + p.id + '">Modifier</button></div>').join('') + '</div>' +
     '<div class="row" style="margin-top:10px"><button class="btn" data-act="nouveau-profil">+ Nouveau profil</button><button class="btn ghost" data-act="profils">Changer de profil</button></div></div>' +
     '<div class="sec"><h3>Statistiques</h3><button class="btn" data-act="tab" data-k="stats">Voir toutes les statistiques</button></div>' +
-    '<div class="sec"><h3>Écran noir</h3><p class="small muted">Pour le vidéoprojecteur : la soirée en cours (bandes-annonces, vote, résultat) et vos plateformes, à la télécommande.</p><a class="btn" href="?tv=1">Ouvrir l\'Écran noir</a></div>' +
+    '<div class="sec"><h3>Grand écran</h3><p class="small muted">Pour le vidéoprojecteur : la soirée en cours (bandes-annonces, vote, résultat) et vos plateformes, à la télécommande.</p><a class="btn" href="?tv=1">Ouvrir le grand écran</a></div>' +
     '<div class="sec"><h3>Nos abonnements</h3><p class="small muted">Les films disponibles sur ces plateformes sont marqués « Sur nos abonnements ».</p>' +
     '<button class="btn ghost block" data-act="si-abo" style="margin-bottom:10px">Et si je m\'abonnais ?</button><div id="abos" class="stack"><div class="loader">…</div></div></div>' +
     '<p class="small muted" style="margin-top:30px">Données films et disponibilités : TMDB (via JustWatch). Cette appli utilise l\'API TMDB sans être approuvée ni certifiée par TMDB.</p>';
