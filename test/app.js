@@ -2803,6 +2803,16 @@ async function avisFilm(id, k) {
 }
 
 /* ---------- Page d'accueil ---------- */
+// Accueil : les icônes d'action posées sur le bas de l'affiche (calées sur l'image elle-même)
+function placerQA() {
+  document.querySelectorAll('h1.seance ~ .sec .poster').forEach(p => {
+    const a = p.querySelector('.aff'), q = p.querySelector('.qa'); if (!a || !q) return;
+    const ra = a.getBoundingClientRect(), rp = p.getBoundingClientRect();
+    Object.assign(q.style, { top: (ra.top - rp.top) + 'px', left: (ra.left - rp.left) + 'px', width: ra.width + 'px', height: ra.height + 'px' });
+  });
+}
+window.addEventListener('resize', () => { clearTimeout(S.qaT); S.qaT = setTimeout(placerQA, 150); });
+new MutationObserver(() => { if (document.querySelector('h1.seance')) { clearTimeout(S.qaM); S.qaM = setTimeout(placerQA, 60); } }).observe(document.getElementById('app'), { childList: true, subtree: true });
 async function renderAccueil() {
   app.innerHTML = '<div class="loader">Chargement…</div>';
   try {
@@ -2827,7 +2837,7 @@ async function renderAccueil() {
       (enCours.some(x => x.soirees && ACTIFS.includes(x.soirees.etat) && (TEST || !x.soirees.test)) ? '' :
         '<button class="organise" data-act="nouvelle-soiree"><i class="o1"></i><i class="o2">' + ico('popcorn') + '</i><i class="o3">' + ico('ajout') + '</i><b>Organise la prochaine soirée</b><i class="strip"></i></button>') +
 
-      (mesGroupes.length ? '<div class="sec"><h3>Mes séries</h3><div class="rangee">' + mesGroupes.map(g => carteGroupe(g)).join('') + '</div></div>' : '') +
+      (mesGroupes.length ? '<div class="sec"><h3>Mes séries</h3><div class="rangee">' + mesGroupes.map(g => '<div class="poster">' + carteGroupe(g) + qaBloc('serie', g.tmdb_id) + '</div>').join('') + '</div></div>' : '') +
       (histo.length ? '<div class="sec"><h3>Ça a bougé dans ma liste</h3><div class="stack">' + histo.map(h => { const f = S.films[h.tmdb_id] || {};
         return '<button class="hist" data-act="film" data-id="' + h.tmdb_id + '">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b><br><span class="small">' + esc(h.resume) +
           '</span><br><span class="small muted">' + esc(new Date(h.date).toLocaleDateString('fr-FR')) + '</span></span></button>'; }).join('') + '</div></div>' : '') +
