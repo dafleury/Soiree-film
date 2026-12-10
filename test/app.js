@@ -1934,17 +1934,50 @@ async function rechercheProp(q, pid) {
   const html1 = ids.length ? '<div class="sec"><h3>Dans vos listes</h3><div class="stack">' + ids.slice(0, 8).map(id => ligneProp(S.films[id], pid, '<span class="badge b-gratuit">Liste de ' + esc(noms(par[id])) + '</span>')).join('') + '</div></div>' : '';
   el.innerHTML = html1 + '<div class="sec"><h3>Tous les films</h3><div class="loader">…</div></div>';
   try {
-    const r = await TMDB('/search/movie', { query: q, include_adult: 'false' });
+    const [r, rp, rc] = await Promise.all([TMDB('/search/movie', { query: q, include_adult: 'false' }), TMDB('/search/person', { query: q, include_adult: 'false' }).catch(() => ({})), TMDB('/search/company', { query: q }).catch(() => ({}))]);
     await titresLatins(r.results, '/search/movie', q);
+    const sources = (rp.results || []).filter(x => ['Acting', 'Directing'].includes(x.known_for_department)).slice(0, 4).map(x => ['person', x.id, x.name, x.known_for_department === 'Directing' ? 'réalisation' : 'acteur·rice'])
+      .concat((rc.results || []).filter(x => x.logo_path).slice(0, 3).map(x => ['company', x.id, x.name, 'studio']));
+    const html2 = sources.length ? '<div class="sec"><h3>Artistes et studios</h3><div class="filters prop-src">' + sources.map(([k, id, nom, t]) => '<button data-act="prop-source" data-k="' + k + '" data-id="' + id + '" data-n="' + esc(nom) + '" data-p="' + esc(pid) + '">' + esc(nom) + ' <span class="small muted">· ' + t + '</span></button>').join('') + '</div></div>' : '';
     const deja = new Set(((S.D && S.D.props) || []).map(p => p.tmdb_id));
     const cands = (r.results || []).filter(m => !par[m.id] && !deja.has(m.id)).slice(0, 10);
     await Promise.all(cands.map(async m => { try { const w = await TMDB('/movie/' + m.id + '/watch/providers'); m.st = statut({ offres: compactOffres(w.results && w.results.FR), sortie: m.release_date }); } catch (e) { m.st = { code: 'indispo' }; } }));
     if ($('#pq').value !== q) return;
     const ok = cands.slice().sort((a, b) => (['abo', 'gratuit', 'autre', 'payant'].includes(b.st.code) ? 1 : 0) - (['abo', 'gratuit', 'autre', 'payant'].includes(a.st.code) ? 1 : 0));
-    el.innerHTML = html1 + '<div class="sec"><h3>Tous les films</h3>' + (ok.length ? '<div class="stack">' + ok.slice(0, 8).map(m => { const vod = ['abo', 'gratuit', 'autre', 'payant'].includes(m.st.code);
+    el.innerHTML = html1 + html2 + '<div class="sec"><h3>Tous les films</h3>' + (ok.length ? '<div class="stack">' + ok.slice(0, 8).map(m => { const vod = ['abo', 'gratuit', 'autre', 'payant'].includes(m.st.code);
       return '<button class="hist' + (vod ? '' : ' grise') + '" data-act="' + (vod ? 'choisir-prop' : 'pas-vod') + '" data-id="' + m.id + '" data-p="' + esc(pid) + '">' +
       poster(m.poster_path, 'w92') + '<span><b>' + esc(m.title) + '</b><br><span class="small muted">' + esc(String(m.release_date || '').slice(0, 4)) + '</span><span class="badges"><span class="badge ' + BCLS[m.st.code] + '">' + esc(vod ? m.st.label : 'Pas dispo en VOD') + '</span></span></span></button>'; }).join('') + '</div>'
       : '<p class="muted">Rien qu\'on puisse regarder chez soi.</p>') + '</div>';
+    S.propRes = { q, html: el.innerHTML };
+  } catch (e) { erreur(e); }
+}
+const VOD_OK = ['abo', 'gratuit', 'autre', 'payant'];
+function lignesVod(l, pid) {
+  return l.map(m => { const vod = VOD_OK.includes(m.st.code);
+    return '<button class="hist' + (vod ? '' : ' grise') + '" data-act="' + (vod ? 'choisir-prop' : 'pas-vod') + '" data-id="' + m.id + '" data-p="' + esc(pid) + '">' +
+      poster(m.poster_path, 'w92') + '<span><b>' + esc(m.title) + '</b><br><span class="small muted">' + esc(String(m.release_date || '').slice(0, 4)) + '</span><span class="badges"><span class="badge ' + BCLS[m.st.code] + '">' + esc(vod ? m.st.label : 'Pas dispo en VOD') + '</span></span></span></button>'; }).join('');
+}
+// Proposer : les films d'un artiste ou d'un studio trouvé par la recherche, ceux qu'on peut regarder d'abord
+async function propSource(k, id, nom, pid) {
+  const el = $('#pres'); if (!el) return;
+  el.innerHTML = '<button class="lien" data-act="prop-source-retour">‹ Retour aux résultats</button><div class="sec"><h3>' + esc(nom) + '</h3><div class="loader">…</div></div>';
+  try {
+    let l;
+    if (k === 'person') {
+      const p = await TMDB('/person/' + id, { append_to_response: 'movie_credits' }), mc = p.movie_credits || {};
+      l = dedupe((mc.crew || []).filter(x => x.job === 'Director').concat(mc.cast || []));
+    } else {
+      const pages = await Promise.all([1, 2].map(pg => TMDB('/discover/movie', { sort_by: 'popularity.desc', 'vote_count.gte': 20, with_companies: id, page: pg }).catch(() => ({}))));
+      l = dedupe(pages.flatMap(r => r.results || []));
+    }
+    const deja = new Set(((S.D && S.D.props) || []).map(p => p.tmdb_id)), auj = new Date().toISOString().slice(0, 10);
+    l = l.filter(m => !deja.has(m.id) && (m.release_date || '') <= auj).sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0)).slice(0, 40);
+    await Promise.all(l.map(async m => { try { m.st = statut({ offres: await offresFilm(m.id), sortie: m.release_date }); } catch (e) { m.st = { code: 'indispo' }; } }));
+    if (!$('#pres') || S.propSrc !== k + id) return;
+    const ok = l.filter(m => VOD_OK.includes(m.st.code)), non = l.filter(m => !VOD_OK.includes(m.st.code));
+    el.innerHTML = '<button class="lien" data-act="prop-source-retour">‹ Retour aux résultats</button><div class="sec"><h3>' + esc(nom) + '</h3>' +
+      (ok.length ? '<div class="stack">' + lignesVod(ok, pid) + '</div>' : '<p class="muted">Aucun de ses films n\'est disponible chez nous.</p>') +
+      (non.length ? '<details style="margin-top:10px"><summary class="small muted">Pas dispo (' + non.length + ')</summary><div class="stack">' + lignesVod(non, pid) + '</div></details>' : '') + '</div>';
   } catch (e) { erreur(e); }
 }
 async function changerPendantVote(D, tmdbId, pid) {
@@ -4077,6 +4110,8 @@ const ACT = {
   'pas-vod': () => toast('Pas disponible en VOD'),
   'fiche-vote': el => { const b = S.bulletin; S.retourBulletin = { pid: b.pid, ordre: b.ordre.slice() }; openFilm(el.dataset.id); S.apresFermeture = () => { const r = S.retourBulletin; S.retourBulletin = null; if (r && S.tab === 'soiree') modalVote(r.pid, r.ordre); }; },
   'ba-film': el => { const f = S.films[el.dataset.id]; if (f && f.video) lancerBA([f]); else toast('Pas de bande-annonce'); },
+  'prop-source': el => { S.propSrc = el.dataset.k + el.dataset.id; propSource(el.dataset.k, +el.dataset.id, el.dataset.n, el.dataset.p); },
+  'prop-source-retour': () => { S.propSrc = null; const el = $('#pres'); if (el && S.propRes && S.propRes.html) el.innerHTML = S.propRes.html; },
   'choisir-prop': el => choisirProp(el.dataset.id, el.dataset.p),
   'devoiler': () => devoiler(PARAMS.get('tv') ? S.ecranD : S.D),
   'ouvrir-vote': () => ouvrirVote(PARAMS.get('tv') ? S.ecranD : S.D),
