@@ -2608,7 +2608,7 @@ const ecranTop = actif => '<div class="tv-top"><h1>Grand <span style="color:var(
   (S.ecranSoiree ? '<button class="btn tv-tile' + (actif === 'soiree' ? ' on' : '') + '" data-act="ecran-soiree">La séance</button>' : '') +
   '<button class="btn tv-tile' + (actif === 'plats' ? ' on' : '') + '" data-act="ecran-plats">À l\'affiche</button>' +
   '<button class="btn tv-tile' + (actif === 'chercher' ? ' on' : '') + '" data-act="ecran-chercher">Vidéoclub</button>' +
-  '<button class="btn tv-tile tv-q-b" data-act="tv-q-ouvrir">⌕ Rechercher</button><input type="search" id="tv-q" placeholder="Titre d\'un film ou d\'une série…" hidden autocomplete="off">' +
+  '<button class="btn tv-tile tv-q-b" data-act="tv-q-ouvrir">⌕ Rechercher</button><input type="search" id="tv-q" placeholder="Titre d\'un film ou d\'une série…" hidden autocomplete="off"><button class="btn tv-tile tv-q-x" data-act="tv-q-effacer" hidden aria-label="Effacer la recherche">✕</button>' +
   (/SoireeFilmsTV/.test(navigator.userAgent) ? '' : '<button class="btn tv-tile" data-act="quitter-tv">Quitter</button>') + '</div></div>';
 async function ecranMaj(premier) {
   try {
@@ -3952,9 +3952,13 @@ const ACT = {
   'pn-type': el => { S.pnType = el.dataset.k; document.querySelectorAll('[data-act=pn-type]').forEach(b => b.classList.toggle('on', b.dataset.k === S.pnType)); $('#platv').innerHTML = '<div class="loader">…</div>'; chargerPourNous(false); },
   'ecran-chercher': () => ecranChercher(),
   'ecran-soiree': () => { S.ecranVue = 'soiree'; S.ecranSig = ''; ecranMaj(); },
-  'tv-q-ouvrir': async () => { if (!$('#crit-res-t')) await ecranChercher(); const i = $('#tv-q'); if (!i) return; i.hidden = false; i.focus();
+  // Grand écran : une croix efface le titre, referme le champ et revient aux critères
+  'tv-q-effacer': () => { const i = $('#tv-q'); if (i) { i.value = ''; i.hidden = true; } const x = $('.tv-q-x'); if (x) x.hidden = true; const b = $('.tv-q-b'); if (b) { b.hidden = false; b.focus(); } tvChercherTitre(''); },
+  'tv-q-ouvrir': async () => { if (!$('#crit-res-t')) { await ecranChercher(); S.focusPremier = false; } const i = $('#tv-q'); if (!i) return; i.hidden = false; const x = $('.tv-q-x'); if (x) x.hidden = false; const b = $('.tv-q-b'); if (b) b.hidden = true; i.focus();
     if (!i.dataset.ok) { i.dataset.ok = '1'; i.addEventListener('input', () => { clearTimeout(S.tvQT); S.tvQT = setTimeout(() => tvChercherTitre(i.value), 400); });
-      i.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'ArrowDown') { const t = document.querySelector('#crit-res-t .tv-tile.poster'); if (t) { e.preventDefault(); e.stopPropagation(); t.focus(); } } }); } },
+      i.addEventListener('keydown', e => { if (e.key === 'Backspace' && !i.value) { e.preventDefault(); e.stopPropagation(); ACT['tv-q-effacer'](); return; }
+        if (e.key === 'ArrowRight' && i.selectionStart === i.value.length) { const x = $('.tv-q-x'); if (x) { e.preventDefault(); x.focus(); } return; }
+        if (e.key === 'Enter' || e.key === 'ArrowDown') { const t = document.querySelector('#crit-res-t .tv-tile.poster'); if (t) { e.preventDefault(); e.stopPropagation(); t.focus(); } } }); } },
   'fe-nav': el => carrouselAller(+el.dataset.k),
   'fe-ba': el => { const f = el.dataset.tv ? S.series[+el.dataset.id] : S.films[+el.dataset.id]; if (f) lancerBA([f]); },
   'ba-lancer': () => { const D = S.ecranD; const l = (D.s.etat === 'propositions' ? D.props : candidatsDe(D)).map(p => S.films[p.tmdb_id]).filter(Boolean); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } lancerBA(l); },
