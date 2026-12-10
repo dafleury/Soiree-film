@@ -2803,16 +2803,17 @@ async function avisFilm(id, k) {
 }
 
 /* ---------- Page d'accueil ---------- */
-// Accueil : les icônes d'action posées sur le bas de l'affiche (calées sur l'image elle-même)
+// Partout : les icônes d'action posées sur le bas de l'affiche (calées sur l'image elle-même)
 function placerQA() {
-  document.querySelectorAll('h1.seance ~ .sec .poster').forEach(p => {
-    const a = p.querySelector('.aff'), q = p.querySelector('.qa'); if (!a || !q) return;
+  document.querySelectorAll('.poster').forEach(p => {
+    const a = p.querySelector('.aff'), q = p.querySelector(':scope > .qa'); if (!a || !q) return;
     const ra = a.getBoundingClientRect(), rp = p.getBoundingClientRect();
     Object.assign(q.style, { top: (ra.top - rp.top) + 'px', left: (ra.left - rp.left) + 'px', width: ra.width + 'px', height: ra.height + 'px' });
   });
 }
 window.addEventListener('resize', () => { clearTimeout(S.qaT); S.qaT = setTimeout(placerQA, 150); });
-new MutationObserver(() => { if (document.querySelector('h1.seance')) { clearTimeout(S.qaM); S.qaM = setTimeout(placerQA, 60); } }).observe(document.getElementById('app'), { childList: true, subtree: true });
+new MutationObserver(() => { clearTimeout(S.qaM); S.qaM = setTimeout(placerQA, 60); }).observe(document.body, { childList: true, subtree: true });
+document.addEventListener('toggle', () => setTimeout(placerQA, 30), true);   // replis « Voir les … pas dispo » qui s'ouvrent
 async function renderAccueil() {
   app.innerHTML = '<div class="loader">Chargement…</div>';
   try {
