@@ -226,7 +226,8 @@ function erreur(e) { console.error(e); toast(e.message || 'Erreur'); }
 
 function openModal(html) {
   if (!S.modalOpen) S.focusAvant = document.activeElement;
-  if (!S.modalOpen) { try { history.pushState({ m: 1 }, ''); } catch (e) { /* rien */ } }
+  // si un retour arrière (fermeture précédente) est encore en route, on ajoute l'entrée d'historique après lui
+  if (!S.modalOpen) { if (S.popAttendu) S.pushApres = true; else try { history.pushState({ m: 1 }, ''); } catch (e) { /* rien */ } }
   S.modalOpen = true;
   modalEl.innerHTML = '<div class="sheet-bg" data-act="fond"><div class="sheet" role="dialog">' +
     '<button class="icon-btn close" data-act="fermer" aria-label="Fermer">✕</button>' + html + '</div></div>';
@@ -237,11 +238,19 @@ function closeModal(fromPop) {
   const fa = S.focusAvant; S.focusAvant = null;
   if (fa && fa.isConnected && document.documentElement.classList.contains('apptv')) setTimeout(() => { try { fa.focus({ preventScroll: true }); } catch (e) { /* rien */ } }, 50);
   const f = S.apresFermeture; S.apresFermeture = null; S.retourFilm = null;
-  if (S.modalOpen && !fromPop) { S.modalOpen = false; if (f) S.apresPop = f; try { history.back(); } catch (e) { /* rien */ } if (f) setTimeout(() => { if (S.apresPop === f) { S.apresPop = null; f(); } }, 400); return; }
+  if (S.modalOpen && !fromPop) { S.modalOpen = false; if (f) S.apresPop = f; S.popAttendu = (S.popAttendu || 0) + 1; S.pushApres = false; setTimeout(() => { if (!S.popAttendu) return; S.popAttendu = 0; if (S.pushApres && S.modalOpen) { S.pushApres = false; try { history.pushState({ m: 1 }, ''); } catch (e) { /* rien */ } } }, 1000); try { history.back(); } catch (e) { /* rien */ } if (f) setTimeout(() => { if (S.apresPop === f) { S.apresPop = null; f(); } }, 400); return; }
   S.modalOpen = false;
   if (f) setTimeout(f, 0);
 }
-window.addEventListener('popstate', () => { if (S.modalOpen) closeModal(true); if (S.apresPop) { const g = S.apresPop; S.apresPop = null; setTimeout(g, 0); } });
+window.addEventListener('popstate', () => {
+  // retour arrière déclenché par nous-mêmes en fermant une fenêtre : il ne doit pas fermer celle qui vient de s'ouvrir
+  if (S.popAttendu) {
+    S.popAttendu--;
+    if (S.pushApres && S.modalOpen && !S.popAttendu) { S.pushApres = false; try { history.pushState({ m: 1 }, ''); } catch (e) { /* rien */ } }
+    if (S.apresPop) { const g = S.apresPop; S.apresPop = null; setTimeout(g, 0); }
+    return;
+  }
+  if (S.modalOpen) closeModal(true); if (S.apresPop) { const g = S.apresPop; S.apresPop = null; setTimeout(g, 0); } });
 
 /* ---------- Démarrage ---------- */
 async function loadProviders() {
