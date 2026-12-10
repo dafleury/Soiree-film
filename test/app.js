@@ -2024,7 +2024,8 @@ function critChips(pf) {
   const ouv = S.critOuv[pf];
   const fams = FAMILLES.filter(([g]) => !(pf === 'pl' && g === 'dispo'));
   const liste = g => g === 'genre' ? GENRES_FR : CRIT[g];
-  return '<div class="filters crit-l crit-fams">' + fams.map(([g, t]) => '<button class="' + (nb(g) ? 'on ' : '') + (ouv === g ? 'ouvert' : '') + '" data-act="crit-fam" data-pf="' + pf + '" data-g="' + g + '">' + t + (nb(g) ? ' · ' + nb(g) : '') + ' <span class="fl">' + (ouv === g ? '▴' : '▾') + '</span></button>').join('') + '</div>' +
+  return '<div class="filters crit-l crit-fams">' + fams.map(([g, t]) => '<button class="' + (nb(g) ? 'on ' : '') + (ouv === g ? 'ouvert' : '') + '" data-act="crit-fam" data-pf="' + pf + '" data-g="' + g + '">' + t + (nb(g) ? ' · ' + nb(g) : '') + ' <span class="fl">' + (ouv === g ? '▴' : '▾') + '</span></button>').join('') +
+    '<button class="crit-jv' + (C.jv ? ' on' : '') + '" data-act="crit-jv" data-pf="' + pf + '">' + (C.jv ? '✓ ' : '') + 'Jamais vu' + (pf === 'pl' ? ' par les présents' : '') + '</button></div>' +
     (ouv ? '<div class="filters crit-l crit-sous">' + liste(ouv).map(([k, t]) => '<button class="' + (on(ouv, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + ouv + '" data-k="' + k + '">' + t + '</button>').join('') + '</div>' : '');
 }
 function critPanel(pf) {
@@ -2036,7 +2037,8 @@ function critPanel(pf) {
     '<div class="filters crit-l"><span class="crit-n">Plateformes</span>' + pastilles('plats', S.abos.map(id => [id, esc(nomProv(id))])) + '</div>' +
     '<div class="filters crit-l"><span class="crit-n">Genre</span>' + pastilles('genre', GENRES_FR) + '</div>' +
     '<div class="filters crit-l"><span class="crit-n">Durée · âge</span>' + pastilles('duree', CRIT.duree) + pastilles('age', CRIT.age) + '</div>' +
-    '<div class="filters crit-l"><span class="crit-n">Époque</span>' + pastilles('note', CRIT.note) + pastilles('epoque', CRIT.epoque) + '</div></div><div id="crit-res-t"><div class="loader">…</div></div>';
+    '<div class="filters crit-l"><span class="crit-n">Époque</span>' + pastilles('note', CRIT.note) + pastilles('epoque', CRIT.epoque) +
+    '<button class="tv-tile' + (C.jv ? ' on' : '') + '" data-act="crit-jv" data-pf="t">Jamais vu par les présents</button></div></div><div id="crit-res-t"><div class="loader">…</div></div>';
   return '<div class="crit"><div class="filters crit-l">' + pastilles('genre', GENRES_FR) + '</div>' +
     '<div class="filters crit-l">' + pastilles('dispo', CRIT.dispo) + pastilles('duree', CRIT.duree) + pastilles('age', CRIT.age) + '</div>' +
     '<div class="filters crit-l">' + pastilles('note', CRIT.note) + pastilles('epoque', CRIT.epoque) + '</div></div><div id="crit-res-' + pf + '"><div class="loader">…</div></div>';
@@ -2082,8 +2084,18 @@ async function rechercheCriteres(pf) {
     combis.push(q);
   }));
   const rc = C.recomp || [];
-  const sig = JSON.stringify(combis) + rc.join(); S.critSig = sig;
-  S.critRes = { pf, sig, combis, page: 0, total: combis.map(() => 1), liste: [], vus: 0, parDate: dispos.length === 1 && dispos[0] === 'cine', C, dispos, plages };
+  const sig = JSON.stringify(combis) + rc.join() + (C.jv ? 'jv' + [...(S.qui || [])].join() : ''); S.critSig = sig;
+  // « Jamais vu » : par moi dans Chercher, par les présents sur la page d'une plateforme et l'écran noir
+  let exclus = null;
+  if (C.jv) {
+    const qui = pf === 't' ? [...(S.qui && S.qui.size ? S.qui : famille().map(p => p.id))] : pf === 'pl' && S.qui && S.qui.size ? [...S.qui] : [S.me && S.me.id].filter(Boolean);
+    exclus = new Set(Object.keys(S.etat || {}).filter(id => qui.includes(S.me && S.me.id) && (S.etat[id] || {}).vu).map(Number));
+    const autres = qui.filter(id => !S.me || id !== S.me.id);
+    if (autres.length) try { (await DB.sel('liste', 'vu=eq.true&profil_id=in.(' + autres.join(',') + ')&select=tmdb_id')).forEach(r => exclus.add(r.tmdb_id)); } catch (e) { /* tant pis */ }
+    if (S.critSig !== sig) return;
+  }
+  filmsPrimes(['prime']).catch(() => {});
+  S.critRes = { pf, sig, combis, page: 0, total: combis.map(() => 1), liste: [], vus: 0, parDate: dispos.length === 1 && dispos[0] === 'cine', C, dispos, plages, exclus };
   el.innerHTML = '<div class="loader">…</div>';
   if (rc.length) {
     // récompenses : liste des films primés (Wikidata), puis tri parmi les 400 plus populaires des autres critères
@@ -2159,16 +2171,20 @@ async function primesDirect(R, el, debut) {
 }
 // les plus populaires d'abord, par lots de 24 ; « Voir plus » en bas
 const CRIT_LOT = 24;
+// classement des résultats : note TMDB corrigée par le nombre de votes (un 8 avec 20 votes compte moins qu'un 7,8 avec 5 000), bonus si primé
+const estPrimeL = id => !!(S.primes && Object.values(S.primes.par).some(l => l.includes(id)));
+const marquant = m => ((m.vote_count || 0) * (m.vote_average || 0) + 200 * 6.3) / ((m.vote_count || 0) + 200) + (estPrimeL(m.id) ? 0.8 : 0) + Math.min(m.popularity || 0, 200) / 400;
 async function critPlus(debut) {
   const R = S.critRes; if (!R) return;
   const el = $('#crit-res-' + R.pf); if (!el) return;
   const vus = id => (S.etat[id] || {}).vu;
   try {
     // avec un critère de récompense : on passe en revue jusqu'à 2 000 films (100 pages), 5 pages à la fois
-    if (R.filtre && !R.direct) { R.direct = true; R.total = R.total.map(() => 0); R.liste = await primesDirect(R, el, debut); if (S.critRes !== R) return; }
-    const maxP = R.filtre ? 100 : 20, pas = R.filtre ? 5 : 1;
-    while ((R.parDate || R.filtre || R.liste.length < R.vus + CRIT_LOT) && R.total.some(t => t > R.page)) {
-      const n = R.page === 0 ? 1 : pas, pages = []; for (let k = 1; k <= n; k++) pages.push(R.page + k);
+    if (R.filtre && !R.direct) { R.direct = true; R.total = R.total.map(() => 0); R.liste = (await primesDirect(R, el, debut)).filter(m => !(R.exclus && R.exclus.has(m.id))); if (S.critRes !== R) return; }
+    const maxP = R.filtre ? 100 : 20, pas = R.filtre ? 5 : 4;
+    // au premier affichage on prend 5 pages (100 films) pour pouvoir les reclasser
+    while ((R.parDate || R.filtre || R.liste.length < R.vus + CRIT_LOT || (!R.vus && R.page < 5)) && R.total.some(t => t > R.page)) {
+      const n = R.page === 0 || R.parDate ? 1 : pas, pages = []; for (let k = 1; k <= n; k++) pages.push(R.page + k);
       R.page += n;
       const rep = (await Promise.all(pages.map(pg => Promise.all(R.combis.map((q, i) => R.total[i] >= pg ? TMDB('/discover/movie', Object.assign({}, q, { page: pg })).catch(() => ({})) : Promise.resolve({})))))).flat();
       if (S.critRes !== R || S.critSig !== R.sig) return;
@@ -2178,10 +2194,11 @@ async function critPlus(debut) {
       if (R.filtre) rep.forEach(r => { r.results = (r.results || []).filter(m => R.filtre.has(m.id)); });
       if (R.filtre && debut) { const n = Math.min(Math.max(...R.total), maxP) * 20; el.innerHTML = '<div class="loader">Je passe en revue ' + Math.min(R.page * 20, n) + ' films sur ' + n + '… ' + (R.liste.length + rep.reduce((t, r) => t + (r.results || []).length, 0)) + ' primés trouvés</div>'; }
       const deja = new Set(R.liste.map(m => m.id));
-      const neufs = dedupe(rep.flatMap(r => r.results || [])).filter(m => !deja.has(m.id)).sort((a, b) => ((vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0)) || ((b.popularity || 0) - (a.popularity || 0)));
+      const neufs = dedupe(rep.flatMap(r => r.results || [])).filter(m => !deja.has(m.id) && !(R.exclus && R.exclus.has(m.id))).sort((a, b) => ((vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0)) || (marquant(b) - marquant(a)));
       R.liste = R.liste.concat(neufs);
       if (!neufs.length && brutVide) break;
     }
+    if (!R.parDate) { const cmp = (a, b) => (((S.etat[a.id] || {}).vu ? 1 : 0) - ((S.etat[b.id] || {}).vu ? 1 : 0)) || (marquant(b) - marquant(a)); R.liste = R.liste.slice(0, R.vus).concat(R.liste.slice(R.vus).sort(cmp)); }
     if (R.parDate && !R.trie) { R.liste.sort((a, b) => String(b.release_date || '').localeCompare(String(a.release_date || ''))); R.trie = true; }
     const lot = R.liste.slice(R.vus, R.vus + CRIT_LOT); R.vus += lot.length;
     const html = lot.map(m => R.pf === 't'
@@ -3299,6 +3316,7 @@ const ACT = {
   personne: el => openPerson(el.dataset.id),
   // depuis une fiche film : la croix ferme tout, une petite flèche ramène au film
   'personne-fiche': el => { S.retourFilm = { f: el.dataset.f, avant: S.apresFermeture }; openPerson(el.dataset.id); },
+  'crit-jv': el => { const pf = el.dataset.pf, C = S.crit[pf]; C.jv = !C.jv; const ch = $('#crit-ch-' + pf); if (ch && pf !== 't') ch.innerHTML = critChips(pf); else $('#crit-' + pf).innerHTML = critPanel(pf); rechercheCriteres(pf); },
   'retour-film': () => { const r = S.retourFilm; S.retourFilm = null; if (!r) return; openFilm(r.f); S.apresFermeture = r.avant; },
   suivre: suivre,
   'si-abo': modalSiAbo,
