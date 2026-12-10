@@ -1095,7 +1095,8 @@ async function openFilm(id) {
       '<div class="sec" id="envies"></div>' +
       (props.length ? '<div class="sec"><h3>En soirée films</h3>' + props.map(p => '<div class="offre">' + av(profil(p.profil_id)) +
         '<span class="n">' + esc(fmtJour(p.soiree.cree_le)) + '<br><span class="small muted">proposé par ' + esc(profil(p.profil_id).nom) + ' · ' + p.points + ' pts</span></span><b>' + rangTxt(p.rang) + '</b></div>').join('') + '</div>' : '') +
-      '<div class="sec" id="soirees-film" hidden></div><div class="sec" id="histo"></div>');
+      '<div class="sec" id="nos-notes" hidden></div><div class="sec" id="soirees-film" hidden></div><div class="sec" id="histo"></div>');
+    nosNotesHtml('f' + f.tmdb_id).catch(() => {});
     recompenses([f.tmdb_id]).then(r => { const el = $('#recomp'), x = r[f.tmdb_id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {});
     TMDB('/movie/' + f.tmdb_id + '/credits').then(c => {
       const r = dedupe((c.crew || []).filter(x => x.job === 'Director'));
@@ -2003,6 +2004,55 @@ async function validerNote() {
 }
 
 /* ---------- Statistiques ---------- */
+/* ---------- Nos notes : comparer les goûts de la famille ---------- */
+// valeur sur 5 : les étoiles si on en a, sinon Aimé = 4,5 et Pas aimé = 1,5
+async function notesFamille(force) {
+  if (S.notesFam && !force && Date.now() - S.notesFam.t < 120000) return S.notesFam;
+  const ids = famille().map(p => p.id); const M = {};
+  if (ids.length) {
+    const dans = 'profil_id=in.(' + ids.join(',') + ')';
+    const [n, l, ls] = await Promise.all([DB.sel('notes', dans + '&select=profil_id,tmdb_id,etoiles,soiree_id'), DB.sel('liste', dans + '&avis=not.is.null&select=profil_id,tmdb_id,avis'),
+      DB.sel('liste_series', dans + '&or=(avis.not.is.null,etoiles.not.is.null)&select=profil_id,tmdb_id,avis,etoiles').catch(() => [])]);
+    const put = (k, pid, o) => { const x = ((M[k] = M[k] || {})[pid] = M[k][pid] || {}); Object.assign(x, o); };
+    l.forEach(r => put('f' + r.tmdb_id, r.profil_id, { a: r.avis }));
+    n.forEach(r => { const x = (M['f' + r.tmdb_id] || {})[r.profil_id] || {}; put('f' + r.tmdb_id, r.profil_id, { e: x.e ? Math.max(x.e, r.etoiles) : r.etoiles }); });
+    ls.forEach(r => put('tv' + r.tmdb_id, r.profil_id, { a: r.avis, e: r.etoiles || undefined }));
+  }
+  Object.values(M).forEach(o => Object.values(o).forEach(x => { x.v = x.e || (x.a === 'aime' ? 4.5 : x.a === 'pas_aime' ? 1.5 : null); }));
+  return (S.notesFam = { t: Date.now(), M });
+}
+const noteTxt = x => !x ? '' : x.e ? '★'.repeat(x.e) + '<span class="n-vide">' + '★'.repeat(5 - x.e) + '</span>' : x.a === 'aime' ? '♥ aimé' : x.a === 'pas_aime' ? '✕ pas aimé' : '';
+async function nosNotesHtml(k, tmdbNote) {
+  const el = $('#nos-notes'); if (!el) return;
+  const { M } = await notesFamille(); const o = M[k] || {};
+  const l = Object.entries(o).filter(([pid, x]) => x.v && profil(pid).id).sort((a, b) => b[1].v - a[1].v);
+  if (!l.length) return;
+  if (tmdbNote == null) tmdbNote = await TMDB((k.startsWith('tv') ? '/tv/' : '/movie/') + k.replace(/^(tv|f)/, '')).then(d => d.vote_count > 20 ? d.vote_average : null).catch(() => null);
+  if (!$('#nos-notes')) return;
+  const vs = l.map(x => x[1].v), moy = vs.reduce((a, b) => a + b, 0) / vs.length, ecart = Math.max(...vs) - Math.min(...vs);
+  const prenom = pid => esc(profil(pid).nom.replace(/_test$/, ''));
+  const phrase = l.length >= 3 && ecart <= 1 ? 'Unanimité !' : l.length >= 2 && ecart >= 2.5 ? prenom(l[0][0]) + ' l\'a adoré, ' + prenom(l[l.length - 1][0]) + ' beaucoup moins.' : '';
+  el.innerHTML = '<h3>Nos notes</h3>' + l.map(([pid, x]) => '<div class="offre">' + av(profil(pid)) + '<span class="n">' + prenom(pid) + '</span><span class="nn">' + noteTxt(x) + '</span></div>').join('') +
+    '<p class="small muted" style="margin-top:6px">Moyenne de la famille : ' + moy.toFixed(1).replace('.', ',') + ' / 5' + (tmdbNote ? ' · grand public : ' + (tmdbNote / 2).toFixed(1).replace('.', ',') + ' / 5' : '') + (phrase ? ' · ' + phrase : '') + '</p>';
+  el.hidden = false;
+}
+// Face à face : mes notes à gauche, l'affiche au milieu, les siennes à droite
+async function modalFaceAFace(autre) {
+  openModal('<div class="loader">…</div>');
+  const { M } = await notesFamille(), moi = S.me.id;
+  const autres = famille().filter(p => p.id !== moi);
+  if (!autre) autre = (autres[0] || {}).id;
+  const communs = Object.entries(M).filter(([k, o]) => o[moi] && o[moi].v && o[autre] && o[autre].v);
+  await filmsEnCache(communs.filter(([k]) => k[0] === 'f').map(([k]) => +k.slice(1)));
+  await Promise.all(communs.filter(([k]) => k.startsWith('tv') && !S.series[+k.slice(2)]).map(([k]) => getSerie(+k.slice(2)).catch(() => {})));
+  const l = communs.map(([k, o]) => ({ k, tv: k.startsWith('tv'), id: +k.replace(/^(tv|f)/, ''), a: o[moi], b: o[autre], d: Math.abs(o[moi].v - o[autre].v) })).sort((x, y) => y.d - x.d);
+  const accord = l.length ? Math.round(100 * l.filter(x => x.d <= 1).length / l.length) : 0;
+  setSheet('<h2>Face à face</h2><div class="who" style="margin:8px 0">' + autres.map(p => '<button class="chip' + (p.id === autre ? ' on' : '') + '" data-act="face" data-id="' + p.id + '">' + av(p) + esc(p.nom.replace(/_test$/, '')) + '</button>').join('') + '</div>' +
+    (l.length >= 3 ? '<p class="small muted">' + l.length + ' titres notés tous les deux · d\'accord sur ' + accord + ' % (écart d\'une étoile au plus). Les plus gros désaccords d\'abord.</p>' : '<p class="small muted">Pas encore assez de titres notés en commun' + (l.length ? ' (' + l.length + ')' : '') + '.</p>') +
+    '<div class="faf-t"><span>' + av(profil(moi)) + ' Moi</span><span></span><span>' + av(profil(autre)) + ' ' + esc(profil(autre).nom.replace(/_test$/, '')) + '</span></div>' +
+    '<div class="stack">' + l.map(x => { const f = (x.tv ? S.series : S.films)[x.id] || {};
+      return '<div class="faf"><span class="faf-n">' + noteTxt(x.a) + '</span><button data-act="' + (x.tv ? 'serie' : 'film') + '" data-id="' + x.id + '" class="faf-m">' + poster(f.affiche, 'w154') + '<span class="small">' + esc(f.titre || '') + '</span></button><span class="faf-n">' + noteTxt(x.b) + '</span></div>'; }).join('') + '</div>');
+}
 async function renderStats() {
   app.innerHTML = '<div class="loader">Calcul des statistiques…</div>';
   try {
@@ -2043,6 +2093,7 @@ async function renderStats() {
     const maxPlat = Math.max(1, ...Object.values(plat));
     app.innerHTML = '<div class="row titre-ret"><h1>Statistiques</h1></div>' +
       '<p class="small muted">' + soirees.length + ' soirées terminées, dont ' + votees.length + ' avec vote.</p>' +
+      '<div id="nos-gouts"><div class="loader">…</div></div>' +
       '<div class="sec"><h3>Par personne</h3><div class="scroll"><table class="tab"><thead><tr><th>Qui</th><th>Victoires</th><th>Réussite</th><th>Note donnée</th><th>Ses films notés</th></tr></thead><tbody>' +
       lignes.map(([id, x]) => '<tr><td>' + av(profil(id)) + ' ' + esc(profil(id).nom) + '</td><td>' + x.wins + '</td><td>' + (x.props ? Math.round(100 * x.wins / x.props) + ' %' : '–') +
         '</td><td>' + m(x.notesDonnees) + '</td><td>' + m(x.notesRecues) + '</td></tr>').join('') + '</tbody></table></div>' +
@@ -2053,7 +2104,34 @@ async function renderStats() {
       (Object.keys(plat).length ? '<div class="sec"><h3>Plateformes des films vus</h3>' + Object.entries(plat).sort((a, b) => b[1] - a[1]).map(([n, c]) =>
         '<div class="barre"><span>' + esc(n) + '</span><i style="width:' + Math.round(100 * c / maxPlat) + '%"></i><b>' + c + '</b></div>').join('') + '<p class="small muted">D\'après la disponibilité actuelle des films.</p></div>' : '') +
       (soirees.length ? '' : '<div class="empty">Pas encore de soirée terminée : les statistiques arriveront avec les premières soirées.</div>');
+    nosGouts().catch(e => { const z = $('#nos-gouts'); if (z) z.innerHTML = ''; console.warn(e); });
   } catch (e) { app.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+async function nosGouts() {
+  const { M } = await notesFamille(true), z = $('#nos-gouts'); if (!z) return;
+  const fam = famille(), moi = S.me.id, nomP = pid => esc(profil(pid).nom.replace(/_test$/, ''));
+  const E = Object.entries(M).map(([k, o]) => ({ k, o: Object.fromEntries(Object.entries(o).filter(([pid, x]) => x.v && fam.some(p => p.id === pid))) })).filter(x => Object.keys(x.o).length);
+  const titreK = async l => { await filmsEnCache(l.filter(k => k[0] === 'f').map(k => +k.slice(1))); await Promise.all(l.filter(k => k.startsWith('tv') && !S.series[+k.slice(2)]).map(k => getSerie(+k.slice(2)).catch(() => {}))); };
+  const tit = k => ((k.startsWith('tv') ? S.series : S.films)[+k.replace(/^(tv|f)/, '')] || {}).titre || '';
+  const paire = (a, b) => { const c = E.filter(x => x.o[a] && x.o[b]); return { n: c.length, acc: c.length ? Math.round(100 * c.filter(x => Math.abs(x.o[a].v - x.o[b].v) <= 1).length / c.length) : 0 }; };
+  const autres = fam.filter(p => p.id !== moi).map(p => ({ p, ...paire(moi, p.id) }));
+  const jumeau = autres.filter(x => x.n >= 3).sort((a, b) => b.acc - a.acc || b.n - a.n)[0];
+  const divisent = E.filter(x => Object.keys(x.o).length >= 2).map(x => { const v = Object.entries(x.o).sort((a, b) => b[1].v - a[1].v); return { k: x.k, hi: v[0], lo: v[v.length - 1], d: v[0][1].v - v[v.length - 1][1].v }; }).filter(x => x.d >= 2).sort((a, b) => b.d - a.d).slice(0, 5);
+  const coeurs = E.filter(x => Object.keys(x.o).length >= 3 && Object.values(x.o).every(v => v.v >= 4)).map(x => x.k).slice(0, 8);
+  const moyP = fam.map(p => { const v = E.filter(x => x.o[p.id]).map(x => x.o[p.id].v); return { p, n: v.length, m: v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0 }; }).filter(x => x.n >= 3).sort((a, b) => a.m - b.m);
+  const seul = E.filter(x => x.o[moi] && Object.keys(x.o).length >= 2).map(x => { const ot = Object.entries(x.o).filter(([pid]) => pid !== moi).map(e => e[1].v); return { k: x.k, d: x.o[moi].v - ot.reduce((a, b) => a + b, 0) / ot.length }; });
+  const jAime = seul.filter(x => x.d >= 2).sort((a, b) => b.d - a.d).slice(0, 4), euxAiment = seul.filter(x => x.d <= -2).sort((a, b) => a.d - b.d).slice(0, 4);
+  await titreK(divisent.map(x => x.k).concat(coeurs, jAime.map(x => x.k), euxAiment.map(x => x.k)));
+  const ok = autres.some(x => x.n >= 3), v1 = x => x.toFixed(1).replace('.', ',');
+  z.innerHTML = '<div class="sec"><div class="row"><h3 class="spacer">Nos goûts</h3><button class="btn ghost" data-act="face-ouvrir">Face à face</button></div>' +
+    (jumeau ? '<p>Ton jumeau ciné : ' + av(jumeau.p) + ' <b>' + nomP(jumeau.p.id) + '</b>, d\'accord sur ' + jumeau.acc + ' % de ' + jumeau.n + ' titres.</p>' : '<p class="small muted">Pas encore assez de titres notés en commun pour trouver ton jumeau ciné (3 au moins).</p>') +
+    (ok ? '<div class="stack">' + autres.filter(x => x.n >= 3).sort((a, b) => b.acc - a.acc).map(x => '<div class="barre"><span>' + nomP(x.p.id) + '</span><i style="width:' + x.acc + '%"></i><b>' + x.acc + ' %</b></div>').join('') + '</div><p class="small muted">Part des titres notés en commun où vous êtes à une étoile près.</p>' : '') +
+    (moyP.length >= 2 ? '<p style="margin-top:10px">Le plus sévère : ' + av(moyP[0].p) + ' ' + nomP(moyP[0].p.id) + ' (' + v1(moyP[0].m) + ' / 5 en moyenne) · le plus généreux : ' + av(moyP[moyP.length - 1].p) + ' ' + nomP(moyP[moyP.length - 1].p.id) + ' (' + v1(moyP[moyP.length - 1].m) + ')</p>' : '') + '</div>' +
+    (coeurs.length ? '<div class="sec"><h3>Nos coups de cœur communs</h3><p class="small">' + coeurs.map(k => esc(tit(k))).join(' · ') + '</p></div>' : '') +
+    (divisent.length ? '<div class="sec"><h3>Les titres qui divisent</h3>' + divisent.map(d => '<div class="offre"><span class="n">' + esc(tit(d.k)) + '<br><span class="small muted">' + nomP(d.hi[0]) + ' ' + noteTxt(d.hi[1]) + ' · ' + nomP(d.lo[0]) + ' ' + noteTxt(d.lo[1]) + '</span></span></div>').join('') + '</div>' : '') +
+    (jAime.length || euxAiment.length ? '<div class="sec"><h3>Toi contre le reste de la famille</h3>' +
+      (jAime.length ? '<p class="small"><b>Tu as aimé, pas eux :</b> ' + jAime.map(x => esc(tit(x.k))).join(' · ') + '</p>' : '') +
+      (euxAiment.length ? '<p class="small"><b>Ils ont aimé, pas toi :</b> ' + euxAiment.map(x => esc(tit(x.k))).join(' · ') + '</p>' : '') + '</div>' : '');
 }
 
 /* ---------- Mode télé ---------- */
@@ -3258,6 +3336,7 @@ async function openSerie(id, versGroupe) {
     const fam = famille();
     setTimeout(() => recompenses([+id], true).then(r => { const el = $('#recomp'), x = r[+id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {}), 0);
     setTimeout(() => lienWiki($('#wiki'), 'serie', +id, (s.titre || s.name || '') + ' série'), 0);
+    setTimeout(() => { const z = $('#modal .sheet'); if (z && !$('#nos-notes')) z.insertAdjacentHTML('beforeend', '<div class="sec" id="nos-notes" hidden></div>'); nosNotesHtml('tv' + s.tmdb_id).catch(() => {}); }, 0);
     // comme pour les films : créateurs et acteurs principaux, cliquables
     TMDB('/tv/' + s.tmdb_id, { append_to_response: 'aggregate_credits' }).then(d => {
       const lien = x => '<button class="lien" data-act="personne-fiche" data-id="' + x.id + '" data-f="' + s.tmdb_id + '" data-tv="1">' + esc(x.name) + '</button>';
@@ -3701,6 +3780,8 @@ const ACT = {
     S.critOuv = S.critOuv || {}; if (tv && ['duree', 'age'].includes(S.critOuv[pf])) S.critOuv[pf] = null;
     const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); rechercheCriteres(pf); },
   'crit-jv': el => { const pf = el.dataset.pf, C = S.crit[pf]; C.jv = !C.jv; const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); else $('#crit-' + pf).innerHTML = critPanel(pf); if (pf === 't') { const b = $('#crit-ch-t [data-act=crit-jv]'); if (b) b.focus(); } rechercheCriteres(pf); },
+  face: el => modalFaceAFace(el.dataset.id),
+  'face-ouvrir': () => modalFaceAFace(),
   'retour-film': () => { const r = S.retourFilm; S.retourFilm = null; if (!r) return; r.tv ? openSerie(r.f) : openFilm(r.f); S.apresFermeture = r.avant; },
   suivre: suivre,
   'si-abo': modalSiAbo,
