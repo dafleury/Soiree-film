@@ -2147,18 +2147,20 @@ function critChips(pf) {
   S.critOuv = S.critOuv || {};
   const ouv = S.critOuv[pf];
   const tv = estSerieC(C);
-  const fams = FAMILLES.filter(([g]) => !(pf === 'pl' && g === 'dispo') && !(tv && ['recomp', 'duree', 'age'].includes(g)));
-  const liste = g => g === 'genre' ? (tv ? GENRES_TV : GENRES_FR) : g === 'dispo' && tv ? CRIT.dispo.filter(([k]) => k !== 'cine') : CRIT[g];
-  const types = pf === 'p' ? '' : '<div class="crit-type"><button class="' + (tv ? '' : 'on') + '" data-act="crit-type" data-pf="' + pf + '" data-k="movie">Films</button><button class="' + (tv ? 'on' : '') + '" data-act="crit-type" data-pf="' + pf + '" data-k="tv">Séries</button></div>';
-  return types + '<div class="filters crit-l crit-fams">' + fams.map(([g, t]) => '<button class="' + (nb(g) ? 'on ' : '') + (ouv === g ? 'ouvert' : '') + '" data-act="crit-fam" data-pf="' + pf + '" data-g="' + g + '">' + t + (nb(g) ? ' · ' + nb(g) : '') + ' <span class="fl">' + (ouv === g ? '▴' : '▾') + '</span></button>').join('') +
-    '<button class="crit-jv' + (C.jv ? ' on' : '') + '" data-act="crit-jv" data-pf="' + pf + '">' + (C.jv ? '✓ ' : '') + 'Jamais vu' + (pf === 'pl' ? ' par les présents' : '') + '</button></div>' +
-    (ouv ? '<div class="filters crit-l crit-sous">' + liste(ouv).map(([k, t]) => '<button class="' + (on(ouv, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + ouv + '" data-k="' + k + '">' + t + '</button>').join('') + '</div>' : '');
+  const ecran = pf === 't', tt = ecran ? 'tv-tile ' : '';
+  const fams = (ecran ? [['plats', 'Plateformes']] : []).concat(FAMILLES.filter(([g]) => !((pf === 'pl' || ecran) && g === 'dispo') && !(tv && ['recomp', 'duree', 'age'].includes(g))));
+  const liste = g => g === 'plats' ? groupesAbos().map(x => [x.ids.join(','), x.nom]) : g === 'genre' ? (tv ? GENRES_TV : GENRES_FR) : g === 'dispo' && tv ? CRIT.dispo.filter(([k]) => k !== 'cine') : CRIT[g];
+  const types = pf === 'p' ? '' : '<div class="crit-type"><button class="' + tt + (tv ? '' : 'on') + '" data-act="crit-type" data-pf="' + pf + '" data-k="movie">Films</button><button class="' + tt + (tv ? 'on' : '') + '" data-act="crit-type" data-pf="' + pf + '" data-k="tv">Séries</button></div>';
+  return types + '<div class="filters crit-l crit-fams">' + fams.map(([g, t]) => '<button class="' + tt + (nb(g) ? 'on ' : '') + (ouv === g ? 'ouvert' : '') + '" data-act="crit-fam" data-pf="' + pf + '" data-g="' + g + '">' + t + (nb(g) ? ' · ' + nb(g) : '') + ' <span class="fl">' + (ouv === g ? '▴' : '▾') + '</span></button>').join('') +
+    '<button class="' + tt + 'crit-jv' + (C.jv ? ' on' : '') + '" data-act="crit-jv" data-pf="' + pf + '">' + (C.jv ? '✓ ' : '') + 'Jamais vu' + (pf === 'pl' || ecran ? ' par les présents' : '') + '</button></div>' +
+    (ouv ? '<div class="filters crit-l crit-sous">' + liste(ouv).map(([k, t]) => '<button class="' + tt + (on(ouv, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + ouv + '" data-k="' + k + '">' + t + '</button>').join('') + '</div>' : '');
 }
 function critPanel(pf) {
   const C = S.crit[pf], on = (g, k) => g === 'genre' ? C.genres.includes(+k) : (C[g] || []).includes(String(k));
   const tv = pf === 't';
   const pastilles = (g, l) => l.map(([k, t]) => '<button class="' + (tv ? 'tv-tile ' : '') + (on(g, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + g + '" data-k="' + k + '">' + t + '</button>').join('');
   if (!tv) return '<div class="crit" id="crit-ch-' + pf + '">' + critChips(pf) + '</div><div id="crit-res-' + pf + '">' + (pf === 'pl' ? '' : '<div class="loader">…</div>') + '</div>';
+  if (tv) return '<div class="crit crit-tv" id="crit-ch-t">' + critChips('t') + '</div><div id="crit-res-t"><div class="loader">…</div></div>';
   if (tv) return '<div class="crit crit-tv">' +
     '<div class="filters crit-l"><span class="crit-n">Plateformes</span>' + pastilles('plats', S.abos.map(id => [id, esc(nomProv(id))])) + '</div>' +
     '<div class="filters crit-l"><span class="crit-n">Genre</span>' + pastilles('genre', GENRES_FR) + '</div>' +
@@ -2175,7 +2177,7 @@ function critToggle(pf, g, k) {
   if (g === 'genre') C.genres = C.genres.includes(+k) ? C.genres.filter(x => x !== +k) : C.genres.concat(+k);
   else { const l = C[g] || []; C[g] = l.includes(String(k)) ? l.filter(x => x !== String(k)) : l.concat(String(k)); }
   const ch = $('#crit-ch-' + pf);
-  if (ch && pf !== 't') ch.innerHTML = critChips(pf); else $('#crit-' + pf).innerHTML = critPanel(pf);
+  if (ch) ch.innerHTML = critChips(pf); else $('#crit-' + pf).innerHTML = critPanel(pf);
   const b = $('#crit-' + pf + ' [data-g="' + g + '"][data-k="' + k + '"]'); if (b && pf === 't') b.focus();
   rechercheCriteres(pf);
 }
@@ -2203,7 +2205,7 @@ async function rechercheCriteres(pf) {
     const q = Object.assign({}, p);
     if (di === 'plat1') { q.with_watch_providers = ((S.plat && S.plat.ids) || []).join('|'); q.with_watch_monetization_types = 'flatrate|free|ads' + (S.plat && S.plat.loc ? '|rent' : ''); if (S.plat && !S.plat.ids.length) delete q.with_watch_providers; }
     else if (di === 'cine') { q.region = 'FR'; q.with_release_type = '2|3'; q['release_date.gte'] = isoJour(new Date(Date.now() - 42 * 864e5)); q['release_date.lte'] = isoJour(new Date()); q['vote_count.gte'] = 0; }
-    else if (di === 'plats') { q.with_watch_providers = (C.plats.length ? C.plats : S.abos).join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
+    else if (di === 'plats') { q.with_watch_providers = (C.plats.length ? C.plats.join(',').split(',') : S.abos).join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
     else if (di === 'abo') { q.with_watch_providers = S.abos.join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
     else if (di === 'gratuit') q.with_watch_monetization_types = 'free|ads';
     else q.with_watch_monetization_types = 'flatrate|free|ads' + (payants().location ? '|rent' : '') + (payants().achat ? '|buy' : '');
@@ -2288,7 +2290,7 @@ async function primesDirect(R, el, debut) {
   const okDispo = (o, d, m) => {
     const abo = o.flatrate.concat(o.free, o.ads);
     if (d === 'abo') return abo.some(x => S.abos.includes(x));
-    if (d === 'plats') return abo.some(x => (C.plats && C.plats.length ? C.plats : S.abos).includes(x));
+    if (d === 'plats') return abo.some(x => (C.plats && C.plats.length ? C.plats.join(',').split(',').map(Number) : S.abos).includes(x));
     if (d === 'plat1') return abo.some(x => ((S.plat && S.plat.ids) || []).includes(x)) || !!(S.plat && S.plat.gratuit && o.free.length + o.ads.length) || !!(S.plat && S.plat.loc && o.rent.length);
     if (d === 'gratuit') return o.free.length + o.ads.length > 0;
     if (d === 'cine') { const t = Date.parse(m.release_date || ''); return t > Date.now() - 42 * 864e5 && t <= Date.now(); }
@@ -2363,6 +2365,7 @@ async function critPlus(debut) {
     const diag = R.filtre && S.primes ? '<p class="small muted">Liste Wikidata : ' + Object.entries(S.primes.par).map(([k, l]) => k + ' ' + l.length).join(' · ') + ' — ' + R.filtre.size + ' films primés pour ces cases, ' + R.liste.length + ' disponibles avec tes autres critères. <button class="lien" data-act="primes-raz">Recharger la liste</button></p>' : '';
     if (debut && !R.parDate && !R.direct && ['c', 'pl'].includes(R.pf)) S.montres = { pf: R.pf, ids: new Set(lot.map(m => (R.tv ? 'tv' : '') + m.id)) };
     const melanger = !R.parDate && !R.direct && R.pf !== 'p' && R.liste.length > CRIT_LOT ? '<div class="melanger"><button class="lien' + (R.pf === 't' ? ' tv-tile' : '') + '" data-act="crit-melanger">⟳ Mélanger</button></div>' : '';
+    if (debut && R.pf === 't' && S.focusPremier) setTimeout(() => { S.focusPremier = false; const f = document.querySelector('#crit-res-t .poster'); if (f) f.focus(); }, 50);
     if (debut) el.innerHTML = R.vus ? melanger + '<div class="grid' + (R.pf === 't' ? ' tv-grid' : '') + '">' + html + '</div>' : '<p class="muted">Aucun film ne coche toutes ces cases.</p>' + diag;
     else { const g = el.querySelector('.grid'); if (g) g.insertAdjacentHTML('beforeend', html); }
     const old = el.querySelector('.crit-plus'); if (old) old.remove();
@@ -2474,11 +2477,12 @@ async function ecranChercher() {
   S.ecranVue = 'chercher'; S.ecranSig = ''; S.plat = null;
   await loadProviders().catch(() => {});
   S.crit = S.crit || {};
-  if (!S.crit.t) S.crit.t = { genres: [], duree: [], age: [], dispo: [], plats: [], epoque: [], note: [] };
+  // « Jamais vu par les présents » coché d'office (on peut le décocher pour revoir un film)
+  if (!S.crit.t || !Array.isArray(S.crit.t.recomp)) S.crit.t = { genres: [], duree: [], age: [], dispo: [], plats: [], epoque: [], note: [], recomp: [], jv: true };
   app.innerHTML = ecranTop('chercher') + '<div id="crit-t"></div>';
   $('#crit-t').innerHTML = critPanel('t');
+  S.focusPremier = true;   // on arrive sur la première affiche ; on remonte pour les critères
   rechercheCriteres('t');
-  const t = document.querySelector('#crit-t .tv-tile'); if (t) t.focus();
 }
 // Lecteur de bandes-annonces : ordre au hasard, sans dire qui a proposé
 function lancerBA(liste) {
@@ -3490,7 +3494,7 @@ const ACT = {
     C.type = tv ? 'tv' : 'movie'; C.genres = []; C.recomp = []; C.duree = []; C.age = []; C.dispo = (C.dispo || []).filter(k => k !== 'cine'); if (!C.dispo.length && pf !== 'pl') C.dispo = ['abo', 'gratuit'];
     S.critOuv = S.critOuv || {}; if (tv && ['recomp', 'duree', 'age'].includes(S.critOuv[pf])) S.critOuv[pf] = null;
     const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); rechercheCriteres(pf); },
-  'crit-jv': el => { const pf = el.dataset.pf, C = S.crit[pf]; C.jv = !C.jv; const ch = $('#crit-ch-' + pf); if (ch && pf !== 't') ch.innerHTML = critChips(pf); else $('#crit-' + pf).innerHTML = critPanel(pf); rechercheCriteres(pf); },
+  'crit-jv': el => { const pf = el.dataset.pf, C = S.crit[pf]; C.jv = !C.jv; const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); else $('#crit-' + pf).innerHTML = critPanel(pf); if (pf === 't') { const b = $('#crit-ch-t [data-act=crit-jv]'); if (b) b.focus(); } rechercheCriteres(pf); },
   'retour-film': () => { const r = S.retourFilm; S.retourFilm = null; if (!r) return; openFilm(r.f); S.apresFermeture = r.avant; },
   suivre: suivre,
   'si-abo': modalSiAbo,
@@ -3526,7 +3530,7 @@ const ACT = {
   'changer-prop': el => { closeModal(); setTimeout(() => modalProposer(el.dataset.id, el.dataset.r), 60); },
   'crit-ouvrir': el => critOuvrir(el.dataset.pf),
   'primes-raz': () => { S.primes = null; try { localStorage.removeItem('sf_primes'); } catch (e) { /* rien */ } const pf = S.critRes && S.critRes.pf; if (pf) rechercheCriteres(pf); },
-  'crit-fam': el => { S.critOuv = S.critOuv || {}; const pf = el.dataset.pf; S.critOuv[pf] = S.critOuv[pf] === el.dataset.g ? null : el.dataset.g; const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); },
+  'crit-fam': el => { S.critOuv = S.critOuv || {}; const pf = el.dataset.pf; S.critOuv[pf] = S.critOuv[pf] === el.dataset.g ? null : el.dataset.g; const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); if (pf === 't') { const b = $('#crit-ch-t [data-act=crit-fam][data-g="' + el.dataset.g + '"]'); if (b) b.focus(); } },
   'crit-melanger': () => { const R = S.critRes; if (!R) return; noterIgnores(); S.melange = (S.melange || 0) + 1; R.liste = ordreTournant(R.liste, R.tv ? id => R.vusS && R.vusS.has(id) : null); R.vus = 0; critPlus(true); },
   'crit-plus': async el => { const g = el.parentNode.querySelector('.grid'), n = g ? g.children.length : 0; el.disabled = true; el.textContent = '…'; await critPlus(false); const nv = g && g.children[n]; if (nv) nv.focus(); },
   crit: el => critToggle(el.dataset.pf, el.dataset.g, el.dataset.k),
