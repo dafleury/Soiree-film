@@ -2874,7 +2874,8 @@ function zipStocke(fichiers) {   // zip sans compression (format « stored »)
 async function exporterDonnees() {
   toast('Préparation de l\'export…');
   try {
-    const fam = famille(), ids = fam.map(p => p.id), nom = id => profil(id).nom.replace(/_test$/, ''), noms2 = l => (l || []).map(nom).join(', ');
+    // toujours les vraies données de la famille (pas les profils ni les soirées de test), même depuis la version test
+    const fam = S.profils.filter(p => p.actif && !p.invite && !p.test), ids = fam.map(p => p.id), nom = id => profil(id).nom.replace(/_test$/, ''), noms2 = l => (l || []).map(nom).join(', ');
     const dj = v => { if (!v) return ''; const d = new Date(v); return isNaN(d) ? '' : String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); };
     const cel = v => { const t = v == null ? '' : String(v); return /[;"\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
     const csv = (tete, lignes) => '\ufeff' + [tete].concat(lignes).map(l => l.map(cel).join(';')).join('\r\n');
@@ -2882,7 +2883,7 @@ async function exporterDonnees() {
     const [liste, lseries, soirees] = await Promise.all([
       DB.sel('liste', dans + '&select=*,films(titre,sortie,genres,duree)'),
       DB.sel('liste_series', dans + '&select=*,series(titre,debut,genres,nb_saisons)'),
-      DB.sel('soirees', 'order=cree_le.asc' + TF)]);
+      DB.sel('soirees', 'order=cree_le.asc&test=is.false')]);
     const sids = soirees.map(x => x.id);
     const parPaquet = async (t, champ) => { let r = []; for (let i = 0; i < sids.length; i += 100) r = r.concat(await DB.sel(t, champ + '=in.(' + sids.slice(i, i + 100).join(',') + ')')); return r; };
     const [parts, props, votes, notes] = await Promise.all([parPaquet('participants', 'soiree_id'), parPaquet('propositions', 'soiree_id'), parPaquet('votes', 'soiree_id'), parPaquet('notes', 'soiree_id')]);
