@@ -1025,10 +1025,11 @@ async function ficheEcran(id, tv) {
     // grandes flèches cliquables de part et d'autre (la télécommande utilise gauche / droite)
     setSheet((car ? '<button class="fe-nav fe-g" data-act="fe-nav" data-k="-1" tabindex="-1" aria-label="Film précédent"' + (car.i > 0 ? '' : ' hidden') + '>‹</button>' +
       '<button class="fe-nav fe-d" data-act="fe-nav" data-k="1" tabindex="-1" aria-label="Film suivant"' + (car.i < car.n - 1 || car.plus ? '' : ' hidden') + '>›</button>' : '') +
-      '<div class="fe">' + poster(f.affiche, 'w500') + '<div class="fe-info"><h2>' + esc(f.titre) + '</h2><div class="fe-meta">' + esc(meta) + '</div>' +
+      '<div class="fe"><div class="fe-col">' + poster(f.affiche, 'w500') +
+      (f.video ? '<button class="btn red tv-tile" data-act="fe-ba" data-id="' + f.tmdb_id + '" data-tv="' + (tv ? 1 : '') + '">▶ Bande-annonce</button>' : '<span class="fe-sansba">Pas de bande-annonce</span>') + '</div><div class="fe-info"><h2>' + esc(f.titre) + '</h2><div class="fe-meta">' + esc(meta) + '</div>' +
       '<div class="fe-gens" id="fe-gens"></div><div class="fe-recomp" id="recomp"></div>' + ou +
       '<p class="fe-resume">' + esc(resume.length > 420 ? resume.slice(0, 400).replace(/\s+\S*$/, '') + '…' : resume) + '</p>' +
-      '<div class="fe-btns">' + (f.video ? '<button class="btn red tv-tile" data-act="fe-ba" data-id="' + f.tmdb_id + '" data-tv="' + (tv ? 1 : '') + '">▶ Bande-annonce</button>' : '<span class="muted">Pas de bande-annonce</span>') +
+      '<div class="fe-btns">' +
       '<span class="fe-aide">‹ › film voisin · Retour pour fermer</span></div></div></div>');
     const b = document.querySelector('#modal [data-act=fe-ba]') || document.querySelector('#modal [data-act=fermer]'); if (b) b.focus();
     recompenses([f.tmdb_id], !!tv).then(r => { const el = $('#recomp'), x = r[f.tmdb_id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {});
@@ -2215,8 +2216,8 @@ function critChips(pf) {
   const ouv = S.critOuv[pf];
   const tv = estSerieC(C);
   const ecran = pf === 't', tt = ecran ? 'tv-tile ' : '';
-  const fams = (ecran ? [['plats', 'Plateformes']] : []).concat(FAMILLES.filter(([g]) => !((pf === 'pl' || ecran) && g === 'dispo') && !(tv && ['recomp', 'duree', 'age'].includes(g))));
-  const liste = g => g === 'plats' ? groupesAbos().map(x => [x.ids.join(','), x.nom]).concat([['gratuit', 'Gratuit'], ['loc', 'Location']]) : g === 'genre' ? (tv ? GENRES_TV : GENRES_FR) : g === 'dispo' && tv ? CRIT.dispo.filter(([k]) => k !== 'cine') : CRIT[g];
+  const fams = (ecran ? [['plats', 'Plateformes']] : []).concat(FAMILLES.filter(([g]) => !((pf === 'pl' || ecran) && g === 'dispo') && !(tv && ['duree', 'age'].includes(g))));
+  const liste = g => g === 'recomp' && tv ? [['prime', 'Primée'], ['emmy', 'Emmy'], ['globe', 'Golden Globe'], ['autres', 'BAFTA TV · Emmy international · Peabody']] : g === 'plats' ? groupesAbos().map(x => [x.ids.join(','), x.nom]).concat([['gratuit', 'Gratuit'], ['loc', 'Location']]) : g === 'genre' ? (tv ? GENRES_TV : GENRES_FR) : g === 'dispo' && tv ? CRIT.dispo.filter(([k]) => k !== 'cine') : CRIT[g];
   const types = pf === 'p' ? '' : '<div class="crit-type"><button class="' + tt + (tv ? '' : 'on') + '" data-act="crit-type" data-pf="' + pf + '" data-k="movie">Films</button><button class="' + tt + (tv ? 'on' : '') + '" data-act="crit-type" data-pf="' + pf + '" data-k="tv">Séries</button></div>';
   return types + '<div class="filters crit-l crit-fams">' + fams.map(([g, t]) => '<button class="' + tt + (nb(g) ? 'on ' : '') + (ouv === g ? 'ouvert' : '') + '" data-act="crit-fam" data-pf="' + pf + '" data-g="' + g + '">' + t + (nb(g) ? ' · ' + nb(g) : '') + ' <span class="fl">' + (ouv === g ? '▴' : '▾') + '</span></button>').join('') +
     '<button class="' + tt + 'crit-jv' + (C.jv ? ' on' : '') + '" data-act="crit-jv" data-pf="' + pf + '">' + (C.jv ? '✓ ' : '') + 'Jamais vu' + (pf === 'pl' || ecran ? ' par les présents' : '') + '</button></div>' +
@@ -2285,7 +2286,7 @@ async function rechercheCriteres(pf) {
     if (pl.f) q[dk + '.lte'] = pl.f;
     combis.push(q);
   }));
-  const rc = tvS ? [] : C.recomp || [];
+  const rc = C.recomp || [];
   const sig = (tvS ? 'tv' : '') + JSON.stringify(combis) + rc.join() + (C.jv ? 'jv' + [...(S.qui || [])].join() : ''); S.critSig = sig;
   // « Jamais vu » : par moi dans Chercher, par les présents sur la page d'une plateforme et l'écran noir
   let exclus = null, vusS = null;
@@ -2304,12 +2305,16 @@ async function rechercheCriteres(pf) {
     if (autres.length) try { (await DB.sel('liste', 'vu=eq.true&profil_id=in.(' + autres.join(',') + ')&select=tmdb_id')).forEach(r => exclus.add(r.tmdb_id)); } catch (e) { /* tant pis */ }
     if (S.critSig !== sig) return;
   }
-  filmsPrimes(['prime']).catch(() => {});
+  (tvS ? seriesPrimes(['prime']) : filmsPrimes(['prime'])).catch(() => {});
+  // vos goûts comptent dans le classement : les miens dans Chercher, ceux des présents sur une plateforme et au Vidéoclub
+  const quiG = ['pl', 't'].includes(pf) ? [...(S.qui && S.qui.size ? S.qui : famille().map(p => p.id))] : [S.me && S.me.id].filter(Boolean);
+  await affinites(quiG, tvS).catch(() => {});
+  if (S.critSig !== sig) return;
   S.critRes = { pf, sig, combis, page: 0, total: combis.map(() => 1), liste: [], vus: 0, parDate: dispos.length === 1 && dispos[0] === 'cine', C, dispos, plages, exclus, tv: tvS, vusS, ep: tvS ? '/discover/tv' : '/discover/movie' };
   el.innerHTML = '<div class="loader">…</div>';
   if (rc.length) {
     // récompenses : liste des films primés (Wikidata), puis tri parmi les 400 plus populaires des autres critères
-    try { S.critRes.filtre = await filmsPrimes(rc); } catch (e) { el.innerHTML = '<div class="err">Liste des films primés indisponible pour le moment.</div>'; return; }
+    try { S.critRes.filtre = tvS ? await seriesPrimes(rc) : await filmsPrimes(rc); } catch (e) { el.innerHTML = '<div class="err">Liste des ' + (tvS ? 'séries primées' : 'films primés') + ' indisponible pour le moment.</div>'; return; }
     if (S.critSig !== sig) return;
   }
   critPlus(true);
@@ -2322,6 +2327,28 @@ const PRIX_CAT = {
   venber: ["Lion d'or@fr", 'Golden Lion@en', "Ours d'or@fr", 'Golden Bear@en'],
   autres: ['Golden Globe du meilleur film dramatique@fr', 'Golden Globe du meilleur film musical ou de comédie@fr', 'Golden Globe Award for Best Motion Picture – Drama@en', 'Golden Globe Award for Best Motion Picture – Musical or Comedy@en', 'British Academy Film Award for Best Film@en', 'BAFTA du meilleur film@fr']
 };
+// Séries primées : grands prix de la télévision (nom exact du prix dans Wikidata, identifiant TMDB série P4983)
+const PRIX_SERIES = {
+  emmy: ['Primetime Emmy Award for Outstanding Drama Series@en', 'Primetime Emmy Award for Outstanding Comedy Series@en', 'Primetime Emmy Award for Outstanding Limited or Anthology Series@en',
+    'Primetime Emmy Award for Outstanding Limited Series@en', 'Primetime Emmy Award for Outstanding Miniseries@en', 'Primetime Emmy Award@en'],
+  globe: ['Golden Globe Award for Best Television Series – Drama@en', 'Golden Globe Award for Best Television Series – Musical or Comedy@en', 'Golden Globe Award for Best Miniseries or Television Film@en',
+    'Golden Globe Award for Best Limited or Anthology Series or Television Film@en', 'Golden Globe Award for Best Television Series - Drama@en', 'Golden Globe Award for Best Television Series - Musical or Comedy@en'],
+  autres: ['International Emmy Award for Best Drama Series@en', 'International Emmy Award for Best Comedy@en', 'British Academy Television Award for Best Drama Series@en', 'Peabody Award@en']
+};
+async function seriesPrimes(cats) {
+  S.primesS = S.primesS || lsGet('sf_primesS', null);
+  if (!S.primesS || Date.now() - S.primesS.t > 7 * 864e5) {
+    const vals = Object.entries(PRIX_SERIES).flatMap(([c, l]) => l.map(x => { const i = x.lastIndexOf('@'); return '(' + JSON.stringify(x.slice(0, i)) + '@' + x.slice(i + 1) + ' "' + c + '")'; })).join(' ');
+    const q = 'SELECT DISTINCT ?tmdb ?cat WHERE { VALUES (?l ?cat) { ' + vals + ' } ?a rdfs:label ?l. ?s wdt:P166 ?a; wdt:P4983 ?tmdb. }';
+    const r = await fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), { headers: { Accept: 'application/sparql-results+json' } }).then(x => x.json());
+    const par = {};
+    (r.results.bindings || []).forEach(b => { (par[b.cat.value] = par[b.cat.value] || []).push(+b.tmdb.value); });
+    S.primesS = { t: Date.now(), par }; lsSet('sf_primesS', S.primesS);
+  }
+  const p = S.primesS.par, ids = new Set();
+  cats.forEach(c => (c === 'prime' ? Object.values(p).flat() : p[c] || []).forEach(id => ids.add(id)));
+  return ids;
+}
 async function filmsPrimes(cats) {
   S.primes = S.primes || lsGet('sf_primes', null);
   if (S.primes && !S.primes.v2) S.primes = null;   // ancienne liste (sans les apostrophes typographiques)
@@ -2343,15 +2370,17 @@ async function filmsPrimes(cats) {
 // Récompenses : on vérifie chaque film primé un par un (détails + disponibilités), puis on applique les autres critères
 async function primesDirect(R, el, debut) {
   S.primD = S.primD || lsGet('sf_primd', {});
-  const ids = [...R.filtre], manque = ids.filter(id => !S.primD[id] || Date.now() - S.primD[id].t > 864e5);
+  const k = id => (R.tv ? 'tv' : '') + id;
+  const ids = [...R.filtre], manque = ids.filter(id => !S.primD[k(id)] || Date.now() - S.primD[k(id)].t > 864e5);
   let fait = 0;
-  const msg = () => { if (debut && S.critRes === R) el.innerHTML = '<div class="loader">Je vérifie ' + ids.length + ' films primés… ' + (ids.length - manque.length + fait) + ' / ' + ids.length + '</div>'; };
+  const msg = () => { if (debut && S.critRes === R) el.innerHTML = '<div class="loader">Je vérifie ' + ids.length + (R.tv ? ' séries primées… ' : ' films primés… ') + (ids.length - manque.length + fait) + ' / ' + ids.length + '</div>'; };
   msg();
   for (let i = 0; i < manque.length; i += 20) {
-    await Promise.all(manque.slice(i, i + 20).map(id => TMDB('/movie/' + id, { append_to_response: 'watch/providers,release_dates' }).then(m => {
+    await Promise.all(manque.slice(i, i + 20).map(id => TMDB((R.tv ? '/tv/' : '/movie/') + id, { append_to_response: R.tv ? 'watch/providers' : 'watch/providers,release_dates' }).then(m => {
+      if (R.tv) m = { ...m, title: m.name, release_date: m.first_air_date, runtime: null, media_type: 'tv' };
       const fr = ((m['watch/providers'] || {}).results || {}).FR || {}, pid = a => (a || []).map(x => x.provider_id);
       const rdFR = ((m.release_dates || {}).results || []).find(x => x.iso_3166_1 === 'FR'), cert = rdFR ? ((rdFR.release_dates || []).find(x => x.certification) || {}).certification || '' : '';
-      S.primD[id] = { t: Date.now(), m: { id: m.id, title: m.title, poster_path: m.poster_path, release_date: m.release_date, popularity: m.popularity, vote_average: m.vote_average, vote_count: m.vote_count, runtime: m.runtime, g: (m.genres || []).map(x => x.id), cert },
+      S.primD[(R.tv ? 'tv' : '') + id] = { t: Date.now(), m: { id: m.id, media_type: m.media_type, title: m.title, poster_path: m.poster_path, release_date: m.release_date, popularity: m.popularity, vote_average: m.vote_average, vote_count: m.vote_count, runtime: m.runtime, g: (m.genres || []).map(x => x.id), cert },
         o: { flatrate: pid(fr.flatrate), free: pid(fr.free), ads: pid(fr.ads), rent: pid(fr.rent), buy: pid(fr.buy) } };
     }).catch(() => {})));
     if (S.critRes !== R) return [];
@@ -2370,12 +2399,12 @@ async function primesDirect(R, el, debut) {
     if (d === 'cine') { const t = Date.parse(m.release_date || ''); return t > Date.now() - 42 * 864e5 && t <= Date.now(); }
     return abo.length > 0 || (pay.location && o.rent.length > 0) || (pay.achat && o.buy.length > 0);
   };
-  const vus = id => (S.etat[id] || {}).vu;
-  return ids.map(id => S.primD[id]).filter(x => x && x.m.title).filter(({ m, o }) =>
+  const vus = id => R.tv ? R.vusS && R.vusS.has(id) : (S.etat[id] || {}).vu;
+  return ids.map(id => S.primD[k(id)]).filter(x => x && x.m.title && !(R.exclus && R.exclus.has(x.m.id))).filter(({ m, o }) =>
     (!C.genres.length || C.genres.some(g => m.g.includes(+g))) &&
     (!C.duree.length || (m.runtime && m.runtime <= Math.max(...C.duree.map(Number)))) &&
     (!ageMax || (m.cert && ages.indexOf(m.cert) > -1 && ages.indexOf(m.cert) <= ages.indexOf(ageMax))) &&
-    (!C.note.length || (m.vote_average >= 7 && m.vote_count >= 300)) &&
+    (!C.note.length || (m.vote_average >= 7 && m.vote_count >= (R.tv ? 500 : 300))) &&
     (!plages.length || plages.some(pl => (!pl.d || (m.release_date || '') >= pl.d) && (!pl.f || (m.release_date || '9') <= pl.f))) &&
     dispos.some(d => okDispo(o, d, m))
   ).map(x => x.m).sort((a, b) => ((vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0)) || ((b.popularity || 0) - (a.popularity || 0)));
@@ -2383,10 +2412,37 @@ async function primesDirect(R, el, debut) {
 // les plus populaires d'abord, par lots de 24 ; « Voir plus » en bas
 const CRIT_LOT = 24;
 // classement des résultats : note TMDB corrigée par le nombre de votes (un 8 avec 20 votes compte moins qu'un 7,8 avec 5 000), bonus si primé
-const estPrimeL = id => !!(S.primes && Object.values(S.primes.par).some(l => l.includes(id)));
+const estPrimeL = (id, tv) => tv ? !!(S.primesS && Object.values(S.primesS.par).some(l => l.includes(id))) : !!(S.primes && Object.values(S.primes.par).some(l => l.includes(id)));
 // séries : prime à la nouveauté (une série vieillit plus vite qu'un film, et on est attiré par celles qui viennent de sortir)
 const primeNeuve = m => { if (m.media_type !== 'tv' || !m.first_air_date) return 0; const ans = (Date.now() - Date.parse(m.first_air_date)) / (365 * 864e5); return ans < 1 ? 1 : ans < 3 ? 0.6 : ans < 6 ? 0.25 : 0; };
-const marquant = m => ((m.vote_count || 0) * (m.vote_average || 0) + 200 * 6.3) / ((m.vote_count || 0) + 200) + (estPrimeL(m.id) ? 0.8 : 0) + Math.min(m.popularity || 0, 200) / 400 + primeNeuve(m);
+// goûts des présents : genres des films / séries aimés (ou notés 4-5), et recommandations TMDB tirées de ces titres
+async function affinites(qui, tv) {
+  const cle = (tv ? 'tv:' : 'f:') + [...qui].sort().join(',');
+  if (S.aff && S.aff.cle === cle && Date.now() - S.aff.t < 600000) return S.aff;
+  const A = { cle, t: Date.now(), g: {}, rec: new Set(), max: 1 };
+  S.aff = A;
+  if (!qui.length) return A;
+  try {
+    let aimes = [];
+    if (tv) aimes = (await DB.sel('liste_series', 'avis=eq.aime&profil_id=in.(' + qui.join(',') + ')&select=tmdb_id,series(genres)')).map(r => ({ id: r.tmdb_id, genres: (r.series || {}).genres }));
+    else {
+      const [l, n] = await Promise.all([DB.sel('liste', 'avis=eq.aime&profil_id=in.(' + qui.join(',') + ')&select=tmdb_id'), DB.sel('notes', 'etoiles=gte.4&profil_id=in.(' + qui.join(',') + ')&select=tmdb_id').catch(() => [])]);
+      const ids = [...new Set(l.concat(n).map(r => r.tmdb_id))]; await filmsEnCache(ids);
+      aimes = ids.map(id => ({ id, genres: (S.films[id] || {}).genres }));
+    }
+    const noms = tv ? Object.fromEntries(GENRES_TV.map(([k, n]) => [n.toLowerCase(), k])) : ((await genresFilm().catch(() => ({}))) || {});
+    aimes.forEach(a => String(a.genres || '').split(', ').filter(Boolean).forEach(n => { const g = tv ? noms[n.toLowerCase()] : noms[n]; if (g) A.g[g] = (A.g[g] || 0) + 1; }));
+    A.max = Math.max(1, ...Object.values(A.g));
+    // recommandations : 8 titres aimés pris au hasard
+    const pioche = aimes.map(a => a.id).sort(() => Math.random() - .5).slice(0, 8);
+    const rs = await Promise.all(pioche.map(id => TMDB((tv ? '/tv/' : '/movie/') + id + '/recommendations').catch(() => ({}))));
+    rs.forEach(r => (r.results || []).slice(0, 15).forEach(m => A.rec.add(m.id)));
+  } catch (e) { console.warn(e); }
+  return A;
+}
+const affinite = m => { const A = S.aff; if (!A || !A.cle.startsWith(m.media_type === 'tv' ? 'tv:' : 'f:')) return 0;
+  const gs = (m.genre_ids || []).reduce((t, g) => t + (A.g[g] || 0), 0) / A.max; return 0.5 * Math.min(1, gs / 2) + (A.rec.has(m.id) ? 1 : 0); };
+const marquant = m => ((m.vote_count || 0) * (m.vote_average || 0) + 200 * 6.3) / ((m.vote_count || 0) + 200) + (estPrimeL(m.id, m.media_type === 'tv') ? 0.8 : 0) + affinite(m) + Math.min(m.popularity || 0, 200) / 400 + primeNeuve(m);
 // Rotation : tirage du jour pondéré par la note ; les films laissés de côté plusieurs fois descendent ; « Mélanger » relance le tirage
 function ignores() { S.ign = S.ign || lsGet('sf_ign', {}); const lim = Date.now() - 30 * 864e5; Object.keys(S.ign).forEach(k => { if (S.ign[k].t < lim) delete S.ign[k]; }); return S.ign; }
 function noterIgnores() {
@@ -3629,7 +3685,7 @@ const ACT = {
   'personne-fiche': el => { S.retourFilm = { f: el.dataset.f, tv: !!el.dataset.tv, avant: S.apresFermeture }; openPerson(el.dataset.id); },
   'crit-type': el => { const pf = el.dataset.pf, C = S.crit[pf], tv = el.dataset.k === 'tv'; if (estSerieC(C) === tv) return;
     C.type = tv ? 'tv' : 'movie'; C.genres = []; C.recomp = []; C.duree = []; C.age = []; C.dispo = (C.dispo || []).filter(k => k !== 'cine'); if (!C.dispo.length && pf !== 'pl') C.dispo = ['abo', 'gratuit'];
-    S.critOuv = S.critOuv || {}; if (tv && ['recomp', 'duree', 'age'].includes(S.critOuv[pf])) S.critOuv[pf] = null;
+    S.critOuv = S.critOuv || {}; if (tv && ['duree', 'age'].includes(S.critOuv[pf])) S.critOuv[pf] = null;
     const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); rechercheCriteres(pf); },
   'crit-jv': el => { const pf = el.dataset.pf, C = S.crit[pf]; C.jv = !C.jv; const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); else $('#crit-' + pf).innerHTML = critPanel(pf); if (pf === 't') { const b = $('#crit-ch-t [data-act=crit-jv]'); if (b) b.focus(); } rechercheCriteres(pf); },
   'retour-film': () => { const r = S.retourFilm; S.retourFilm = null; if (!r) return; r.tv ? openSerie(r.f) : openFilm(r.f); S.apresFermeture = r.avant; },
