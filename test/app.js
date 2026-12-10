@@ -2042,9 +2042,10 @@ async function validerVote() {
     majSoiree(true);
   } catch (e) { erreur(e); }
 }
-async function depouiller() {
-  const D = await chargerSoiree(S.soireeId), s = D.s;
-  if (s.etat !== 'vote') return majSoiree(true);
+async function depouiller(id, ecran) {
+  const D = await chargerSoiree(id || S.soireeId), s = D.s;
+  const maj = () => ecran ? (S.ecranSig = '', ecranMaj()) : majSoiree(true);
+  if (s.etat !== 'vote') return maj();
   const cands = s.candidats;
   const res = Logic.depouiller(cands, D.votes.filter(v => v.tour === s.tour));
   const next = Logic.suite(s.tour, cands, res);
@@ -2062,7 +2063,7 @@ async function depouiller() {
       if (r && r.length) await notifier(D.parts, 'Le film du soir', (S.films[g.tmdb_id] || {}).titre + ', proposé par ' + profil(g.profil_id).nom + ' !', lienSoiree(s.id));
       await getFilm(g.tmdb_id, true).catch(() => {});
     }
-    majSoiree(true);
+    maj();
   } catch (e) { erreur(e); }
 }
 async function tirer() {
@@ -2837,15 +2838,23 @@ async function ecranSoiree(id) {
       '<div class="ecran-cols"><div><div class="ecran-affs">' + cands.map(p => { const f = S.films[p.tmdb_id] || {}; return '<div class="ecran-aff">' + poster(f.affiche, 'w342') + '<div class="t">' + esc(f.titre) + '</div></div>'; }).join('') + '</div>' +
       '<button class="btn red tv-tile ecran-ba" data-act="ba-lancer">▶ Voir les bandes-annonces</button></div>' +
       '<div class="ecran-votants"><h3>Qui vote</h3>' + att.map(id => '<div class="' + (ont.has(id) ? 'fait' : '') + '">' + av(profil(id)) + '<span>' + nom(id) + '</span><b>' + (ont.has(id) ? '✓ a voté' : 'attend') + '</b></div>').join('') +
-      '<p class="small">Votez sur vos téléphones</p></div></div>';
+      '<p class="small">Votez sur vos téléphones</p>' +
+      (att.every(id => ont.has(id)) ? '<button class="btn red tv-tile ecran-rev" data-act="tv-depouiller">Révéler le résultat</button>'
+        : ont.size ? '<button class="btn tv-tile ecran-rev" data-act="tv-depouiller">Révéler sans attendre ' + att.filter(id => !ont.has(id)).map(nom).join(', ') + '</button>' : '') + '</div></div>';
   } else if (s.etat === 'resultat') {
     const f = S.films[s.gagnant_tmdb] || {}, r = s.resultat || {};
-    h += '<div class="winner tv-win" style="margin-top:20px">' + poster(f.affiche, 'w500') + '<div><div class="small" style="letter-spacing:3px;text-transform:uppercase;font-weight:600">Le film du soir</div><h2>' + esc(f.titre) + '</h2>' +
-      '<p style="font-size:22px">' + (r.impose ? 'imposé par ' : 'proposé par ') + esc(profil(s.gagnant_profil).nom) + (r.tirage ? ' · départagé par tirage au sort' : '') + '</p>' +
-      '<div class="badges">' + badgeStatut(f) + (statut(f).provs || []).slice(0, 3).map(logo).join('') + '</div></div></div>' +
-      (r.final && r.final.length > 1 ? '<div class="ecran-classement">' + r.final.map(c => { const p = D.props.find(x => x.id === c.id); if (!p) return ''; const g = S.films[p.tmdb_id] || {};
-        return '<div><span class="pts">' + c.points + '</span>' + esc(g.titre) + ' <span class="small">· ' + esc(profil(p.profil_id).nom) + '</span></div>'; }).join('') + '</div>' : '') +
-      (f.video ? '<button class="btn tv-tile" style="margin-top:20px" data-act="ba-gagnant">▶ Revoir la bande-annonce</button>' : '');
+    // la révélation se joue une fois par soirée sur cet écran (bouton pour la rejouer)
+    const cle = 'sf_rev_' + s.id; let deja = false; try { deja = !!localStorage.getItem(cle); localStorage.setItem(cle, '1'); } catch (e) {}
+    if (S.revRejouer) { deja = false; S.revRejouer = false; }
+    const fin = (r.final && r.final.length ? r.final : [{ id: null, points: null, rang: 1, tmdb_id: s.gagnant_tmdb, profil_id: s.gagnant_profil }]).slice(0, 5);
+    const n = fin.length, pas = 1.4, dl = i => (n - 1 - i) * pas + .4;   // le dernier d'abord, le gagnant en dernier
+    h += '<div class="podium' + (deja ? ' deja' : '') + '"><div class="pod-affs">' + fin.map((c, i) => { const g = S.films[c.tmdb_id] || {};
+      return '<div class="pod' + (i === 0 ? ' p1' : '') + '" style="animation-delay:' + dl(i) + 's">' + poster(g.affiche, i === 0 ? 'w500' : 'w342') +
+        '<div class="pod-t"><b>' + (i === 0 ? 'Le film du soir' : (c.rang || i + 1) + (c.rang === 1 ? 'er' : 'e')) + (c.points != null ? ' · ' + c.points + ' pts' : '') + '</b><span>' + esc(g.titre || '') + '</span><small>' + esc(profil(c.profil_id).nom.replace(/_test$/, '')) + '</small></div></div>'; }).join('') + '</div>' +
+      '<div class="pod-info" style="animation-delay:' + (dl(0) + 1) + 's"><h2>' + esc(f.titre) + '</h2><p>' + (r.impose ? 'imposé par ' : 'proposé par ') + esc(profil(s.gagnant_profil).nom.replace(/_test$/, '')) + (r.tirage ? ' · départagé par tirage au sort' : '') + '</p>' +
+      '<div class="pod-ou">' + badgeStatut(f) + (statut(f).provs || []).slice(0, 3).map(logo).join('') + '</div>' +
+      (f.video ? '<button class="btn red tv-tile" data-act="ba-gagnant">▶ Bande-annonce</button>' : '') +
+      '<button class="btn tv-tile" data-act="rev-rejouer">↻ Rejouer la révélation</button></div></div>';
   } else if (s.etat === 'reserve') {
     const dernier = D.tirages[D.tirages.length - 1], f = dernier && !dernier.lancee_le ? S.films[dernier.tmdb_id] : null;
     h += f ? '<div class="winner tv-win" style="margin-top:20px">' + poster(f.affiche, 'w500') + '<div><div class="small" style="letter-spacing:3px;text-transform:uppercase">Tiré au sort</div><h2>' + esc(f.titre) + '</h2></div></div>'
@@ -4233,6 +4242,8 @@ const ACT = {
   'fe-nav': el => carrouselAller(+el.dataset.k),
   'fe-ba': el => { const f = el.dataset.tv ? S.series[+el.dataset.id] : S.films[+el.dataset.id]; if (f) lancerBA([f]); },
   'ba-lancer': () => { const D = S.ecranD; const l = (D.s.etat === 'propositions' ? D.props : candidatsDe(D)).map(p => S.films[p.tmdb_id]).filter(Boolean); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } lancerBA(l); },
+  'tv-depouiller': () => { const D = S.ecranD; if (D) depouiller(D.s.id, true); },
+  'rev-rejouer': () => { S.revRejouer = true; S.ecranSig = ''; ecranMaj(); },
   'ba-gagnant': () => lancerBA([S.films[S.ecranD.s.gagnant_tmdb]]),
   'ba-suiv': () => baAller(1),
   'ba-prec': () => baAller(-1),
