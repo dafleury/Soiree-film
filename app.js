@@ -2310,7 +2310,8 @@ function critPanel(pf) {
   const tv = pf === 't';
   const pastilles = (g, l) => l.map(([k, t]) => '<button class="' + (tv ? 'tv-tile ' : '') + (on(g, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + g + '" data-k="' + k + '">' + t + '</button>').join('');
   if (!tv) return '<div class="crit" id="crit-ch-' + pf + '">' + critChips(pf) + '</div><div id="crit-res-' + pf + '">' + (pf === 'pl' ? '' : '<div class="loader">…</div>') + '</div>';
-  if (tv) return '<div class="crit crit-tv" id="crit-ch-t">' + critChips('t') + '</div><div id="crit-res-t"><div class="loader">…</div></div>';
+  if (tv) return '<div class="tv-q"><button class="btn tv-tile tv-q-b" data-act="tv-q-ouvrir">⌕ Chercher un titre</button><input type="search" id="tv-q" placeholder="Titre d\'un film ou d\'une série…" hidden autocomplete="off"><button class="btn tv-tile tv-q-x" data-act="tv-q-effacer" hidden aria-label="Effacer la recherche">✕</button></div>' +
+    '<div class="crit crit-tv" id="crit-ch-t">' + critChips('t') + '</div><div id="crit-res-t"><div class="loader">…</div></div>';
   if (tv) return '<div class="crit crit-tv">' +
     '<div class="filters crit-l"><span class="crit-n">Plateformes</span>' + pastilles('plats', S.abos.map(id => [id, esc(nomProv(id))])) + '</div>' +
     '<div class="filters crit-l"><span class="crit-n">Genre</span>' + pastilles('genre', GENRES_FR) + '</div>' +
@@ -2608,8 +2609,7 @@ const ecranTop = actif => '<div class="tv-top"><h1>Grand <span style="color:var(
   (S.ecranSoiree ? '<button class="btn tv-tile' + (actif === 'soiree' ? ' on' : '') + '" data-act="ecran-soiree">La séance</button>' : '') +
   '<button class="btn tv-tile' + (actif === 'plats' ? ' on' : '') + '" data-act="ecran-plats">À l\'affiche</button>' +
   '<button class="btn tv-tile' + (actif === 'chercher' ? ' on' : '') + '" data-act="ecran-chercher">Vidéoclub</button>' +
-  '<button class="btn tv-tile tv-q-b" data-act="tv-q-ouvrir">⌕ Rechercher</button><input type="search" id="tv-q" placeholder="Titre d\'un film ou d\'une série…" hidden autocomplete="off"><button class="btn tv-tile tv-q-x" data-act="tv-q-effacer" hidden aria-label="Effacer la recherche">✕</button>' +
-  (/SoireeFilmsTV/.test(navigator.userAgent) ? '' : '<button class="btn tv-tile" data-act="quitter-tv">Quitter</button>') + '</div></div>';
+    (/SoireeFilmsTV/.test(navigator.userAgent) ? '' : '<button class="btn tv-tile" data-act="quitter-tv">Quitter</button>') + '</div></div>';
 async function ecranMaj(premier) {
   try {
     const [s] = await DB.sel('soirees', 'etat=in.(propositions,vote,resultat,reserve)&order=cree_le.desc&limit=1' + TF);
@@ -3977,7 +3977,7 @@ const ACT = {
   'tv-q-ouvrir': async () => { if (!$('#crit-res-t')) { await ecranChercher(); S.focusPremier = false; } const i = $('#tv-q'); if (!i) return; i.hidden = false; const x = $('.tv-q-x'); if (x) x.hidden = false; const b = $('.tv-q-b'); if (b) b.hidden = true; i.focus();
     if (!i.dataset.ok) { i.dataset.ok = '1'; i.addEventListener('input', () => { clearTimeout(S.tvQT); S.tvQT = setTimeout(() => tvChercherTitre(i.value), 400); });
       i.addEventListener('keydown', e => { if (e.key === 'Backspace' && !i.value) { e.preventDefault(); e.stopPropagation(); ACT['tv-q-effacer'](); return; }
-        if (e.key === 'ArrowRight' && i.selectionStart === i.value.length) { const x = $('.tv-q-x'); if (x) { e.preventDefault(); x.focus(); } return; }
+        if (e.key === 'ArrowRight' && i.selectionStart === i.value.length) { const x = $('.tv-q-x'); if (x) { e.preventDefault(); e.stopPropagation(); x.focus(); } return; }
         if (e.key === 'Enter' || e.key === 'ArrowDown') { const t = document.querySelector('#crit-res-t .tv-tile.poster'); if (t) { e.preventDefault(); e.stopPropagation(); t.focus(); } } }); } },
   'fe-nav': el => carrouselAller(+el.dataset.k),
   'fe-ba': el => { const f = el.dataset.tv ? S.series[+el.dataset.id] : S.films[+el.dataset.id]; if (f) lancerBA([f]); },
