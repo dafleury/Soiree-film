@@ -677,6 +677,11 @@ body.tv .rangee{grid-auto-columns:21vh;gap:2.2vh}
 body.tv .tv-grid{grid-template-columns:repeat(auto-fill,minmax(21vh,1fr));gap:2.2vh}
 body.tv .tv-top+*{margin-top:2.5vh}body.tv .sec h3{margin:0 0 1vh}body.tv #platv .sec{margin-bottom:2vh}
 body.tv .rangee .poster .t,body.tv .tv-grid .poster .t{font-size:2vh}
+/* Vidéoclub : une ligne qui défile sur le côté (la suite se charge au bout) */
+body.tv .tv-ligne{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:21vh;gap:2.2vh;overflow-x:auto;padding:4px 4px 8px;scroll-snap-type:x proximity;scrollbar-width:none}
+body.tv .tv-ligne::-webkit-scrollbar{display:none}body.tv .tv-ligne>*{scroll-snap-align:start}
+body.tv #crit-res-t .crit-plus{display:none}
+body.tv .tv-ligne .poster .t{font-size:2vh}
 </style>
 </head>
 <body>
@@ -702,7 +707,7 @@ body.tv .rangee .poster .t,body.tv .tv-grid .poster .t{font-size:2vh}
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1796929563"></script>
-<script src="app.js?v=1796929563"></script>
+<script src="logic.js?v=1796929811"></script>
+<script src="app.js?v=1796929811"></script>
 </body>
 </html>

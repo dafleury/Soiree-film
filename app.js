@@ -2577,7 +2577,7 @@ async function critPlus(debut) {
     if (debut && !R.parDate && !R.direct && ['c', 'pl'].includes(R.pf)) S.montres = { pf: R.pf, ids: new Set(lot.map(m => (R.tv ? 'tv' : '') + m.id)) };
     const melanger = !R.parDate && !R.direct && R.pf !== 'p' && R.liste.length > CRIT_LOT ? '<div class="melanger"><button class="lien' + (R.pf === 't' ? ' tv-tile' : '') + '" data-act="crit-melanger">⟳ Mélanger</button></div>' : '';
     if (debut && R.pf === 't' && S.focusPremier) setTimeout(() => { S.focusPremier = false; const f = document.querySelector('#crit-res-t .poster'); if (f) f.focus(); }, 50);
-    if (debut) el.innerHTML = R.vus ? melanger + '<div class="grid' + (R.pf === 't' ? ' tv-grid' : '') + '">' + html + '</div>' : '<p class="muted">Aucun film ne coche toutes ces cases.</p>' + diag;
+    if (debut) el.innerHTML = R.vus ? melanger + '<div class="grid' + (R.pf === 't' ? ' tv-ligne' : '') + '">' + html + '</div>' : '<p class="muted">Aucun film ne coche toutes ces cases.</p>' + diag;
     else { const g = el.querySelector('.grid'); if (g) g.insertAdjacentHTML('beforeend', html); }
     const old = el.querySelector('.crit-plus'); if (old) old.remove();
     if (encore && R.vus) el.insertAdjacentHTML('beforeend', '<button class="btn ghost block crit-plus' + (R.pf === 't' ? ' tv-tile' : '') + '" data-act="crit-plus" style="margin-top:14px">Voir plus</button>');
@@ -2726,7 +2726,7 @@ async function tvChercherTitre(q) {
     const r = await TMDB('/search/multi', { query: q, include_adult: 'false' });
     if (S.tvQ !== q) return;
     const l = (r.results || []).filter(m => m.media_type === 'movie' || m.media_type === 'tv').map(m => ({ ...m, title: m.title || m.name, badge: String(m.release_date || m.first_air_date || '').slice(0, 4) }));
-    el.innerHTML = l.length ? '<div class="grid tv-grid">' + l.map(tuileEcran).join('') + '</div>' : '<p class="muted">Rien trouvé.</p>';
+    el.innerHTML = l.length ? '<div class="grid tv-ligne">' + l.map(tuileEcran).join('') + '</div>' : '<p class="muted">Rien trouvé.</p>';
   } catch (e) { el.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
 async function ecranChercher() {
@@ -2804,9 +2804,9 @@ function defilerEcran(t, cur, dir) {
   if (top && top.contains(t)) return;
   const h = top ? top.getBoundingClientRect().bottom : 0;
   if (dir[0]) { t.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); return; }
-  const rg = t.closest('.rangee');
-  if (cur && rg && cur.closest('.rangee') === rg) return;
-  const cible = rg ? (rg.closest('.sec') || rg) : t.closest('.tv-grid') ? t : null;
+  const rg = t.closest('.rangee, .tv-ligne');
+  if (cur && rg && cur.closest('.rangee, .tv-ligne') === rg) return;
+  const cible = rg ? (rg.closest('.sec') || rg.closest('#crit-res-t') || rg) : t.closest('.tv-grid') ? t : null;
   if (!cible) { const r = t.getBoundingClientRect(); if (r.top < h + 10) scrollBy({ top: r.top - h - 10, behavior: 'smooth' }); else if (r.bottom > innerHeight - 10) scrollBy({ top: r.bottom - innerHeight + 10, behavior: 'smooth' }); return; }
   scrollTo({ top: Math.max(0, cible.getBoundingClientRect().top + scrollY - h - 10), behavior: 'smooth' });
 }
@@ -2819,7 +2819,15 @@ document.addEventListener('keydown', ev => {
   if (cur && /^(INPUT|TEXTAREA|SELECT)$/.test(cur.tagName) && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) return;
   const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
   if (enTv) {
-    const tiles = [...document.querySelectorAll('.tv-tile')];
+    const tiles = [...document.querySelectorAll('.tv-tile')].filter(t => t.offsetParent);
+    // Vidéoclub : au bout de la ligne, on charge la suite et on continue vers la droite
+    const ligne = cur && cur.closest && cur.closest('.tv-ligne');
+    if (ligne && ev.key === 'ArrowRight' && cur === ligne.lastElementChild) {
+      ev.preventDefault();
+      const plus = document.querySelector('#crit-res-t .crit-plus');
+      if (plus && !S.carCharge) { S.carCharge = true; const n = ligne.children.length; critPlus(false).finally(() => { S.carCharge = false; const nv = ligne.children[n]; if (nv) { nv.focus({ preventScroll: true }); nv.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); } }); }
+      return;
+    }
     if (!tiles.includes(cur)) { if (tiles[0]) { ev.preventDefault(); tiles[0].focus(); } return; }
     const best = plusProche(tiles, cur, dir);
     if (best) { ev.preventDefault(); best.focus({ preventScroll: true }); defilerEcran(best, cur, dir); }
