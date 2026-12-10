@@ -2204,7 +2204,7 @@ const CRIT = {
   dispo: [['abo', 'Nos abonnements'], ['gratuit', 'Gratuit'], ['vod', 'Toute la VOD'], ['cine', 'Au cinéma']],
   epoque: [['old', 'Avant 1970'], ['70', '1970-1990'], ['90', '1990-2010'], ['new', 'Depuis 2010']],
   note: [['bien', 'Bien noté']],
-  recomp: [['prime', 'Primé'], ['oscar', 'Oscar'], ['cannes', 'Cannes'], ['cesar', 'César'], ['venber', 'Venise · Berlin']]
+  recomp: [['prime', 'Primé'], ['oscar', 'Oscar'], ['cannes', 'Palme d\'or'], ['cesar', 'César'], ['venber', 'Lion d\'or · Ours d\'or']]
 };
 // familles de critères : une ligne de familles, la famille ouverte montre ses pastilles en dessous
 const FAMILLES = [['genre', 'Genre'], ['dispo', 'Disponibilité'], ['recomp', 'Récompenses'], ['duree', 'Durée'], ['age', 'Âge'], ['epoque', 'Époque'], ['note', 'Note']];
@@ -2216,7 +2216,7 @@ function critChips(pf) {
   const tv = estSerieC(C);
   const ecran = pf === 't', tt = ecran ? 'tv-tile ' : '';
   const fams = (ecran ? [['plats', 'Plateformes']] : []).concat(FAMILLES.filter(([g]) => !((pf === 'pl' || ecran) && g === 'dispo') && !(tv && ['recomp', 'duree', 'age'].includes(g))));
-  const liste = g => g === 'plats' ? groupesAbos().map(x => [x.ids.join(','), x.nom]) : g === 'genre' ? (tv ? GENRES_TV : GENRES_FR) : g === 'dispo' && tv ? CRIT.dispo.filter(([k]) => k !== 'cine') : CRIT[g];
+  const liste = g => g === 'plats' ? groupesAbos().map(x => [x.ids.join(','), x.nom]).concat([['gratuit', 'Gratuit'], ['loc', 'Location']]) : g === 'genre' ? (tv ? GENRES_TV : GENRES_FR) : g === 'dispo' && tv ? CRIT.dispo.filter(([k]) => k !== 'cine') : CRIT[g];
   const types = pf === 'p' ? '' : '<div class="crit-type"><button class="' + tt + (tv ? '' : 'on') + '" data-act="crit-type" data-pf="' + pf + '" data-k="movie">Films</button><button class="' + tt + (tv ? 'on' : '') + '" data-act="crit-type" data-pf="' + pf + '" data-k="tv">Séries</button></div>';
   return types + '<div class="filters crit-l crit-fams">' + fams.map(([g, t]) => '<button class="' + tt + (nb(g) ? 'on ' : '') + (ouv === g ? 'ouvert' : '') + '" data-act="crit-fam" data-pf="' + pf + '" data-g="' + g + '">' + t + (nb(g) ? ' · ' + nb(g) : '') + ' <span class="fl">' + (ouv === g ? '▴' : '▾') + '</span></button>').join('') +
     '<button class="' + tt + 'crit-jv' + (C.jv ? ' on' : '') + '" data-act="crit-jv" data-pf="' + pf + '">' + (C.jv ? '✓ ' : '') + 'Jamais vu' + (pf === 'pl' || ecran ? ' par les présents' : '') + '</button></div>' +
@@ -2227,7 +2227,8 @@ function critPanel(pf) {
   const tv = pf === 't';
   const pastilles = (g, l) => l.map(([k, t]) => '<button class="' + (tv ? 'tv-tile ' : '') + (on(g, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + g + '" data-k="' + k + '">' + t + '</button>').join('');
   if (!tv) return '<div class="crit" id="crit-ch-' + pf + '">' + critChips(pf) + '</div><div id="crit-res-' + pf + '">' + (pf === 'pl' ? '' : '<div class="loader">…</div>') + '</div>';
-  if (tv) return '<div class="crit crit-tv" id="crit-ch-t">' + critChips('t') + '</div><div id="crit-res-t"><div class="loader">…</div></div>';
+  if (tv) return '<div class="tv-q"><button class="tv-tile btn tv-q-b" data-act="tv-q-ouvrir">⌕ Chercher un titre</button><input type="search" id="tv-q" placeholder="Titre d\'un film ou d\'une série…" hidden autocomplete="off"></div>' +
+    '<div class="crit crit-tv" id="crit-ch-t">' + critChips('t') + '</div><div id="crit-res-t"><div class="loader">…</div></div>';
   if (tv) return '<div class="crit crit-tv">' +
     '<div class="filters crit-l"><span class="crit-n">Plateformes</span>' + pastilles('plats', S.abos.map(id => [id, esc(nomProv(id))])) + '</div>' +
     '<div class="filters crit-l"><span class="crit-n">Genre</span>' + pastilles('genre', GENRES_FR) + '</div>' +
@@ -2257,14 +2258,16 @@ async function rechercheCriteres(pf) {
   if (C.genres.length) p.with_genres = C.genres.join('|');
   if (C.duree.length) p['with_runtime.lte'] = Math.max(...C.duree.map(Number));
   if (C.age.length) { p.certification_country = 'FR'; p['certification.lte'] = CRIT.age.map(x => x[0]).filter(x => C.age.includes(x)).pop(); }
-  if (C.note.length) { p['vote_average.gte'] = 7; p['vote_count.gte'] = 300; }
+  if (C.note.length) { p['vote_average.gte'] = 7; p['vote_count.gte'] = tvS ? 500 : 300; }
+  if (tvS) { const hors = [10762, 10763, 10764, 10766, 10767].filter(g => !C.genres.includes(g)); if (hors.length) p.without_genres = hors.join(','); }
   // disponibilités et époques cochées ensemble : une requête par combinaison, résultats fusionnés
   if (pf === 'pl') {
     const actif = C.genres.length || C.duree.length || C.age.length || C.epoque.length || C.note.length || (C.recomp || []).length || estSerieC(C);
     const r = $('#plat-rangs'); if (r) r.hidden = !!actif;
     if (!actif) { el.innerHTML = ''; S.critRes = null; return; }
   }
-  const dispos = pf === 'pl' ? ['plat1'] : pf === 't' ? ['plats'] : C.dispo.length ? C.dispo : ['vod'];
+  const platsT = (C.plats || []).filter(k => !['gratuit', 'loc'].includes(k)), extraT = (C.plats || []).filter(k => ['gratuit', 'loc'].includes(k));
+  const dispos = pf === 'pl' ? ['plat1'] : pf === 't' ? (platsT.length || !extraT.length ? ['plats'] : []).concat(extraT) : C.dispo.length ? C.dispo : ['vod'];
   const tous = CRIT.epoque.map(x => x[0]), plages = [];
   tous.forEach((k, i) => { if (!C.epoque.includes(k)) return; const [d, f] = EPOQUES[k], der = plages[plages.length - 1]; if (der && der.i === i - 1) { der.f = f; der.i = i; } else plages.push({ d, f, i }); });
   const combis = [];
@@ -2272,7 +2275,8 @@ async function rechercheCriteres(pf) {
     const q = Object.assign({}, p);
     if (di === 'plat1') { q.with_watch_providers = ((S.plat && S.plat.ids) || []).join('|'); q.with_watch_monetization_types = 'flatrate|free|ads' + (S.plat && S.plat.loc ? '|rent' : ''); if (S.plat && !S.plat.ids.length) delete q.with_watch_providers; }
     else if (di === 'cine') { q.region = 'FR'; q.with_release_type = '2|3'; q['release_date.gte'] = isoJour(new Date(Date.now() - 42 * 864e5)); q['release_date.lte'] = isoJour(new Date()); q['vote_count.gte'] = 0; }
-    else if (di === 'plats') { q.with_watch_providers = (C.plats.length ? C.plats.join(',').split(',') : S.abos).join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
+    else if (di === 'loc') q.with_watch_monetization_types = 'rent';
+    else if (di === 'plats') { q.with_watch_providers = (platsT.length ? platsT.join(',').split(',') : S.abos).join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
     else if (di === 'abo') { q.with_watch_providers = S.abos.join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
     else if (di === 'gratuit') q.with_watch_monetization_types = 'free|ads';
     else q.with_watch_monetization_types = 'flatrate|free|ads' + (payants().location ? '|rent' : '') + (payants().achat ? '|buy' : '');
@@ -2359,7 +2363,8 @@ async function primesDirect(R, el, debut) {
   const okDispo = (o, d, m) => {
     const abo = o.flatrate.concat(o.free, o.ads);
     if (d === 'abo') return abo.some(x => S.abos.includes(x));
-    if (d === 'plats') return abo.some(x => (C.plats && C.plats.length ? C.plats.join(',').split(',').map(Number) : S.abos).includes(x));
+    if (d === 'loc') return o.rent.length > 0;
+    if (d === 'plats') { const pl = (C.plats || []).filter(k => !['gratuit', 'loc'].includes(k)); return abo.some(x => (pl.length ? pl.join(',').split(',').map(Number) : S.abos).includes(x)); }
     if (d === 'plat1') return abo.some(x => ((S.plat && S.plat.ids) || []).includes(x)) || !!(S.plat && S.plat.gratuit && o.free.length + o.ads.length) || !!(S.plat && S.plat.loc && o.rent.length);
     if (d === 'gratuit') return o.free.length + o.ads.length > 0;
     if (d === 'cine') { const t = Date.parse(m.release_date || ''); return t > Date.now() - 42 * 864e5 && t <= Date.now(); }
@@ -2573,6 +2578,19 @@ async function ecranSoiree(id) {
   if (!document.activeElement || document.activeElement === document.body) { const t = document.querySelector('[data-act=ba-lancer], button.tv-tile'); if (t) t.focus(); }
 }
 // Recherche par critères sur grand écran : sur nos plateformes, à la télécommande
+// Vidéoclub : recherche par titre (où c'est dispo), discrète, au-dessus des critères
+async function tvChercherTitre(q) {
+  const el = $('#crit-res-t'); if (!el) return;
+  if (q.trim().length < 2) { S.tvQ = ''; rechercheCriteres('t'); return; }
+  S.tvQ = q; S.critRes = null; S.critSig = 'q:' + q;
+  el.innerHTML = '<div class="loader">…</div>';
+  try {
+    const r = await TMDB('/search/multi', { query: q, include_adult: 'false' });
+    if (S.tvQ !== q) return;
+    const l = (r.results || []).filter(m => m.media_type === 'movie' || m.media_type === 'tv').map(m => ({ ...m, title: m.title || m.name, badge: String(m.release_date || m.first_air_date || '').slice(0, 4) }));
+    el.innerHTML = l.length ? '<div class="grid tv-grid">' + l.map(tuileEcran).join('') + '</div>' : '<p class="muted">Rien trouvé.</p>';
+  } catch (e) { el.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
 async function ecranChercher() {
   S.ecranVue = 'chercher'; S.ecranSig = ''; S.plat = null;
   await loadProviders().catch(() => {});
@@ -3760,6 +3778,9 @@ const ACT = {
   'pn-type': el => { S.pnType = el.dataset.k; document.querySelectorAll('[data-act=pn-type]').forEach(b => b.classList.toggle('on', b.dataset.k === S.pnType)); $('#platv').innerHTML = '<div class="loader">…</div>'; chargerPourNous(false); },
   'ecran-chercher': () => ecranChercher(),
   'ecran-soiree': () => { S.ecranVue = 'soiree'; S.ecranSig = ''; ecranMaj(); },
+  'tv-q-ouvrir': () => { const i = $('#tv-q'); if (!i) return; i.hidden = false; i.focus();
+    if (!i.dataset.ok) { i.dataset.ok = '1'; i.addEventListener('input', () => { clearTimeout(S.tvQT); S.tvQT = setTimeout(() => tvChercherTitre(i.value), 400); });
+      i.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'ArrowDown') { const t = document.querySelector('#crit-res-t .tv-tile.poster'); if (t) { e.preventDefault(); e.stopPropagation(); t.focus(); } } }); } },
   'fe-nav': el => carrouselAller(+el.dataset.k),
   'fe-ba': el => { const f = el.dataset.tv ? S.series[+el.dataset.id] : S.films[+el.dataset.id]; if (f) lancerBA([f]); },
   'ba-lancer': () => { const D = S.ecranD; const l = (D.s.etat === 'propositions' ? D.props : candidatsDe(D)).map(p => S.films[p.tmdb_id]).filter(Boolean); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } lancerBA(l); },
