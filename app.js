@@ -2988,7 +2988,7 @@ async function openSerie(id, versGroupe) {
       '<div class="small muted" style="margin-top:6px">' + [String(s.debut || '').slice(0, 4), s.nb_saisons ? s.nb_saisons + ' saison' + (s.nb_saisons > 1 ? 's' : '') : '', s.nb_episodes ? s.nb_episodes + ' épisodes' : '', STATUT_SERIE[s.statut], s.genres].filter(Boolean).map(esc).join(' · ') + '</div>' +
       '<div class="small" id="recomp"></div><div class="small" id="wiki"></div><div class="badges">' + badgeStatut({ offres: s.offres }) + '</div>' + (info ? '<p class="small" style="font-weight:600">' + esc(info) + '</p>' : '') + '</div></div>' +
       avisBoutons('serie', s.tmdb_id, r && r.statut, r && r.avis) +
-      (r && ['vu', 'abandon'].includes(r.statut) ? '<div class="sec note-serie"><h3>Ma note</h3><div class="stars">' + [1, 2, 3, 4, 5].map(i => '<button class="' + (r.etoiles >= i ? 'on' : '') + '" data-act="serie-etoile" data-id="' + s.tmdb_id + '" data-k="' + i + '" aria-label="' + i + ' étoiles">★</button>').join('') + '</div></div>' : '') +
+      (r && ['en_cours', 'vu', 'abandon'].includes(r.statut) ? '<div class="sec note-serie"><h3>' + (r.statut === 'en_cours' ? 'Ma note pour l\'instant' : 'Ma note') + '</h3><div class="stars">' + [1, 2, 3, 4, 5].map(i => '<button class="' + (r.etoiles >= i ? 'on' : '') + '" data-act="serie-etoile" data-id="' + s.tmdb_id + '" data-k="' + i + '" aria-label="' + i + ' étoiles">★</button>').join('') + '</div></div>' : '') +
       actionsBoutons([['idee', 'proposer', 'Proposer à…', s.tmdb_id, ' data-type="serie"']]) +
       bandeAnnonce(s.video) +
       '<div class="sec" id="grp"><h3>Qui la regarde ?</h3><p class="small muted">Ceux qui la regardent sont prévenus à chaque nouvel épisode ou nouvelle saison.</p><div class="who">' +
