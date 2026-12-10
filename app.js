@@ -707,12 +707,12 @@ async function renderSorties(plus) {
 const fmtDateCourte = iso => { const d = new Date(iso + 'T12:00:00'); return isNaN(d) ? '' : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''); };
 const ICONE_PERS = '<svg class="ico-pers" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>';
 function renderChercher() {
-  app.innerHTML = '<div class="qrow"><input type="search" id="q" placeholder="Un film, une série, un réalisateur, un acteur…" value="' + esc(S.recherche.q) + '" autocomplete="off">' +
+  app.innerHTML = '<div class="qrow"><input type="search" id="q" placeholder="Un film, une série, un réalisateur, un acteur…" value="' + esc(S.recherche.q) + '" autocomplete="off"><button class="q-x" data-act="q-effacer" aria-label="Effacer"' + (S.recherche.q ? '' : ' hidden') + '>✕</button>' +
     '<button class="crit-b" data-act="crit-ouvrir" data-pf="c" title="Chercher par critères" aria-label="Chercher par critères">' + ico('criteres') + '</button></div><div id="crit-c" hidden></div>' +
     '<div id="res" style="margin-top:14px"></div><div id="decouvrir"' + (S.recherche.q ? ' hidden' : '') + '></div><div id="plats-ch" class="sec"' + (S.recherche.q ? ' hidden' : '') + '></div>';
   drawPlats();
   const q = $('#q');
-  q.addEventListener('input', () => { if ($('#crit-c') && !$('#crit-c').hidden) critOuvrir('c'); clearTimeout(S.timers.q); S.timers.q = setTimeout(() => chercher(q.value), 350); });
+  q.addEventListener('input', () => { const x = $('.q-x'); if (x) x.hidden = !q.value; if ($('#crit-c') && !$('#crit-c').hidden && q.value.trim()) { S.critAvantTexte = true; critOuvrir('c'); } clearTimeout(S.timers.q); S.timers.q = setTimeout(() => chercher(q.value), 350); });
   if (S.recherche.items.length) drawRecherche();
   else if (S.recherche.q) chercher(S.recherche.q);
   else renderSorties();
@@ -731,6 +731,8 @@ async function drawSuivis() {
 async function chercher(q) {
   S.recherche.q = q;
   const dec = $('#decouvrir');
+  // texte effacé alors qu'on cherchait par critères : on y revient
+  if (!q.trim() && S.critAvantTexte) { S.critAvantTexte = false; S.recherche.items = []; const el = $('#res'); if (el) el.innerHTML = ''; if ($('#crit-c') && $('#crit-c').hidden) critOuvrir('c'); return; }
   if (q.trim().length < 2) { S.recherche.items = []; const el = $('#res'); if (el) el.innerHTML = ''; if (dec && !dec.innerHTML) renderSorties(); else if (dec) dec.hidden = false; if ($('#plats-ch')) $('#plats-ch').hidden = false; return; }
   if (dec) dec.hidden = true;
   if ($('#plats-ch')) $('#plats-ch').hidden = true;
@@ -3550,6 +3552,7 @@ const ACT = {
   'primes-raz': () => { S.primes = null; try { localStorage.removeItem('sf_primes'); } catch (e) { /* rien */ } const pf = S.critRes && S.critRes.pf; if (pf) rechercheCriteres(pf); },
   'crit-fam': el => { S.critOuv = S.critOuv || {}; const pf = el.dataset.pf; S.critOuv[pf] = S.critOuv[pf] === el.dataset.g ? null : el.dataset.g; const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); if (pf === 't') { const b = $('#crit-ch-t [data-act=crit-fam][data-g="' + el.dataset.g + '"]'); if (b) b.focus(); } },
   'crit-melanger': () => { const R = S.critRes; if (!R) return; noterIgnores(); S.melange = (S.melange || 0) + 1; R.liste = ordreTournant(R.liste, R.tv ? id => R.vusS && R.vusS.has(id) : null); R.vus = 0; critPlus(true); },
+  'q-effacer': () => { const q = $('#q'); if (!q) return; q.value = ''; const x = $('.q-x'); if (x) x.hidden = true; clearTimeout(S.timers.q); chercher(''); },
   'crit-plus': async el => { const g = el.parentNode.querySelector('.grid'), n = g ? g.children.length : 0; el.disabled = true; el.textContent = '…'; await critPlus(false); const nv = g && g.children[n]; if (nv) nv.focus(); },
   crit: el => critToggle(el.dataset.pf, el.dataset.g, el.dataset.k),
   'pas-vod': () => toast('Pas disponible en VOD'),
