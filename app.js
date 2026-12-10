@@ -396,8 +396,11 @@ async function modalNotifs() {
     if (l.length) store.set(cleNotifVu(), l[0].envoyer_apres);
     const el = $('#notif-n'); if (el) el.hidden = true;
     const z = $('#notif-l'); if (!z) return;
-    z.innerHTML = l.length ? '<div class="notif-l">' + l.map(x => '<button class="notif' + (x.envoyer_apres > vu ? ' nv' : '') + '" data-act="notif-ouvrir" data-u="' + esc(x.url || '') + '"><b>' + esc(x.titre) + '</b><span class="q">' + quandNotif(x.envoyer_apres) + '</span>' + (x.corps ? '<p>' + esc(x.corps) + '</p>' : '') + '</button>').join('') + '</div>'
-      : '<p class="muted">Aucune notification ces 30 derniers jours.</p>';
+    // les nouvelles en haut ; les déjà lues restent consultables, repliées
+    const ligne = x => '<button class="notif' + (x.envoyer_apres > vu ? ' nv' : '') + '" data-act="notif-ouvrir" data-u="' + esc(x.url || '') + '"><b>' + esc(x.titre) + '</b><span class="q">' + quandNotif(x.envoyer_apres) + '</span>' + (x.corps ? '<p>' + esc(x.corps) + '</p>' : '') + '</button>';
+    const nv = l.filter(x => x.envoyer_apres > vu), lues = l.filter(x => !(x.envoyer_apres > vu));
+    z.innerHTML = (nv.length ? '<div class="notif-l">' + nv.map(ligne).join('') + '</div>' : '<p class="muted">Rien de nouveau.</p>') +
+      (lues.length ? '<details class="notif-lues"><summary>Déjà lues (' + lues.length + ')</summary><div class="notif-l">' + lues.map(ligne).join('') + '</div></details>' : '');
   } catch (e) { erreur(e); }
 }
 function ouvrirLienNotif(u) {
