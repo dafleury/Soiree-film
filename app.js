@@ -759,7 +759,8 @@ async function openPerson(id) {
     const parPop = (a, b) => (b.popularity || 0) - (a.popularity || 0);
     const real = (c.crew || []).filter(x => x.job === 'Director' && !(x.genre_ids || []).includes(99)).map(x => ({ ...x, role: 'Réalisation' }));
     const roles = (c.cast || []).filter(x => !apparition(x)).map(x => ({ ...x, role: x.character || '' }));
-    const films = dedupe(p.known_for_department === 'Directing' ? real.concat(roles) : roles.concat(real)).filter(m => m.release_date).sort(parPop).slice(0, 40);
+    const films = dedupe(real.concat(roles)).filter(m => m.release_date).sort(parPop).slice(0, 40);
+    const deuxRoles = films.some(m => m.role === 'Réalisation') && films.some(m => m.role !== 'Réalisation');
     S.personne = { id: p.id, nom: p.name, photo: p.profile_path, suivi: suivi.length > 0 };
     const rf = S.retourFilm && S.modalOpen ? S.retourFilm : null; if (!rf) S.retourFilm = null;
     setSheet((rf ? '<button class="lien retour-fiche" data-act="retour-film">‹ ' + esc((S.films[rf.f] || {}).titre || 'Retour au film') + '</button>' : '') +
@@ -776,14 +777,20 @@ async function openPerson(id) {
     const prime = id => !!(S.primes && Object.values(S.primes.par).some(l => l.includes(id)));
     // les films marquants d'abord : note corrigée par le nombre de votes, bonus si primé
     const marquant = m => ((m.vote_count || 0) * (m.vote_average || 0) + 200 * 6.3) / ((m.vote_count || 0) + 200) + (prime(m.id) ? 0.8 : 0);
-    const sousTitre = m => { const r = m.role && m.role.length > 26 ? m.role.slice(0, 25) + '…' : m.role; return String(m.release_date).slice(0, 4) + (r ? ' · ' + r : ''); };
+    const sousTitre = m => { const r = deuxRoles && m.role === 'Réalisation' ? '' : m.role && m.role.length > 26 ? m.role.slice(0, 25) + '…' : m.role; return String(m.release_date).slice(0, 4) + (r ? ' · ' + r : ''); };
     const tuileP = (m, st) => tuile({ ...m, badge: sousTitre(m), coin: st.provs[0] && st.rang < 3 ? logo(st.provs[0]) : '' });
     const dessiner = fini => {
       const el = document.getElementById('filmo'); if (!el) return false;
       const grp = [[], [], []];
       tous.filter(m => res[m.id]).forEach(m => { const st = statut({ offres: res[m.id], sortie: m.release_date }); grp[st.rang <= 1 ? 0 : st.rang <= 3 ? 1 : 2].push([m, st]); });
       grp.forEach(g => g.sort((a, b) => marquant(b[0]) - marquant(a[0])));
-      const grille = (g, cls) => '<div class="grid' + (cls || '') + '">' + g.map(([m, st]) => tuileP(m, st)).join('') + '</div>';
+      // réalisateur et acteur : deux sous-parties dans chaque groupe, la réalisation d'abord
+      const grille1 = (g, cls) => '<div class="grid' + (cls || '') + '">' + g.map(([m, st]) => tuileP(m, st)).join('') + '</div>';
+      const grille = (g, cls) => {
+        if (!deuxRoles) return grille1(g, cls);
+        const r = g.filter(([m]) => m.role === 'Réalisation'), a = g.filter(([m]) => m.role !== 'Réalisation');
+        return (r.length ? '<h4 class="role-h">Réalisateur</h4>' + grille1(r, cls) : '') + (a.length ? '<h4 class="role-h">Acteur</h4>' + grille1(a, cls) : '');
+      };
       el.innerHTML = '<div class="sec"><h3 class="titre-grp">Dispo chez nous <span class="cnt">' + grp[0].length + '</span></h3>' +
         (grp[0].length ? grille(grp[0]) : '<p class="small muted">Aucun de ses films sur nos abonnements en ce moment.</p>') + '</div>' +
         (grp[1].length ? '<div class="sec"><h3 class="titre-grp">Ailleurs <span class="cnt">' + grp[1].length + '</span></h3>' + grille(grp[1]) + '</div>' : '') +
