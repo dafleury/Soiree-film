@@ -3068,6 +3068,26 @@ if (PARAMS.get('tv')) {
   document.addEventListener('scroll', flPlus, true); addEventListener('resize', flPlus);
   new MutationObserver(() => { clearTimeout(S.flM); S.flM = setTimeout(flechesEcran, 120); }).observe(document.body, { childList: true, subtree: true });
 }
+// Balayer une ligne (vers la gauche ou la droite) pour la masquer
+(function () {
+  let el = null, x0 = 0, y0 = 0, dx = 0, actif = false;
+  document.addEventListener('touchstart', e => { const t = e.target.closest && e.target.closest('.swipe'); if (!t) return; el = t; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; actif = false; }, { passive: true });
+  document.addEventListener('touchmove', e => { if (!el) return; const x = e.touches[0].clientX - x0, y = e.touches[0].clientY - y0;
+    if (!actif && Math.abs(y) > Math.abs(x)) { el = null; return; }
+    if (Math.abs(x) > 10) actif = true;
+    if (actif) { dx = x; el.style.transition = 'none'; el.style.transform = 'translateX(' + dx + 'px)'; el.style.opacity = String(1 - Math.min(.7, Math.abs(dx) / el.offsetWidth)); } }, { passive: true });
+  document.addEventListener('touchend', () => { if (!el) return; const t = el; el = null; if (!actif) return;
+    t.dataset.glisse = '1'; setTimeout(() => { delete t.dataset.glisse; }, 350);
+    t.style.transition = 'transform .25s, opacity .25s, max-height .3s .2s, margin .3s .2s, padding .3s .2s';
+    if (Math.abs(dx) > t.offsetWidth * .35) { t.style.transform = 'translateX(' + (dx > 0 ? 110 : -110) + '%)'; t.style.opacity = '0'; masquerSwipe(t); setTimeout(() => { t.style.maxHeight = '0'; t.style.paddingTop = t.style.paddingBottom = '0'; t.style.marginTop = t.style.marginBottom = '0'; }, 220); setTimeout(() => t.remove(), 600); }
+    else { t.style.transform = ''; t.style.opacity = ''; } });
+  // un balayage ne doit pas ouvrir la fiche
+  document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('.swipe'); if (t && t.dataset.glisse) { e.stopPropagation(); e.preventDefault(); } }, true);
+})();
+function masquerSwipe(t) {
+  if (t.dataset.sw === 'bouge') { const c = 'sf_bouge_' + S.me.id, l = JSON.parse(store.get(c) || '[]'); l.push(t.dataset.k); store.set(c, JSON.stringify(l.slice(-300)));
+    setTimeout(() => { const z = $('#bouge'); if (z && !z.querySelector('.swipe')) z.remove(); }, 650); }
+}
 function focaliser(el) { if (!estNatif(el)) el.tabIndex = 0; el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
 document.addEventListener('keydown', ev => {
   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key)) return;
@@ -3435,7 +3455,9 @@ async function renderAccueil() {
     liste.forEach(r => { if (r.films) S.films[r.tmdb_id] = r.films; });
     S.liste = liste; S.mesIds = new Set(liste.map(r => r.tmdb_id));
     const envies = liste.filter(r => !r.vu || r.revoir);
-    const histo = envies.length ? await DB.sel('historique_offres', 'tmdb_id=in.(' + envies.map(r => r.tmdb_id).join(',') + ')&date=gte.' + depuis + '&order=date.desc&limit=12') : [];
+    const histo0 = envies.length ? await DB.sel('historique_offres', 'tmdb_id=in.(' + envies.map(r => r.tmdb_id).join(',') + ')&date=gte.' + depuis + '&order=date.desc&limit=12') : [];
+    // les changements balayés sont masqués pour ce profil, sur cet appareil
+    const masques = new Set(JSON.parse(store.get('sf_bouge_' + S.me.id) || '[]')), histo = histo0, histoV = histo0.filter(h => !masques.has(String(h.id)));
     if (S.tab !== 'accueil') return;
     // sur l'accueil : seulement les séries qu'on suit vraiment (pas terminées ou annulées, ni vues ni abandonnées)
     const mesGroupes = groupes.filter(g => (g.membres || []).includes(S.me.id) && g.series && !['Ended', 'Canceled'].includes(g.series.statut) &&
@@ -3447,8 +3469,8 @@ async function renderAccueil() {
         '<button class="organise" data-act="nouvelle-soiree"><i class="o1"></i><i class="o2">' + ico('popcorn') + '</i><i class="o3">' + ico('ajout') + '</i><b>Organise la prochaine soirée</b><i class="strip"></i></button>') +
 
       (mesGroupes.length ? '<div class="sec"><h3>Mes séries</h3><div class="rangee">' + mesGroupes.map(g => '<div class="poster">' + carteGroupe(g) + qaBloc('serie', g.tmdb_id) + '</div>').join('') + '</div></div>' : '') +
-      (histo.length ? '<div class="sec"><h3>Ça a bougé dans ma liste</h3><div class="stack">' + histo.map(h => { const f = S.films[h.tmdb_id] || {};
-        return '<button class="hist" data-act="film" data-id="' + h.tmdb_id + '">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b><br><span class="small">' + esc(h.resume) +
+      (histoV.length ? '<div class="sec" id="bouge"><h3>Ça a bougé dans ma liste</h3><div class="stack">' + histoV.map(h => { const f = S.films[h.tmdb_id] || {};
+        return '<button class="hist swipe" data-act="film" data-id="' + h.tmdb_id + '" data-sw="bouge" data-k="' + esc(String(h.id)) + '">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b><br><span class="small">' + esc(h.resume) +
           '</span><br><span class="small muted">' + esc(new Date(h.date).toLocaleDateString('fr-FR')) + '</span></span></button>'; }).join('') + '</div></div>' : '') +
       '<div class="sec" id="ce-soir"' + (dispoListe.length ? '' : ' hidden') + '><h3>Mes envies dispo ce soir</h3><div class="rangee">' + dispoListe.map(r => { const f = S.films[r.tmdb_id], p = statut(f).provs[0]; return tuile({ id: f.tmdb_id, title: f.titre, poster_path: f.affiche, badge: ' ', coin: p ? logo(p) : '', ep: r.vu && r.revoir ? { txt: 'À revoir' } : null }); }).join('') + '</div></div>' +
       '<div id="dispo-fam"></div>';
