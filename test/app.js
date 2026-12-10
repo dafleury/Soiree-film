@@ -2768,6 +2768,9 @@ async function renderReglages() {
     '<div class="sec"><h3>Offres payantes à afficher</h3><div class="stack">' +
     [['location', 'Location'], ['achat', 'Achat']].map(([k, l]) => '<label class="opt"><input type="checkbox" data-act="pref" value="' + k + '"' + (payants()[k] ? ' checked' : '') + '>' + l + '</label>').join('') +
     '</div><p class="small muted">Ce qui n\'est pas coché n\'apparaît ni sur les fiches ni dans « Toute la VOD ».</p></div>' +
+    '<div class="sec"><h3>WhatsApp</h3><p class="small muted">Pour prévenir directement quelqu\'un quand tu lui proposes un film. Les numéros restent sur ce téléphone.</p><div class="stack">' +
+      ps.filter(p => p.id !== S.me.id && (!p.test || TEST)).map(p => { const n = waContacts()[p.id]; return '<div class="offre">' + av(p) + '<span class="n">' + esc(p.nom) + (n ? ' <span class="small muted">+' + esc(n.slice(0, 4)) + '…' + esc(n.slice(-2)) + '</span>' : '') + '</span>' +
+        '<button class="btn ghost" data-act="wa-associer" data-id="' + p.id + '">' + (n ? 'Changer' : 'Associer') + '</button>' + (n ? '<button class="lien" data-act="wa-retirer" data-id="' + p.id + '">Retirer</button>' : '') + '</div>'; }).join('') + '</div></div>' +
     '<div class="sec"><h3>Profils</h3><div class="stack">' + ps.map(p => '<div class="offre">' + av(p) + '<span class="n">' + esc(p.nom) + (p.id === S.me.id ? ' <span class="small muted">(toi)</span>' : '') + '</span>' +
       '<button class="btn ghost" data-act="editer-profil" data-id="' + p.id + '">Modifier</button></div>').join('') + '</div>' +
     '<div class="row" style="margin-top:10px"><button class="btn" data-act="nouveau-profil">+ Nouveau profil</button><button class="btn ghost" data-act="profils">Changer de profil</button></div></div>' +
@@ -3574,6 +3577,16 @@ async function ideeChoisir(type, id) {
   $('#idee-film').innerHTML = '<div class="hist">' + poster(o.affiche, 'w92') + '<span><b>' + esc(o.titre) + '</b>' + (type === 'serie' ? '<br><span class="small muted">Série</span>' : '') + '</span></div>';
   if ($('#ires')) $('#ires').innerHTML = '';
 }
+// Contacts WhatsApp : numéros gardés seulement sur ce téléphone (jamais envoyés à la base)
+const waContacts = () => lsGet('sf_wa', {});
+const waNum = t => { let n = String(t || '').replace(/[^\d+]/g, ''); if (n.startsWith('+')) n = n.slice(1); else if (n.startsWith('00')) n = n.slice(2); else if (/^0\d{9}$/.test(n)) n = '33' + n.slice(1); return n.length >= 8 ? n : ''; };
+async function waAssocier(pid) {
+  if (navigator.contacts && navigator.contacts.select) {
+    try { const [c] = await navigator.contacts.select(['tel'], { multiple: false }); const n = c && waNum((c.tel || [])[0]); if (n) { const C = waContacts(); C[pid] = n; lsSet('sf_wa', C); toast('Contact associé'); renderReglages(); return; } } catch (e) { /* on passe à la saisie */ }
+  }
+  openModal('<h2>WhatsApp de ' + esc(profil(pid).nom) + '</h2><p class="small muted">Gardé uniquement sur ce téléphone.</p><input type="tel" id="wa-num" placeholder="06 12 34 56 78" value="' + esc(waContacts()[pid] ? '+' + waContacts()[pid] : '') + '">' +
+    '<button class="btn red block" style="margin-top:12px" data-act="wa-sauver" data-id="' + pid + '">Enregistrer</button>');
+}
 async function creerIdee() {
   const I = S.idee;
   if (!I.tmdb) { toast('Choisis un film ou une série'); return; }
@@ -3583,7 +3596,12 @@ async function creerIdee() {
     const [idee] = await DB.ins('idees', [{ tmdb_id: I.tmdb, type: I.type, de: S.me.id, pour: I.pour, message: $('#idee-msg').value.trim() || null, test: TEST }]);
     if (I.type === 'film') await DB.ups('liste', [{ profil_id: S.me.id, tmdb_id: I.tmdb, vu: false }], 'profil_id,tmdb_id').catch(() => {});
     await notifier(I.pour, S.me.nom + ' te propose ' + titre, 'On le regarde ensemble ? ' + ($('#idee-msg').value.trim() || ''), '?i=' + idee.id);
-    closeModal(); toast('Idée envoyée');
+    // et maintenant WhatsApp : conversation directe si le contact est associé sur ce téléphone, sinon on choisit le destinataire
+    const url = location.origin + location.pathname + '?i=' + idee.id, msg = S.me.nom + ' te propose ' + titre + ' : on le regarde ensemble ? ' + url;
+    const C = waContacts();
+    setSheet('<h2>Idée envoyée</h2><p class="muted">Une notification est partie. Tu peux aussi prévenir sur WhatsApp :</p><div class="stack" style="margin-top:12px">' +
+      I.pour.map(pid => '<a class="btn ' + (C[pid] ? 'red' : 'ghost') + ' block" target="_blank" rel="noopener" href="https://wa.me/' + (C[pid] || '') + '?text=' + enc(msg) + '">WhatsApp ' + (C[pid] ? 'à ' : '(choisir le contact) · ') + esc(profil(pid).nom) + '</a>').join('') +
+      '<button class="btn ghost block" data-act="fermer">Fermer</button></div>');
     if (S.tab === 'soirees') renderSoirees();
   } catch (e) { erreur(e); }
 }
@@ -3787,6 +3805,9 @@ const ACT = {
   'idee-choisir': el => ideeChoisir(el.dataset.type, el.dataset.id),
   'idee-pour': el => { const I = S.idee, id = el.dataset.id; I.pour = I.pour.includes(id) ? I.pour.filter(x => x !== id) : [...I.pour, id]; el.classList.toggle('on', I.pour.includes(id)); },
   'creer-idee': creerIdee,
+  'wa-associer': el => waAssocier(el.dataset.id),
+  'wa-sauver': el => { const n = waNum($('#wa-num').value); if (!n) { toast('Numéro incomplet'); return; } const C = waContacts(); C[el.dataset.id] = n; lsSet('sf_wa', C); closeModal(); toast('Contact associé'); renderReglages(); },
+  'wa-retirer': el => { const C = waContacts(); delete C[el.dataset.id]; lsSet('sf_wa', C); renderReglages(); },
   'img-film': imgFilm,
   'img-titre': el => imgTitre(el.dataset.type, el.dataset.id),
   'img-pick': el => { S.edition.image = el.dataset.v; majApercu(); recadrer(); },
