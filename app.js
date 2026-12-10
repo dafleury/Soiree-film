@@ -96,7 +96,8 @@ function diffOffres(a, b) {
 }
 function pickVideo(d) {
   const v = ((d.videos && d.videos.results) || []).filter(x => x.site === 'YouTube');
-  const sc = x => (x.type === 'Trailer' ? 4 : x.type === 'Teaser' ? 2 : 0) + (x.iso_639_1 === 'fr' ? 3 : 0) + (x.official ? 1 : 0);
+  // de préférence la VOST (version originale sous-titrée en français), sinon la VF, sinon la VO
+  const sc = x => (x.type === 'Trailer' ? 4 : x.type === 'Teaser' ? 2 : 0) + (/vost/i.test(x.name || '') ? 6 : x.iso_639_1 === 'fr' ? 3 : 0) + (x.official ? 1 : 0);
   v.sort((a, b) => sc(b) - sc(a));
   return v[0] ? v[0].key : null;
 }
@@ -304,7 +305,7 @@ async function init() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   const id = store.get('sf_me');
   S.me = S.profils.find(p => p.id === id && p.actif) || null;
-  // dans l'appli du vidéoprojecteur, seulement l'écran noir : la version téléphone n'y est pas adaptée
+  // dans l'appli du vidéoprojecteur, seulement le grand écran : la version téléphone n'y est pas adaptée
   if (!PARAMS.get('tv') && /SoireeFilmsTV/.test(navigator.userAgent)) { location.replace(location.pathname + '?tv=1'); return; }
   if (PARAMS.get('tv')) return modeTele();
   if (!S.me) showProfils(); else startApp();
@@ -1009,7 +1010,7 @@ async function soireesDuFilm(id) {
 }
 // taille du titre de fiche selon le mot le plus long, pour ne jamais couper un mot
 const titreTaille = t => { const m = Math.max(...String(t || '').split(/\s+/).map(w => w.length)), n = String(t || '').length; return m > 11 || n > 40 ? ' class="t-xs"' : m > 8 || n > 24 ? ' class="t-s"' : ''; };
-// Écran noir : une fiche en largeur, sans défilement ni boutons d'avis ; la bande-annonce d'abord
+// Grand écran : une fiche en largeur, sans défilement ni boutons d'avis ; la bande-annonce d'abord
 async function ficheEcran(id, tv) {
   openModal('<div class="loader">Chargement…</div>');
   document.querySelector('#modal .sheet').classList.add('fiche-ecran');
@@ -1041,7 +1042,7 @@ async function ficheEcran(id, tv) {
     }).catch(() => {});
   } catch (e) { erreur(e); }
 }
-// Carrousel : depuis une affiche de l'écran noir, gauche / droite passent à la fiche du film voisin dans la même liste
+// Carrousel : depuis une affiche de le grand écran, gauche / droite passent à la fiche du film voisin dans la même liste
 function carrouselTuiles() {
   const t = S.carTile; if (!t || !t.isConnected) return null;
   return [...t.parentElement.querySelectorAll(':scope > .tv-tile.poster')];
@@ -1594,7 +1595,7 @@ function blocSecret(D) {
   const manquent = D.parts.filter(pid => s.formule === 'trois_films' ? pid === s.proposeur_id && D.props.length < 3 : !D.props.some(p => p.profil_id === pid));
   const orga = s.cree_par === S.me.id;
   const att = manquent.length ? 'Il manque ' + manquent.map(id => profil(id).nom.replace(/_test$/, '')).join(', ') + '.' : 'Tout le monde a proposé.';
-  if (!s.devoile) return '<div class="secret-b"><p><b>Soirée incognito.</b> ' + (orga ? att + ' Le jour de la soirée, dévoile les films sur l\'écran noir ou ici.' : 'Tu ne vois que ton film : les autres seront dévoilés le jour de la soirée.') + '</p>' +
+  if (!s.devoile) return '<div class="secret-b"><p><b>Soirée incognito.</b> ' + (orga ? att + ' Le jour de la soirée, dévoile les films sur le grand écran ou ici.' : 'Tu ne vois que ton film : les autres seront dévoilés le jour de la soirée.') + '</p>' +
     (orga ? '<button class="btn red block" data-act="devoiler"' + (D.props.length < 2 ? ' disabled' : '') + '>Dévoiler les films' + (manquent.length ? ' quand même' : '') + '</button>' : '') + '</div>';
   return '<div class="secret-b"><p><b>Les films sont dévoilés.</b> ' + (orga ? 'Regardez les bandes-annonces, puis ouvre le vote.' : 'Le vote va bientôt s\'ouvrir.') + '</p>' +
     (orga ? '<button class="btn red block" data-act="ouvrir-vote">Ouvrir le vote</button>' : '') + '</div>';
@@ -2137,7 +2138,7 @@ async function nosGouts() {
 }
 
 /* ---------- Mode télé ---------- */
-/* ---------- Vue par abonnement (téléphone et Écran noir) ---------- */
+/* ---------- Vue par abonnement (téléphone et Grand écran) ---------- */
 const nomProv = id => ((S.providers || []).find(p => p.provider_id === id) || {}).provider_name || '';
 const logoProv = id => ((S.providers || []).find(p => p.provider_id === id) || {}).logo_path;
 // « Netflix Standard with Ads », « Prime Video with Ads »… = la même plateforme que sans pub
@@ -2219,7 +2220,7 @@ async function donneesPlateforme(sel) {
   const populaire = ordreTournant((pop.results || []).filter(m => !vus.has(m.id) && !par[m.id])).slice(0, 18).map(m => Object.assign({}, m, { badge: String(m.release_date || '').slice(0, 4) }));
   return { liste, pourVous: pourVous.length ? pourVous : populaire.filter(m => !recents.some(r => r.id === m.id)), populaire, recents, sansGouts: !tousGenres.length };
 }
-// Écran noir : affiche avec badges d'information (non cliquables) : qui en a envie, qui l'a déjà vu
+// Grand écran : affiche avec badges d'information (non cliquables) : qui en a envie, qui l'a déjà vu
 function tuileEcran(m) {
   const tv = m.media_type === 'tv', F = (S.ecranFam || {})[(tv ? 'tv' : '') + m.id] || {}, qui = S.qui || new Set();
   const env = (F.envie || []).filter(id => qui.has(id)), vus = (F.vu || []).filter(id => qui.has(id));
@@ -2309,8 +2310,7 @@ function critPanel(pf) {
   const tv = pf === 't';
   const pastilles = (g, l) => l.map(([k, t]) => '<button class="' + (tv ? 'tv-tile ' : '') + (on(g, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + g + '" data-k="' + k + '">' + t + '</button>').join('');
   if (!tv) return '<div class="crit" id="crit-ch-' + pf + '">' + critChips(pf) + '</div><div id="crit-res-' + pf + '">' + (pf === 'pl' ? '' : '<div class="loader">…</div>') + '</div>';
-  if (tv) return '<div class="tv-q"><button class="tv-tile btn tv-q-b" data-act="tv-q-ouvrir">⌕ Chercher un titre</button><input type="search" id="tv-q" placeholder="Titre d\'un film ou d\'une série…" hidden autocomplete="off"></div>' +
-    '<div class="crit crit-tv" id="crit-ch-t">' + critChips('t') + '</div><div id="crit-res-t"><div class="loader">…</div></div>';
+  if (tv) return '<div class="crit crit-tv" id="crit-ch-t">' + critChips('t') + '</div><div id="crit-res-t"><div class="loader">…</div></div>';
   if (tv) return '<div class="crit crit-tv">' +
     '<div class="filters crit-l"><span class="crit-n">Plateformes</span>' + pastilles('plats', S.abos.map(id => [id, esc(nomProv(id))])) + '</div>' +
     '<div class="filters crit-l"><span class="crit-n">Genre</span>' + pastilles('genre', GENRES_FR) + '</div>' +
@@ -2369,7 +2369,7 @@ async function rechercheCriteres(pf) {
   }));
   const rc = C.recomp || [];
   const sig = (tvS ? 'tv' : '') + JSON.stringify(combis) + rc.join() + (C.jv ? 'jv' + [...(S.qui || [])].join() : ''); S.critSig = sig;
-  // « Jamais vu » : par moi dans Chercher, par les présents sur la page d'une plateforme et l'écran noir
+  // « Jamais vu » : par moi dans Chercher, par les présents sur la page d'une plateforme et le grand écran
   let exclus = null, vusS = null;
   if (tvS) {
     // séries vues ou en cours : par moi (et par les présents avec « Jamais vu » sur une plateforme)
@@ -2379,7 +2379,7 @@ async function rechercheCriteres(pf) {
     if (C.jv) exclus = vusS;
   } else if (C.jv) {
     const qui = pf === 't' ? [...(S.qui && S.qui.size ? S.qui : famille().map(p => p.id))] : pf === 'pl' && S.qui && S.qui.size ? [...S.qui] : [S.me && S.me.id].filter(Boolean);
-    // mes films vus sont connus localement, sauf sur l'écran noir (pas de liste chargée) : là, on lit tout en base
+    // mes films vus sont connus localement, sauf sur le grand écran (pas de liste chargée) : là, on lit tout en base
     const local = pf !== 't' && S.me && S.etat && Object.keys(S.etat).length;
     exclus = new Set(local ? Object.keys(S.etat).filter(id => qui.includes(S.me.id) && (S.etat[id] || {}).vu).map(Number) : []);
     const autres = qui.filter(id => !local || id !== S.me.id);
@@ -2594,7 +2594,7 @@ function critOuvrir(pf) {
   if (!ouvert) rechercheCriteres(pf);
 }
 
-/* ---------- Écran noir (vidéoprojecteur) ---------- */
+/* ---------- Grand écran (vidéoprojecteur) ---------- */
 async function modeTele() {
   S.tab = 'tv';
   $('#top').hidden = true; $('#tabs').hidden = true; bannerEl.innerHTML = '';
@@ -2604,10 +2604,11 @@ async function modeTele() {
   clearInterval(S.timers.ecran);
   S.timers.ecran = setInterval(() => { if (!S.modalOpen && !S.ba) ecranMaj(); }, 4000);
 }
-const ecranTop = actif => '<div class="tv-top"><h1>Écran <span style="color:var(--red)">noir</span></h1><div class="row">' +
+const ecranTop = actif => '<div class="tv-top"><h1>Grand <span style="color:var(--red)">écran</span></h1><div class="row">' +
   (S.ecranSoiree ? '<button class="btn tv-tile' + (actif === 'soiree' ? ' on' : '') + '" data-act="ecran-soiree">La séance</button>' : '') +
   '<button class="btn tv-tile' + (actif === 'plats' ? ' on' : '') + '" data-act="ecran-plats">À l\'affiche</button>' +
   '<button class="btn tv-tile' + (actif === 'chercher' ? ' on' : '') + '" data-act="ecran-chercher">Vidéoclub</button>' +
+  '<button class="btn tv-tile tv-q-b" data-act="tv-q-ouvrir">⌕ Rechercher</button><input type="search" id="tv-q" placeholder="Titre d\'un film ou d\'une série…" hidden autocomplete="off">' +
   (/SoireeFilmsTV/.test(navigator.userAgent) ? '' : '<button class="btn tv-tile" data-act="quitter-tv">Quitter</button>') + '</div></div>';
 async function ecranMaj(premier) {
   try {
@@ -2621,7 +2622,7 @@ async function ecranMaj(premier) {
     if (premier || !s && S.ecranVue === 'soiree') { S.ecranVue = 'plats'; ecranPlats(); }
   } catch (e) { console.warn(e); }
 }
-// Écran noir : plusieurs plateformes à la fois (et le gratuit, la location) ; résultats rafraîchis après un court délai
+// Grand écran : plusieurs plateformes à la fois (et le gratuit, la location) ; résultats rafraîchis après un court délai
 function ecranBasculer(el, f) {
   const E = S.ecranSel = S.ecranSel || { ids: [], gratuit: false, loc: false };
   f(E); S.ecranVue = 'plats';
@@ -2629,7 +2630,7 @@ function ecranBasculer(el, f) {
   if (z) { z.outerHTML = plateformesHtml(true); const b = document.querySelector('.plats [data-act="' + act + '"]' + (id ? '[data-id="' + id + '"]' : '')); if (b) b.focus(); }
   clearTimeout(S.platT); S.platT = setTimeout(() => vuePlateforme(selPlat(E.ids, E.gratuit, E.loc), $('#platv'), true, true), 700);
 }
-// Écran noir, « Pour nous » : qui regarde, films ou séries, puis trois rangées (envies dispo, ça pourrait vous plaire, récents chez nous)
+// Grand écran, « Pour nous » : qui regarde, films ou séries, puis trois rangées (envies dispo, ça pourrait vous plaire, récents chez nous)
 function ecranPlats() {
   S.ecranSig = ''; S.plat = null; S.pnType = S.pnType || 'movie';
   const tt = S.pnType === 'tv';
@@ -2674,7 +2675,7 @@ async function ecranSoiree(id) {
   S.ecranSig = sig; S.ecranD = D;
   const titre = s.titre || 'Soirée films';
   let h = ecranTop('soiree') + '<div class="small" style="letter-spacing:3px;text-transform:uppercase;margin-top:18px">' + esc(titre) + (s.date_prevue ? ' · ' + esc(fmtQuand(s.date_prevue)) : '') + '</div>';
-  const orgaTV = true;   // sur l'écran noir, celui qui tient la télécommande peut dévoiler et ouvrir le vote
+  const orgaTV = true;   // sur le grand écran, celui qui tient la télécommande peut dévoiler et ouvrir le vote
   if (s.etat === 'propositions' && s.films_secrets && !s.devoile) {
     const manquent = D.parts.filter(pid => s.formule === 'trois_films' ? pid === s.proposeur_id && D.props.length < 3 : !D.props.some(p => p.profil_id === pid));
     h += '<h2 class="ecran-h">' + D.props.length + ' films incognito</h2><div class="tv-grid">' + D.props.map(p => '<div class="poster tv-tile ecran-secret"><span>?</span><div class="t">' + av(profil(p.profil_id)) + '</div></div>').join('') + '</div>' +
@@ -2749,7 +2750,7 @@ function lancerBA(liste) {
 function dessinerBA() {
   const B = S.ba, el = $('#ba-player'); if (!B || !el) return;
   const f = B.liste[B.i];
-  el.innerHTML = (f.video ? '<iframe src="https://www.youtube-nocookie.com/embed/' + enc(f.video) + '?autoplay=1&rel=0&hl=fr" allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Bande-annonce"></iframe>'
+  el.innerHTML = (f.video ? '<iframe src="https://www.youtube-nocookie.com/embed/' + enc(f.video) + '?autoplay=1&rel=0&hl=fr&cc_load_policy=0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Bande-annonce"></iframe>'
     : '<div class="ba-vide">' + poster(f.affiche, 'w342') + '<p>Pas de bande-annonce pour ce film.</p></div>') +
     '<button class="tv-tile ba-x" data-act="ba-fermer" aria-label="Fermer">' + ico('croix') + '</button>' +
     '<div class="ba-bar">' + (B.liste.length > 1 ? '<button class="tv-tile btn" data-act="ba-prec" aria-label="Précédente"' + (B.i ? '' : ' disabled') + '>◀</button>' : '') +
@@ -2796,6 +2797,19 @@ function plusProche(liste, cur, dir) {
   });
   return best;
 }
+// Grand écran : le bandeau du haut reste fixe ; en montant ou descendant, la rangée choisie (avec son titre) se cale juste dessous,
+// pour voir aussi la suivante ; à gauche / droite, on ne bouge que la rangée
+function defilerEcran(t, cur, dir) {
+  const top = document.querySelector('.tv-top');
+  if (top && top.contains(t)) return;
+  const h = top ? top.getBoundingClientRect().bottom : 0;
+  if (dir[0]) { t.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); return; }
+  const rg = t.closest('.rangee');
+  if (cur && rg && cur.closest('.rangee') === rg) return;
+  const cible = rg ? (rg.closest('.sec') || rg) : t.closest('.tv-grid') ? t : null;
+  if (!cible) { const r = t.getBoundingClientRect(); if (r.top < h + 10) scrollBy({ top: r.top - h - 10, behavior: 'smooth' }); else if (r.bottom > innerHeight - 10) scrollBy({ top: r.bottom - innerHeight + 10, behavior: 'smooth' }); return; }
+  scrollTo({ top: Math.max(0, cible.getBoundingClientRect().top + scrollY - h - 10), behavior: 'smooth' });
+}
 function focaliser(el) { if (!estNatif(el)) el.tabIndex = 0; el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
 document.addEventListener('keydown', ev => {
   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key)) return;
@@ -2808,7 +2822,7 @@ document.addEventListener('keydown', ev => {
     const tiles = [...document.querySelectorAll('.tv-tile')];
     if (!tiles.includes(cur)) { if (tiles[0]) { ev.preventDefault(); tiles[0].focus(); } return; }
     const best = plusProche(tiles, cur, dir);
-    if (best) { ev.preventDefault(); best.focus(); best.scrollIntoView({ block: 'nearest' }); }
+    if (best) { ev.preventDefault(); best.focus({ preventScroll: true }); defilerEcran(best, cur, dir); }
     return;
   }
   ev.preventDefault();
@@ -2852,7 +2866,7 @@ async function renderReglages() {
       '<button class="btn ghost" data-act="editer-profil" data-id="' + p.id + '">Modifier</button></div>').join('') + '</div>' +
     '<div class="row" style="margin-top:10px"><button class="btn" data-act="nouveau-profil">+ Nouveau profil</button><button class="btn ghost" data-act="profils">Changer de profil</button></div></div>' +
     '<div class="sec"><h3>Statistiques</h3><button class="btn" data-act="tab" data-k="stats">Voir toutes les statistiques</button></div>' +
-    '<div class="sec"><h3>Écran noir</h3><p class="small muted">Pour le vidéoprojecteur : la soirée en cours (bandes-annonces, vote, résultat) et vos plateformes, à la télécommande.</p><a class="btn" href="?tv=1">Ouvrir l\'Écran noir</a></div>' +
+    '<div class="sec"><h3>Grand écran</h3><p class="small muted">Pour le vidéoprojecteur : la soirée en cours (bandes-annonces, vote, résultat) et vos plateformes, à la télécommande.</p><a class="btn" href="?tv=1">Ouvrir le grand écran</a></div>' +
     '<div class="sec"><h3>Nos abonnements</h3><p class="small muted">Les films disponibles sur ces plateformes sont marqués « Sur nos abonnements ».</p>' +
     '<button class="btn ghost block" data-act="si-abo" style="margin-bottom:10px">Et si je m\'abonnais ?</button><div id="abos" class="stack"><div class="loader">…</div></div></div>' +
     '<p class="small muted" style="margin-top:30px">Données films et disponibilités : TMDB (via JustWatch). Cette appli utilise l\'API TMDB sans être approuvée ni certifiée par TMDB.</p>';
@@ -3770,7 +3784,7 @@ const ACT = {
   liste: el => basculerListe(el.dataset.id),
   vu: el => marquerVu(el.dataset.id),
   avec: el => basculerAvec(el.dataset.id),
-  video: el => { el.outerHTML = '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + enc(el.dataset.k) + '?autoplay=1&rel=0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Bande-annonce"></iframe></div>'; },
+  video: el => { el.outerHTML = '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + enc(el.dataset.k) + '?autoplay=1&rel=0&cc_load_policy=0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Bande-annonce"></iframe></div>'; },
   sorties: el => { S.sorties.type = el.dataset.k; renderSorties(); },
   plus: el => { el.disabled = true; renderSorties(true); },
   'mode-recherche': el => { S.recherche = { q: '', items: [], mode: el.dataset.k }; renderChercher(); },
@@ -3930,7 +3944,7 @@ const ACT = {
   'pn-type': el => { S.pnType = el.dataset.k; document.querySelectorAll('[data-act=pn-type]').forEach(b => b.classList.toggle('on', b.dataset.k === S.pnType)); $('#platv').innerHTML = '<div class="loader">…</div>'; chargerPourNous(false); },
   'ecran-chercher': () => ecranChercher(),
   'ecran-soiree': () => { S.ecranVue = 'soiree'; S.ecranSig = ''; ecranMaj(); },
-  'tv-q-ouvrir': () => { const i = $('#tv-q'); if (!i) return; i.hidden = false; i.focus();
+  'tv-q-ouvrir': async () => { if (!$('#crit-res-t')) await ecranChercher(); const i = $('#tv-q'); if (!i) return; i.hidden = false; i.focus();
     if (!i.dataset.ok) { i.dataset.ok = '1'; i.addEventListener('input', () => { clearTimeout(S.tvQT); S.tvQT = setTimeout(() => tvChercherTitre(i.value), 400); });
       i.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'ArrowDown') { const t = document.querySelector('#crit-res-t .tv-tile.poster'); if (t) { e.preventDefault(); e.stopPropagation(); t.focus(); } } }); } },
   'fe-nav': el => carrouselAller(+el.dataset.k),
