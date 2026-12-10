@@ -2745,7 +2745,9 @@ async function renderAccueil() {
     const envies = liste.filter(r => !r.vu || r.revoir);
     const histo = envies.length ? await DB.sel('historique_offres', 'tmdb_id=in.(' + envies.map(r => r.tmdb_id).join(',') + ')&date=gte.' + depuis + '&order=date.desc&limit=12') : [];
     if (S.tab !== 'accueil') return;
-    const mesGroupes = groupes.filter(g => (g.membres || []).includes(S.me.id) && g.series);
+    // sur l'accueil : seulement les séries qu'on suit vraiment (pas terminées ou annulées, ni vues ni abandonnées)
+    const mesGroupes = groupes.filter(g => (g.membres || []).includes(S.me.id) && g.series && !['Ended', 'Canceled'].includes(g.series.statut) &&
+      !['vu', 'abandon'].includes(((S.etatS || {})[g.tmdb_id] || {}).statut));
     mesGroupes.forEach(g => { S.series[g.tmdb_id] = g.series; });
     const dispoListe = tourner(envies.filter(r => dispo(S.films[r.tmdb_id])), new Set(envFam.map(x => x.tmdb_id))).slice(0, 10);
     app.innerHTML = '<h1 class="seance">La séance de <span>' + esc(S.me.nom.replace(/_test$/, '')) + '</span></h1>' +
