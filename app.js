@@ -935,7 +935,7 @@ async function logos() {
     try {
       const o = await offresFilm(+e.dataset.id, e.dataset.act === 'serie'), st = statut({ offres: o });
       // sur la page d'une plateforme, on montre le logo de cette plateforme si le film y est
-      const ici = S.plat && e.closest('#platv') ? [...(o.flatrate || []), ...(o.free || []), ...(o.ads || [])].find(p => p.id === S.plat) : null;
+      const ici = S.plat && S.plat.ids && e.closest('#platv') ? [...(o.flatrate || []), ...(o.free || []), ...(o.ads || [])].find(p => S.plat.ids.includes(p.id)) : null;
       if (ici) st.provs = [ici];
       else if (!['abo', 'gratuit'].includes(st.code) || !st.provs[0]) return;
       const a = e.querySelector('.aff'); if (!a || a.querySelector('.coin img')) return;
@@ -1985,9 +1985,22 @@ async function renderStats() {
 /* ---------- Vue par abonnement (téléphone et Écran noir) ---------- */
 const nomProv = id => ((S.providers || []).find(p => p.provider_id === id) || {}).provider_name || '';
 const logoProv = id => ((S.providers || []).find(p => p.provider_id === id) || {}).logo_path;
+// « Netflix Standard with Ads », « Prime Video with Ads »… = la même plateforme que sans pub
+const canonPlat = n => String(n || '').replace(/\s+(standard |basic )?with ads$/i, '').trim();
+function groupesAbos() {
+  const g = {};
+  S.abos.forEach(id => { const n = canonPlat(nomProv(id)) || String(id); (g[n] = g[n] || { nom: n, ids: [] }).ids.push(id); });
+  return Object.values(g).map(x => ({ ...x, logo: logoProv(x.ids.find(id => canonPlat(nomProv(id)) === nomProv(id)) || x.ids[0]) }));
+}
+const selPlat = (ids, gratuit, loc) => ({ ids: ids.map(Number), gratuit: !!gratuit, loc: !!loc, cle: ids.join(',') + (gratuit ? '+g' : '') + (loc ? '+l' : '') });
 function plateformesHtml(tv) {
-  return '<div class="plats">' + S.abos.map(id => '<button class="' + (tv ? 'tv-tile ' : '') + 'plat-b" data-act="plat" data-id="' + id + '" title="' + esc(nomProv(id)) + '">' +
-    (logoProv(id) ? '<img src="' + IMG + 'w154' + esc(logoProv(id)) + '" alt="">' : '') + '<span>' + esc(nomProv(id)) + '</span></button>').join('') + '</div>';
+  const G = groupesAbos(), E = S.ecranSel || { ids: [] }, on = x => tv && x ? ' on' : '';
+  const tuileP = (act, id, logo, nom, sel, extra) => '<button class="' + (tv ? 'tv-tile ' : '') + 'plat-b' + on(sel) + '" data-act="' + act + '"' + (id ? ' data-id="' + id + '"' : '') + ' title="' + esc(nom) + '">' +
+    (logo ? '<img src="' + IMG + 'w154' + esc(logo) + '" alt="">' : '<span class="plat-ico">' + (extra || '') + '</span>') + '<span>' + esc(nom) + '</span></button>';
+  const tout = G.length && G.every(x => x.ids.every(id => E.ids.includes(id)));
+  return '<div class="plats">' + (tv ? tuileP('plat-tout', '', null, 'Toutes nos plateformes', tout, '★') : '') +
+    G.map(x => tuileP('plat', x.ids.join(','), x.logo, x.nom, x.ids.every(id => E.ids.includes(id)))).join('') +
+    (tv ? tuileP('plat-gratuit', '', null, 'Gratuit', E.gratuit, '0 €') + tuileP('plat-loc', '', null, 'Location', E.loc, '€') : '') + '</div>';
 }
 function quiHtml(tv) {
   const qui = S.qui || new Set(famille().filter(p => !p.test || TEST).map(p => p.id));
@@ -2002,7 +2015,9 @@ async function genresFilm() {
   GENRES._nom = Object.fromEntries((r.genres || []).map(g => [g.id, g.name]));
   return GENRES;
 }
-async function donneesPlateforme(pid) {
+async function donneesPlateforme(sel) {
+  const surSel = o => ((o || {}).flatrate || []).concat((o || {}).free || [], (o || {}).ads || []).some(p => sel.ids.includes(p.id)) ||
+    (sel.gratuit && (((o || {}).free || []).length + ((o || {}).ads || []).length > 0)) || (sel.loc && ((o || {}).rent || []).length > 0);
   const qui = [...(S.qui || [])];
   const ids = famille().map(p => p.id);
   const [rows, notes, G] = await Promise.all([
@@ -2013,7 +2028,7 @@ async function donneesPlateforme(pid) {
   rows.forEach(r => { if (r.films) S.films[r.tmdb_id] = r.films; });
   // 1. dans vos listes, dispo sur cette plateforme
   const par = {};
-  rows.filter(r => (!r.vu || r.revoir) && r.films && ((r.films.offres || {}).flatrate || []).some(p => p.id === pid)).forEach(r => { (par[r.tmdb_id] = par[r.tmdb_id] || []).push(r.profil_id); });
+  rows.filter(r => (!r.vu || r.revoir) && r.films && surSel(r.films.offres)).forEach(r => { (par[r.tmdb_id] = par[r.tmdb_id] || []).push(r.profil_id); });
   const liste = Object.keys(par).map(Number).sort((a, b) => par[b].filter(x => qui.includes(x)).length - par[a].filter(x => qui.includes(x)).length)
     .map(id => ({ id, title: S.films[id].titre, poster_path: S.films[id].affiche, badge: noms(par[id]) }));
   // 2. goûts : genres des films aimés ou bien notés, par personne présente
@@ -2028,10 +2043,15 @@ async function donneesPlateforme(pid) {
   });
   const vus = new Set(rows.filter(r => r.vu && qui.includes(r.profil_id)).map(r => r.tmdb_id));
   const tousGenres = [...new Set(Object.values(gouts).flat())];
-  const base = { watch_region: 'FR', with_watch_providers: pid, with_watch_monetization_types: 'flatrate' };
+  // une requête pour nos plateformes cochées, une pour le gratuit / la location partout ; résultats fusionnés
+  const bases = [];
+  if (sel.ids.length) bases.push({ watch_region: 'FR', with_watch_providers: sel.ids.join('|'), with_watch_monetization_types: 'flatrate|free|ads' });
+  const mt = [sel.gratuit ? 'free|ads' : '', sel.loc ? 'rent' : ''].filter(Boolean).join('|');
+  if (mt) bases.push({ watch_region: 'FR', with_watch_monetization_types: mt });
+  const fusion = (l, cle) => ({ results: dedupe(l.flatMap(r => r.results || [])).sort((a, b) => (b[cle] || 0) - (a[cle] || 0)) });
   const [pop, pourV] = await Promise.all([
-    TMDB('/discover/movie', Object.assign({ sort_by: 'popularity.desc' }, base)).catch(() => ({})),
-    tousGenres.length ? TMDB('/discover/movie', Object.assign({ sort_by: 'vote_average.desc', 'vote_count.gte': 300, with_genres: tousGenres.join('|') }, base)).catch(() => ({})) : Promise.resolve({})
+    Promise.all(bases.map(b => TMDB('/discover/movie', Object.assign({ sort_by: 'popularity.desc' }, b)).catch(() => ({})))).then(l => fusion(l, 'popularity')),
+    tousGenres.length ? Promise.all(bases.map(b => TMDB('/discover/movie', Object.assign({ sort_by: 'vote_average.desc', 'vote_count.gte': 300, with_genres: tousGenres.join('|') }, b)).catch(() => ({})))).then(l => fusion(l, 'vote_average')) : Promise.resolve({})
   ]);
   const pourVous = (pourV.results || []).filter(m => !vus.has(m.id) && !par[m.id]).map(m => {
     const pour = Object.keys(gouts).filter(p => gouts[p].some(g => (m.genre_ids || []).includes(g)));
@@ -2042,31 +2062,41 @@ async function donneesPlateforme(pid) {
   return { liste, pourVous, populaire, sansGouts: !tousGenres.length };
 }
 function rangee(titre, items, tv, vide) {
+  if (!items.length) return '';   // rien à proposer : on n'affiche rien plutôt qu'un conseil
   return '<div class="sec"><h3>' + titre + '</h3>' + (items.length ? '<div class="rangee">' + items.map(m => tv
     ? '<button class="tv-tile poster" data-act="film" data-id="' + m.id + '">' + poster(m.poster_path, 'w342') + '<div class="t">' + esc(m.title) + '</div><div class="m">' + esc(m.badge || '') + '</div></button>'
     : tuile(m)).join('') + '</div>' : '<p class="muted">' + vide + '</p>') + '</div>';
 }
-async function vuePlateforme(pid, el, tv) {
-  S.plat = pid;
-  el.innerHTML = '<div class="plat-tete">' + (logoProv(pid) ? '<img src="' + IMG + 'w154' + esc(logoProv(pid)) + '" alt="">' : '') + '<h2>' + esc(nomProv(pid)) + '</h2></div>' + quiHtml(tv) + '<div class="loader">…</div>';
+function teteSel(sel) {
+  const G = groupesAbos().filter(x => x.ids.some(id => sel.ids.includes(id)));
+  const noms = G.map(x => x.nom).concat(sel.gratuit ? ['gratuit'] : [], sel.loc ? ['location'] : []);
+  const logo = G.length === 1 && !sel.gratuit && !sel.loc ? G[0].logo : null;
+  const titre = G.length && G.length === groupesAbos().length ? ['Toutes nos plateformes'].concat(sel.gratuit ? ['gratuit'] : [], sel.loc ? ['location'] : []).join(' + ') : noms.join(' + ');
+  return '<div class="plat-tete">' + (logo ? '<img src="' + IMG + 'w154' + esc(logo) + '" alt="">' : '') + '<h2>' + esc(titre || 'Choisis une plateforme') + '</h2></div>';
+}
+async function vuePlateforme(sel, el, tv, sansFocus) {
+  if (typeof sel !== 'object') sel = selPlat(String(sel).split(',').map(Number));
+  S.plat = sel; const pid = sel.cle;
+  if (!sel.ids.length && !sel.gratuit && !sel.loc) { el.innerHTML = ''; return; }
+  el.innerHTML = teteSel(sel) + quiHtml(tv) + '<div class="loader">…</div>';
   try {
-    const d = await donneesPlateforme(pid);
-    if (S.plat !== pid) return;
+    const d = await donneesPlateforme(sel);
+    if (!S.plat || S.plat.cle !== pid) return;
     S.crit = S.crit || {};
     if (!tv) S.crit.pl = { genres: [], duree: [], age: [], dispo: [], epoque: [], note: [], recomp: [] };
-    el.innerHTML = '<div class="plat-tete">' + (logoProv(pid) ? '<img src="' + IMG + 'w154' + esc(logoProv(pid)) + '" alt="">' : '') + '<h2>' + esc(nomProv(pid)) + '</h2></div>' + quiHtml(tv) +
+    el.innerHTML = teteSel(sel) + quiHtml(tv) +
       (tv ? '' : '<div id="crit-pl">' + critPanel('pl') + '</div>') + '<div id="plat-rangs">' +
       rangee('Dans vos listes', d.liste, tv, 'Aucun film de vos listes sur cette plateforme en ce moment.') +
       rangee('Pour vous', d.pourVous, tv, d.sansGouts ? 'Marquez des films « Aimé » ou notez-les : les suggestions apparaîtront ici.' : 'Rien qui corresponde aux goûts des présents.') +
       rangee('Populaire en ce moment', d.populaire, tv, 'Rien trouvé.') + '</div>';
-    if (tv) { const t = el.querySelector('.tv-tile'); if (t) t.focus(); }
+    if (tv && !sansFocus) { const t = el.querySelector('.tv-tile'); if (t) t.focus(); }
   } catch (e) { el.innerHTML += '<div class="err">' + esc(e.message) + '</div>'; }
 }
 async function pagePlateforme(pid) {
   S.tab = 'plateforme'; window.scrollTo(0, 0); drawBanner();
   app.innerHTML = '<div id="platv"></div>';
   await loadProviders().catch(() => {});
-  vuePlateforme(+pid, $('#platv'), false);
+  vuePlateforme(selPlat(String(pid).split(',').map(Number)), $('#platv'), false);
 }
 
 /* ---------- Recherche par critères ---------- */
@@ -2143,7 +2173,7 @@ async function rechercheCriteres(pf) {
   const combis = [];
   dispos.forEach(di => (plages.length ? plages : [{}]).forEach(pl => {
     const q = Object.assign({}, p);
-    if (di === 'plat1') { q.with_watch_providers = String(S.plat); q.with_watch_monetization_types = 'flatrate|free|ads'; }
+    if (di === 'plat1') { q.with_watch_providers = ((S.plat && S.plat.ids) || []).join('|'); q.with_watch_monetization_types = 'flatrate|free|ads' + (S.plat && S.plat.loc ? '|rent' : ''); if (S.plat && !S.plat.ids.length) delete q.with_watch_providers; }
     else if (di === 'cine') { q.region = 'FR'; q.with_release_type = '2|3'; q['release_date.gte'] = isoJour(new Date(Date.now() - 42 * 864e5)); q['release_date.lte'] = isoJour(new Date()); q['vote_count.gte'] = 0; }
     else if (di === 'plats') { q.with_watch_providers = (C.plats.length ? C.plats : S.abos).join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
     else if (di === 'abo') { q.with_watch_providers = S.abos.join('|'); q.with_watch_monetization_types = 'flatrate|free|ads'; }
@@ -2231,7 +2261,7 @@ async function primesDirect(R, el, debut) {
     const abo = o.flatrate.concat(o.free, o.ads);
     if (d === 'abo') return abo.some(x => S.abos.includes(x));
     if (d === 'plats') return abo.some(x => (C.plats && C.plats.length ? C.plats : S.abos).includes(x));
-    if (d === 'plat1') return abo.includes(S.plat);
+    if (d === 'plat1') return abo.some(x => ((S.plat && S.plat.ids) || []).includes(x)) || !!(S.plat && S.plat.gratuit && o.free.length + o.ads.length) || !!(S.plat && S.plat.loc && o.rent.length);
     if (d === 'gratuit') return o.free.length + o.ads.length > 0;
     if (d === 'cine') { const t = Date.parse(m.release_date || ''); return t > Date.now() - 42 * 864e5 && t <= Date.now(); }
     return abo.length > 0 || (pay.location && o.rent.length > 0) || (pay.achat && o.buy.length > 0);
@@ -2349,10 +2379,19 @@ async function ecranMaj(premier) {
     if (premier || !s && S.ecranVue === 'soiree') { S.ecranVue = 'plats'; ecranPlats(); }
   } catch (e) { console.warn(e); }
 }
+// Écran noir : plusieurs plateformes à la fois (et le gratuit, la location) ; résultats rafraîchis après un court délai
+function ecranBasculer(el, f) {
+  const E = S.ecranSel = S.ecranSel || { ids: [], gratuit: false, loc: false };
+  f(E); S.ecranVue = 'plats';
+  const z = document.querySelector('.plats'), act = el.dataset.act, id = el.dataset.id;
+  if (z) { z.outerHTML = plateformesHtml(true); const b = document.querySelector('.plats [data-act="' + act + '"]' + (id ? '[data-id="' + id + '"]' : '')); if (b) b.focus(); }
+  clearTimeout(S.platT); S.platT = setTimeout(() => vuePlateforme(selPlat(E.ids, E.gratuit, E.loc), $('#platv'), true, true), 700);
+}
 function ecranPlats() {
   S.ecranSig = ''; S.plat = null;
-  app.innerHTML = ecranTop('plats') + '<h2 style="margin:24px 0 14px">Sur quelle plateforme ce soir ?</h2>' + plateformesHtml(true) + '<div id="platv"></div>';
+  app.innerHTML = ecranTop('plats') + '<h2 style="margin:24px 0 14px">Sur quelles plateformes ce soir ?</h2>' + plateformesHtml(true) + '<div id="platv"></div>';
   const t = document.querySelector('.plat-b'); if (t) t.focus();
+  const E = S.ecranSel; if (E && (E.ids.length || E.gratuit || E.loc)) vuePlateforme(selPlat(E.ids, E.gratuit, E.loc), $('#platv'), true, true);
 }
 async function ecranSoiree(id) {
   const D = await chargerSoiree(id), s = D.s;
@@ -3557,8 +3596,11 @@ const ACT = {
   'push-off': pushOff,
   'quitter-tv': () => { if (!/SoireeFilmsTV/.test(navigator.userAgent)) location.href = location.pathname; },
   'ecran-noir': () => { location.href = location.pathname + '?tv=1'; },
-  plat: el => S.tab === 'tv' ? (S.ecranVue = 'plats', vuePlateforme(+el.dataset.id, $('#platv'), true)) : pagePlateforme(el.dataset.id),
-  qui: el => { const id = el.dataset.id; S.qui.has(id) ? S.qui.delete(id) : S.qui.add(id); if (S.plat) vuePlateforme(S.plat, $('#platv'), S.tab === 'tv'); },
+  plat: el => S.tab === 'tv' ? ecranBasculer(el, E => { const ids = el.dataset.id.split(',').map(Number), tous = ids.every(id => E.ids.includes(id)); E.ids = tous ? E.ids.filter(id => !ids.includes(id)) : [...new Set(E.ids.concat(ids))]; }) : pagePlateforme(el.dataset.id),
+  'plat-tout': el => ecranBasculer(el, E => { const t = S.abos.slice(), tous = t.every(id => E.ids.includes(id)); E.ids = tous ? [] : t; }),
+  'plat-gratuit': el => ecranBasculer(el, E => { E.gratuit = !E.gratuit; }),
+  'plat-loc': el => ecranBasculer(el, E => { E.loc = !E.loc; }),
+  qui: el => { const id = el.dataset.id; S.qui.has(id) ? S.qui.delete(id) : S.qui.add(id); if (S.plat) vuePlateforme(S.plat, $('#platv'), S.tab === 'tv', true); },
   'ecran-plats': () => { S.ecranVue = 'plats'; ecranPlats(); },
   'ecran-chercher': () => ecranChercher(),
   'ecran-soiree': () => { S.ecranVue = 'soiree'; S.ecranSig = ''; ecranMaj(); },
