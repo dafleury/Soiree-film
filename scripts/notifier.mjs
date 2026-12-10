@@ -58,7 +58,7 @@ async function envoyer() {
         await webpush.sendNotification(s.abonnement, JSON.stringify({ titre: n.titre, corps: n.corps, url: n.url, tag: 'n' + n.id }), { TTL: 86400 });
         ok++;
       } catch (e) {
-        if ([400, 403, 404, 410].includes(e.statusCode)) await db('DELETE', 'push_abonnements?endpoint=eq.' + encodeURIComponent(s.endpoint));
+        if ([400, 401, 403, 404, 410].includes(e.statusCode)) await db('DELETE', 'push_abonnements?endpoint=eq.' + encodeURIComponent(s.endpoint));
         else console.log('Échec envoi', e.statusCode || e.message);
       }
     }
