@@ -1283,6 +1283,7 @@ async function modalNouvelleSoiree(filmInitial) {
     '<details class="opts"><summary>Options</summary>' +
     '<input type="text" id="ns-theme" placeholder="Thème" maxlength="60" style="margin-top:10px">' +
     (S.selections.length ? '<select id="ns-sel" style="margin-top:8px"><option value="">Sélection imposée : aucune</option>' + S.selections.map(s => '<option value="' + s.id + '">' + esc(s.nom) + '</option>').join('') + '</select>' : '') +
+    '<div class="bareme-ch" id="bareme-zone"><span class="small">Vote</span><label><input type="radio" name="bareme" value="3" checked> 3 · 2 · 1</label><label><input type="radio" name="bareme" value="2"> 2 · 1</label></div>' +
     '<label class="incog" id="secret-zone"><input type="checkbox" id="ns-secret"><b>Soirée incognito</b><span>On découvre les films au moment du vote</span></label>' +
     '<div id="vote-zone" hidden><input type="radio" name="mode" value="telephones" checked><input type="radio" name="revel" value="organisateur" checked></div></details>' +
     '<p class="small" id="film-initial" style="margin-top:12px"></p>' +
@@ -1323,6 +1324,7 @@ function majProposeur() {
   $('#festival-info').textContent = f === 'trois_films' ? (prog ? 'Le festival de ' + profil(prog).nom : 'Touche d\'abord le programmateur') : '';
   $('#dict-zone').hidden = f !== 'dictature';
   if ($('#secret-zone')) $('#secret-zone').hidden = !['un_chacun', 'trois_films'].includes(f);
+  if ($('#bareme-zone')) $('#bareme-zone').hidden = !['un_chacun', 'trois_films'].includes(f);
   $('#vote-zone').hidden = true;
   const sel = $('#proposeur'), cur = sel.value;
   sel.innerHTML = participantsChoisis().map(p => '<option value="' + esc(p.key) + '">' + esc(p.nom) + ' choisit les films</option>').join('');
@@ -1410,7 +1412,8 @@ async function creerSoiree() {
       crees.forEach((c, i) => { ids[invites[i].key] = c.id; S.profils.push(c); });
     }
     const titre = formule === 'trois_films' ? 'Le festival de ' + profil(ids[propKey]).nom : dict ? 'Dictature parentale' : formule === 'tirage' ? 'Cycle familial' : null;
-    const ligne = { cree_par: S.me.id, formule, mode_vote: mode, revelation: revel, date_prevue: quand, theme, selection_id: selection, test: TEST, titre, ...(secret ? { films_secrets: true } : {}),
+    const bareme = +((document.querySelector('input[name=bareme]:checked') || {}).value || 3);
+    const ligne = { cree_par: S.me.id, formule, mode_vote: mode, revelation: revel, date_prevue: quand, theme, selection_id: selection, test: TEST, titre, ...(secret ? { films_secrets: true } : {}), ...(bareme === 2 ? { bareme: 2 } : {}),
       proposeur_id: formule === 'trois_films' ? ids[propKey] : null };
     if (dict) Object.assign(ligne, { etat: 'resultat', gagnant_tmdb: S.nouvelle.film, gagnant_profil: S.me.id, resultat: { impose: true } });
     const [s] = await DB.ins('soirees', [ligne]);
@@ -1761,7 +1764,7 @@ function phaseVote(D) {
   const ontVote = new Set(D.votes.filter(v => v.tour === s.tour).map(v => v.votant_id));
   const A = acteurs(D).filter(id => attendus.includes(id) && !ontVote.has(id));
   let html = (s.tour > 1 ? '<p class="muted">Égalité au tour précédent : on revote entre les ex-aequo.</p>' : '') +
-    (A.length ? '<p class="regle-vote">3 points à ton film préféré, 2 au suivant, 1 au troisième.</p>' : '') +
+    (A.length ? '<p class="regle-vote">' + (s.bareme === 2 ? '2 points à ton film préféré, 1 au suivant.' : '3 points à ton film préféré, 2 au suivant, 1 au troisième.') + '</p>' : '') +
     '<div class="affs">' + cands.map(p => acteurs(D).includes(p.profil_id) ? affCand(p, 'mon-film', ' data-p="' + p.profil_id + '" data-r="' + p.id + '"') : affCand(p, 'film')).join('') + '</div>' +
     '<div class="sec"><h3>' + [...ontVote].filter(id => attendus.includes(id)).length + ' / ' + attendus.length + ' ont voté</h3><div class="who">' +
     attendus.map(id => '<span class="' + (ontVote.has(id) ? 'done' : '') + '">' + av(profil(id)) + esc(profil(id).nom) + '</span>').join('') + '</div></div>';
@@ -2015,7 +2018,7 @@ async function choisirProp(tmdbId, pid, Dx) {
 function modalVote(pid, ordre) {
   const D = S.D, s = D.s;
   const elig = Logic.eligibles(candidatsDe(D), pid);
-  const bar = Logic.bareme(elig.length);
+  const bar = Logic.bareme(elig.length, s.bareme);
   S.bulletin = { pid, ordre: ordre || [], elig, bar };
   openModal('<h2>' + (s.mode_vote === 'appareil' ? 'Au tour de ' + esc(profil(pid).nom) : 'À toi de voter') + '</h2><div id="bul" class="affs vote"></div>' +
     '<button class="btn red block" id="valider-vote" data-act="valider-vote" style="margin-top:16px;min-height:52px" disabled>Valider</button>');

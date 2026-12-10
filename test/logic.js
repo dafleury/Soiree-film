@@ -13,8 +13,10 @@ const Logic = (() => {
   }
 
   // Points à distribuer : 3, 2, 1 (moins s'il y a moins de films éligibles)
-  function bareme(nbEligibles) {
-    return [3, 2, 1].slice(0, Math.min(3, nbEligibles));
+  // max = 3 (barème 3-2-1) ou 2 (barème 2-1, choisi dans les options de la soirée)
+  function bareme(nbEligibles, max) {
+    const m = max === 2 ? 2 : 3;
+    return [3, 2, 1].slice(3 - m).slice(0, Math.min(m, nbEligibles));
   }
 
   // Votants qui ont effectivement quelque chose à départager
