@@ -2197,7 +2197,7 @@ async function critPlus(debut) {
 }
 function critOuvrir(pf) {
   S.crit = S.crit || {};
-  if (!S.crit[pf] || !Array.isArray(S.crit[pf].dispo)) S.crit[pf] = { genres: [], duree: [], age: [], dispo: ['abo'], epoque: [], note: [], recomp: [] };
+  if (!S.crit[pf] || !Array.isArray(S.crit[pf].dispo)) S.crit[pf] = { genres: [], duree: [], age: [], dispo: ['abo', 'gratuit'], epoque: [], note: [], recomp: [] };
   const z = $('#crit-' + pf), ouvert = !z.hidden && z.innerHTML;
   z.hidden = !!ouvert; z.innerHTML = ouvert ? '' : critPanel(pf);
   const autres = pf === 'c' ? ['#res', '#plats-ch', '#decouvrir'] : ['#pres', '#pzone'];
