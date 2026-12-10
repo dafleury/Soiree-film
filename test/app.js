@@ -756,15 +756,23 @@ function drawRecherche() {
 async function openPerson(id) {
   openModal('<div class="loader">Chargement…</div>');
   try {
-    const [p, suivi] = await Promise.all([TMDB('/person/' + id, { append_to_response: 'movie_credits' }), DB.sel('suivis', 'profil_id=eq.' + S.me.id + '&personne_id=eq.' + id)]);
+    const [p, suivi] = await Promise.all([TMDB('/person/' + id, { append_to_response: 'movie_credits,tv_credits' }), DB.sel('suivis', 'profil_id=eq.' + S.me.id + '&personne_id=eq.' + id)]);
     const c = p.movie_credits || {};
     // ses vrais films : réalisations d'abord, puis rôles de fiction ; pas d'apparitions dans des documentaires
     const apparition = x => (x.genre_ids || []).includes(99) || /\b(self|himself|herself|themselves|archive|lui-même|elle-même|narrat)/i.test(x.character || '');
     const parPop = (a, b) => (b.popularity || 0) - (a.popularity || 0);
     const real = (c.crew || []).filter(x => x.job === 'Director' && !(x.genre_ids || []).includes(99)).map(x => ({ ...x, role: 'Réalisation' }));
     const roles = (c.cast || []).filter(x => !apparition(x)).map(x => ({ ...x, role: x.character || '' }));
-    const films = dedupe(real.concat(roles)).filter(m => m.release_date).sort(parPop).slice(0, 40);
-    const deuxRoles = films.some(m => m.role === 'Réalisation') && films.some(m => m.role !== 'Réalisation');
+    // ses séries : création ou rôle récurrent ; pas de talk-shows, d'infos, de téléréalité ni d'apparitions
+    const ct = p.tv_credits || {}, horsFiction = x => (x.genre_ids || []).some(g => [10767, 10763, 10764, 99].includes(g));
+    const series = dedupe((ct.crew || []).filter(x => x.job === 'Creator' || x.job === 'Director').map(x => ({ ...x, role: x.job === 'Creator' ? 'Création' : 'Réalisation' }))
+      .concat((ct.cast || []).filter(x => !apparition(x) && (x.episode_count || 2) > 1).map(x => ({ ...x, role: x.character || '' }))))
+      .filter(x => x.first_air_date && !horsFiction(x)).sort(parPop).slice(0, 20)
+      .map(x => ({ ...x, media_type: 'tv', title: x.name, release_date: x.first_air_date }));
+    const films = dedupe(real.concat(roles)).filter(m => m.release_date).sort(parPop).slice(0, 40).concat(series);
+    const cle = m => (m.media_type === 'tv' ? 'tv' : '') + m.id;
+    const sorte = m => m.media_type === 'tv' ? 's' : m.role === 'Réalisation' ? 'r' : 'a';
+    const deuxRoles = new Set(films.map(sorte)).size > 1;
     S.personne = { id: p.id, nom: p.name, photo: p.profile_path, suivi: suivi.length > 0 };
     const rf = S.retourFilm && S.modalOpen ? S.retourFilm : null; if (!rf) S.retourFilm = null;
     setSheet((rf ? '<button class="lien retour-fiche" data-act="retour-film">‹ ' + esc((S.films[rf.f] || {}).titre || 'Retour au film') + '</button>' : '') +
@@ -782,29 +790,29 @@ async function openPerson(id) {
     const prime = id => !!(S.primes && Object.values(S.primes.par).some(l => l.includes(id)));
     // les films marquants d'abord : note corrigée par le nombre de votes, bonus si primé
     const marquant = m => ((m.vote_count || 0) * (m.vote_average || 0) + 200 * 6.3) / ((m.vote_count || 0) + 200) + (prime(m.id) ? 0.8 : 0);
-    const sousTitre = m => { const r = deuxRoles && m.role === 'Réalisation' ? '' : m.role && m.role.length > 26 ? m.role.slice(0, 25) + '…' : m.role; return String(m.release_date).slice(0, 4) + (r ? ' · ' + r : ''); };
+    const sousTitre = m => { const r = deuxRoles && m.role === 'Réalisation' && m.media_type !== 'tv' ? '' : m.role && m.role.length > 26 ? m.role.slice(0, 25) + '…' : m.role; return String(m.release_date).slice(0, 4) + (r ? ' · ' + r : ''); };
     const tuileP = (m, st) => tuile({ ...m, badge: sousTitre(m), coin: st.provs[0] && st.rang < 3 ? logo(st.provs[0]) : '' });
     const dessiner = fini => {
       const el = document.getElementById('filmo'); if (!el) return false;
       const grp = [[], [], []];
-      tous.filter(m => res[m.id]).forEach(m => { const st = statut({ offres: res[m.id], sortie: m.release_date }); grp[st.rang <= 1 ? 0 : st.rang <= 3 ? 1 : 2].push([m, st]); });
+      tous.filter(m => res[cle(m)]).forEach(m => { const st = statut({ offres: res[cle(m)], sortie: m.media_type === 'tv' ? null : m.release_date }); grp[st.rang <= 1 ? 0 : st.rang <= 3 ? 1 : 2].push([m, st]); });
       grp.forEach(g => g.sort((a, b) => marquant(b[0]) - marquant(a[0])));
       // réalisateur et acteur : deux sous-parties dans chaque groupe, la réalisation d'abord
       const grille1 = (g, cls) => '<div class="grid' + (cls || '') + '">' + g.map(([m, st]) => tuileP(m, st)).join('') + '</div>';
       const grille = (g, cls) => {
         if (!deuxRoles) return grille1(g, cls);
-        const r = g.filter(([m]) => m.role === 'Réalisation'), a = g.filter(([m]) => m.role !== 'Réalisation');
-        return (r.length ? '<h4 class="role-h">Réalisateur</h4>' + grille1(r, cls) : '') + (a.length ? '<h4 class="role-h">Acteur</h4>' + grille1(a, cls) : '');
+        const r = g.filter(([m]) => sorte(m) === 'r'), a = g.filter(([m]) => sorte(m) === 'a'), t = g.filter(([m]) => sorte(m) === 's');
+        return (r.length ? '<h4 class="role-h">Réalisateur</h4>' + grille1(r, cls) : '') + (a.length ? '<h4 class="role-h">Acteur</h4>' + grille1(a, cls) : '') + (t.length ? '<h4 class="role-h">Séries</h4>' + grille1(t, cls) : '');
       };
       el.innerHTML = '<div class="sec"><h3 class="titre-grp">Dispo chez nous <span class="cnt">' + grp[0].length + '</span></h3>' +
-        (grp[0].length ? grille(grp[0]) : '<p class="small muted">Aucun de ses films sur nos abonnements en ce moment.</p>') + '</div>' +
+        (grp[0].length ? grille(grp[0]) : '<p class="small muted">Rien de cette personne sur nos abonnements en ce moment.</p>') + '</div>' +
         (grp[1].length ? '<div class="sec"><h3 class="titre-grp">Ailleurs <span class="cnt">' + grp[1].length + '</span></h3>' + grille(grp[1]) + '</div>' : '') +
-        (grp[2].length ? '<details class="sec"><summary class="titre-grp">Voir les ' + grp[2].length + ' films pas dispo en ce moment</summary>' + grille(grp[2], ' gris') + '</details>' : '') +
+        (grp[2].length ? '<details class="sec"><summary class="titre-grp">Voir les ' + grp[2].length + ' autres, pas dispo en ce moment</summary>' + grille(grp[2], ' gris') + '</details>' : '') +
         (fini ? '' : '<div class="loader">Vérification des autres films… (' + Object.keys(res).length + '/' + tous.length + ')</div>');
       return true;
     };
     for (let i = 0; i < tous.length; i += 8) {
-      await Promise.all(tous.slice(i, i + 8).map(async m => { try { res[m.id] = await offresFilm(m.id); } catch (e) { res[m.id] = {}; } }));
+      await Promise.all(tous.slice(i, i + 8).map(async m => { try { res[cle(m)] = await offresFilm(m.id, m.media_type === 'tv'); } catch (e) { res[cle(m)] = {}; } }));
       if (!dessiner(i + 8 >= tous.length)) return;
     }
   } catch (e) { erreur(e); }
