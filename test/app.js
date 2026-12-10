@@ -384,10 +384,8 @@ async function veille() {
     S.ideesPour = idees.filter(i => (i.pour || []).includes(S.me.id) && !(i.reponses || {})[S.me.id]);
     drawBanner();
     if (S.modalOpen) return;
-    if (S.aConfirmer.length && !S.skipNotes.has('c' + S.aConfirmer[0].id)) {
-      const s = S.aConfirmer[0]; S.skipNotes.add('c' + s.id);
-      await filmsEnCache([s.gagnant_tmdb]); return modalConfirmer(s);
-    }
+    const nouvelles = S.aConfirmer.filter(s => !S.skipNotes.has('c' + s.id));
+    if (nouvelles.length) { S.aConfirmer.forEach(s => S.skipNotes.add('c' + s.id)); return modalConfirmerTout(); }
     const now = Date.now(), dues = [];
     mes.forEach(x => {
       const s = x.soirees;
@@ -473,8 +471,10 @@ function drawBanner() {
   const M = masques(), X = k => '<span class="bx" data-act="masquer" data-mask="' + k + '" aria-label="Masquer">' + ico('croix') + '</span>';
   const rang = s => ({ action: 0, resultat: 1, attente: 2 })[etatSoiree(s)[0]];
   bannerEl.innerHTML = S.actives.filter(s => !M.includes(cleSoiree(s))).sort((a, b) => rang(a) - rang(b)).map(s => bandeauSoiree(s, X(cleSoiree(s)))).join('') +
-    (S.aConfirmer || []).filter(s => !M.includes('c:' + s.id)).map(s => '<button class="banner b-action" data-mask="c:' + s.id + '" data-act="confirmer" data-id="' + s.id + '"><span style="flex:1"><b>Soirée à confirmer</b><span class="small">' +
-      esc(profil((s.resultat && s.resultat.vu_par) || s.cree_par).nom) + ' dit que vous avez regardé un film ensemble</span></span>' + X('c:' + s.id) + '</button>').join('') +
+    (() => { const l = (S.aConfirmer || []).filter(s => !M.includes('c:' + s.id)); if (!l.length) return '';
+      const cle = 'c:' + l.map(s => s.id).join(',');
+      return '<button class="banner b-action" data-mask="' + cle + '" data-act="confirmer"><span style="flex:1"><b>' + (l.length > 1 ? l.length + ' soirées à confirmer' : 'Soirée à confirmer') + '</b><span class="small">' +
+        (l.length > 1 ? 'Valide-les d\'un coup, avec ta note' : esc(profil((l[0].resultat && l[0].resultat.vu_par) || l[0].cree_par).nom) + ' dit que vous avez regardé un film ensemble') + '</span></span>' + X(cle) + '</button>'; })() +
     (S.ideesPour || []).filter(i => !M.includes('i:' + i.id)).map(i => '<button class="banner b-attente" data-mask="i:' + i.id + '" data-act="ouvrir-idee" data-id="' + i.id + '"><span style="flex:1"><b>' + esc(profil(i.de).nom) + ' te propose ' + esc(titreIdee(i)) + '</b><span class="small">On le regarde ensemble ?</span></span>' + X('i:' + i.id) + '</button>').join('');
 }
 
@@ -1470,6 +1470,34 @@ async function creerVue() {
     S.mesIds.add(v.tmdb);
     if (S.tab === 'soirees') renderSoirees(); else if (S.tab === 'liste') renderListe(); else if (S.tab === 'accueil') renderAccueil();
   } catch (e) { erreur(e); }
+}
+// Toutes les soirées à confirmer dans une seule liste : pour chacune, une note en étoiles et ✓ / ✗ ; « Tout valider » d'un coup
+async function modalConfirmerTout() {
+  const l = (S.aConfirmer || []).slice(); if (!l.length) { if (S.modalOpen) closeModal(); return; }
+  await filmsEnCache(l.map(s => s.gagnant_tmdb));
+  await Promise.all(l.filter(s => s.gagnant_tmdb && !S.films[s.gagnant_tmdb]).map(s => getFilm(s.gagnant_tmdb).catch(() => {})));
+  S.cfNotes = S.cfNotes || {};
+  const ligne = s => { const f = S.films[s.gagnant_tmdb] || {}, n = S.cfNotes[s.id] || 0;
+    return '<div class="cf-l" data-id="' + s.id + '">' + poster(f.affiche, 'w92') + '<div class="cf-t"><b>' + esc(f.titre || 'Film') + '</b><span class="small muted">' +
+      esc(profil((s.resultat && s.resultat.vu_par) || s.cree_par).nom) + (s.date_film || s.lancee_le ? ' · ' + esc(fmtJourDate(s.date_film || s.lancee_le)) : '') + '</span>' +
+      '<div class="stars cf-s">' + [1, 2, 3, 4, 5].map(i => '<button class="' + (n >= i ? 'on' : '') + '" data-act="cf-etoile" data-id="' + s.id + '" data-k="' + i + '">★</button>').join('') + '</div></div>' +
+      '<div class="cf-b"><button class="btn red" data-act="cf-oui" data-id="' + s.id + '" aria-label="J\'y étais">✓</button><button class="btn ghost" data-act="cf-non" data-id="' + s.id + '" aria-label="Pas moi">✕</button></div></div>'; };
+  const html = '<h2>' + (l.length > 1 ? l.length + ' soirées à confirmer' : 'Soirée à confirmer') + '</h2><p class="small muted">On dit que vous avez regardé ces films ensemble. ✓ j\'y étais (avec ta note si tu veux), ✕ ce n\'était pas moi.</p>' +
+    '<div class="stack" style="margin-top:10px">' + l.map(ligne).join('') + '</div>' +
+    (l.length > 1 ? '<button class="btn red block" style="margin-top:14px" data-act="cf-tout">Tout valider</button>' : '');
+  if (S.modalOpen && document.querySelector('#modal .cf-l')) setSheet(html); else openModal(html);
+}
+async function confirmerUne(id, oui) {
+  const s = (S.aConfirmer || []).find(x => String(x.id) === String(id)); if (!s) return;
+  await DB.upd('participants', 'soiree_id=eq.' + s.id + '&profil_id=eq.' + S.me.id, { statut: oui ? 'confirme' : 'refuse' });
+  if (oui) {
+    const parts = await DB.sel('participants', 'soiree_id=eq.' + s.id);
+    const avec = parts.filter(p => p.profil_id !== S.me.id && p.statut !== 'refuse').map(p => p.profil_id);
+    await DB.ups('liste', [{ profil_id: S.me.id, tmdb_id: s.gagnant_tmdb, vu: true, revoir: false, vu_le: s.lancee_le, vu_avec: avec }], 'profil_id,tmdb_id');
+    const n = (S.cfNotes || {})[s.id];
+    if (n) await DB.ups('notes', [{ soiree_id: s.id, profil_id: S.me.id, tmdb_id: s.gagnant_tmdb, etoiles: n }], 'soiree_id,profil_id,tmdb_id');
+  }
+  S.aConfirmer = S.aConfirmer.filter(x => x.id !== s.id); drawBanner();
 }
 async function modalConfirmer(s) {
   if (s && typeof s === 'string') { const r = await DB.sel('soirees', 'id=eq.' + s); s = r[0]; await filmsEnCache([s.gagnant_tmdb]); }
@@ -3731,7 +3759,12 @@ const ACT = {
   'vue-jour': el => { const d = $('#vue-date'); d.hidden = el.dataset.k === 'jsp'; d.value = el.dataset.k === 'jsp' ? '' : isoJour(new Date(Date.now() - (el.dataset.k === 'hier' ? 864e5 : 0))); document.querySelectorAll('[data-act="vue-jour"]').forEach(b => b.classList.toggle('on', b === el)); },
   'vue-etoile': el => { S.vue.etoiles = +el.dataset.k; document.querySelectorAll('#stars button').forEach((b, i) => b.classList.toggle('on', i < S.vue.etoiles)); },
   'creer-vue': creerVue,
-  confirmer: el => modalConfirmer(el.dataset.id),
+  confirmer: () => modalConfirmerTout(),
+  'cf-etoile': el => { S.cfNotes = S.cfNotes || {}; const k = +el.dataset.k; S.cfNotes[el.dataset.id] = S.cfNotes[el.dataset.id] === k ? 0 : k;
+    el.parentElement.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', S.cfNotes[el.dataset.id] > i)); },
+  'cf-oui': async el => { try { await confirmerUne(el.dataset.id, true); toast('Confirmé'); modalConfirmerTout(); } catch (e) { erreur(e); } },
+  'cf-non': async el => { try { await confirmerUne(el.dataset.id, false); toast('C\'est noté'); modalConfirmerTout(); } catch (e) { erreur(e); } },
+  'cf-tout': async () => { try { for (const s of (S.aConfirmer || []).slice()) await confirmerUne(s.id, true); toast('Tout est confirmé'); modalConfirmerTout(); } catch (e) { erreur(e); } },
   'confirmer-oui': () => confirmer(true),
   'confirmer-non': () => confirmer(false),
   'fiche-soiree': el => { const id = el.dataset.id; closeModal(); setTimeout(() => openSoiree(id), 60); },
