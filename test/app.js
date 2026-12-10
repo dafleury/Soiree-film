@@ -1069,6 +1069,44 @@ document.addEventListener('keydown', ev => {
   else if (ev.key === 'Escape' || ev.key === 'Backspace' || ev.key === 'GoBack') { ev.preventDefault(); ev.stopImmediatePropagation(); closeModal(); }
   else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); ev.stopImmediatePropagation(); const b = document.querySelector('#modal [data-act=fe-ba]'); if (b) b.focus(); }
 }, true);
+// Studios et chaînes (Pixar, A24, HBO…) : cliquables, avec leur fiche
+function studiosHtml(l, fid, tv) {
+  const el = $('#studios'); if (!el || !l || !l.length) return;
+  const vus = new Set(), u = l.filter(x => !vus.has(x.id) && vus.add(x.id)).slice(0, 3);
+  el.innerHTML = (tv ? 'Chez ' : 'Studio : ') + u.map(x => '<button class="lien" data-act="studio" data-id="' + x.id + '" data-r="' + (x.reseau ? 1 : '') + '" data-f="' + fid + '" data-tv="' + (tv ? 1 : '') + '">' + esc(x.name) + '</button>').join(' · ');
+}
+async function openStudio(id, reseau) {
+  openModal('<div class="loader">Chargement…</div>');
+  try {
+    const c = await TMDB((reseau ? '/network/' : '/company/') + id);
+    const rf = S.retourFilm && S.modalOpen ? S.retourFilm : null;
+    setSheet((rf ? '<button class="lien retour-fiche" data-act="retour-film">‹ ' + esc(((rf.tv ? S.series : S.films)[rf.f] || {}).titre || 'Retour') + '</button>' : '') +
+      '<div class="studio-t">' + (c.logo_path ? '<img src="' + IMG + 'w185' + esc(c.logo_path) + '" alt="">' : '') + '<h2>' + esc(c.name) + '</h2></div>' +
+      '<div class="small muted">' + esc([c.origin_country, c.headquarters].filter(Boolean).join(' · ')) + '</div>' +
+      '<div class="crit-type" style="margin-top:10px"><button class="on" data-act="studio-type" data-k="movie"' + (reseau ? ' hidden' : '') + '>Films</button><button class="' + (reseau ? 'on' : '') + '" data-act="studio-type" data-k="tv">Séries</button></div>' +
+      '<div id="studio-l"><div class="loader">…</div></div>');
+    S.studio = { id, reseau }; studioListe(reseau ? 'tv' : 'movie');
+  } catch (e) { erreur(e); }
+}
+async function studioListe(type) {
+  const { id, reseau } = S.studio, tv = type === 'tv', el = $('#studio-l'); if (!el) return;
+  document.querySelectorAll('[data-act=studio-type]').forEach(b => b.classList.toggle('on', b.dataset.k === type));
+  el.innerHTML = '<div class="loader">…</div>';
+  const q = { sort_by: 'popularity.desc', 'vote_count.gte': 20, [reseau ? 'with_networks' : 'with_companies']: id };
+  const pages = await Promise.all([1, 2, 3].map(pg => TMDB(tv ? '/discover/tv' : '/discover/movie', { ...q, page: pg }).catch(() => ({}))));
+  if (!$('#studio-l')) return;
+  await loadProviders().catch(() => {});
+  let l = dedupe(pages.flatMap(r => r.results || [])).map(m => tv ? { ...m, media_type: 'tv', title: m.name, release_date: m.first_air_date } : m);
+  const res = {};
+  await Promise.all(l.map(async m => { try { res[m.id] = await offresFilm(m.id, tv); } catch (e) { res[m.id] = {}; } }));
+  const grp = [[], [], []];
+  l.forEach(m => { const st = statut({ offres: res[m.id], sortie: tv ? null : m.release_date }); grp[st.rang <= 1 ? 0 : st.rang <= 3 ? 1 : 2].push({ ...m, badge: String(m.release_date || '').slice(0, 4) }); });
+  grp.forEach(g => g.sort((a, b) => marquant(b) - marquant(a)));
+  const grille = (g, cls) => '<div class="grid' + (cls || '') + '">' + g.map(tuile).join('') + '</div>';
+  el.innerHTML = '<div class="sec"><h3 class="titre-grp">Dispo chez nous <span class="cnt">' + grp[0].length + '</span></h3>' + (grp[0].length ? grille(grp[0]) : '<p class="small muted">Rien sur nos abonnements en ce moment.</p>') + '</div>' +
+    (grp[1].length ? '<div class="sec"><h3 class="titre-grp">Ailleurs <span class="cnt">' + grp[1].length + '</span></h3>' + grille(grp[1]) + '</div>' : '') +
+    (grp[2].length ? '<details class="sec"><summary class="titre-grp">Voir les ' + grp[2].length + ' autres, pas dispo en ce moment</summary>' + grille(grp[2], ' gris') + '</details>' : '');
+}
 async function openFilm(id) {
   if (PARAMS.get('tv')) return ficheEcran(id, false);
   S.actionsOuvert = false;
@@ -1083,7 +1121,7 @@ async function openFilm(id) {
     setSheet('<div class="hero">' + poster(f.affiche, 'w342') + '<div><h2' + titreTaille(f.titre) + '>' + esc(f.titre) + '</h2>' +
       (f.titre_original && f.titre_original !== f.titre ? '<div class="small muted">' + esc(f.titre_original) + '</div>' : '') +
       '<div class="small muted" style="margin-top:6px">' + [annee(f), duree(f.duree), f.genres, CERTIF[f.certif]].filter(Boolean).map(esc).join(' · ') + '</div>' +
-      '<div class="small" id="realis"></div><div class="small" id="avec"></div><div class="small" id="recomp"></div><div class="small" id="wiki"></div>' +
+      '<div class="small" id="realis"></div><div class="small" id="avec"></div><div class="small" id="studios"></div><div class="small" id="recomp"></div><div class="small" id="wiki"></div>' +
       '<div class="badges">' + badgeStatut(f) + '</div></div></div>' +
       avisBoutons('film', f.tmdb_id, mien ? (mien.vu ? 'vu' : 'envie') : null, mien && mien.avis, mien && mien.revoir) +
       bandeAnnonce(f.video) +
@@ -1097,6 +1135,7 @@ async function openFilm(id) {
         '<span class="n">' + esc(fmtJour(p.soiree.cree_le)) + '<br><span class="small muted">proposé par ' + esc(profil(p.profil_id).nom) + ' · ' + p.points + ' pts</span></span><b>' + rangTxt(p.rang) + '</b></div>').join('') + '</div>' : '') +
       '<div class="sec" id="soirees-film" hidden></div><div class="sec" id="histo"></div>');
     recompenses([f.tmdb_id]).then(r => { const el = $('#recomp'), x = r[f.tmdb_id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {});
+    TMDB('/movie/' + f.tmdb_id).then(d => studiosHtml(d.production_companies, f.tmdb_id, false)).catch(() => {});
     TMDB('/movie/' + f.tmdb_id + '/credits').then(c => {
       const r = dedupe((c.crew || []).filter(x => x.job === 'Director'));
       if (r.length && $('#realis')) $('#realis').innerHTML = 'Réalisé par ' + r.slice(0, 2).map(x => '<button class="lien" data-act="personne-fiche" data-id="' + x.id + '" data-f="' + f.tmdb_id + '">' + esc(x.name) + '</button>').join(' et ');
@@ -3283,11 +3322,12 @@ async function openSerie(id, versGroupe) {
       const cre = (d.created_by || []).slice(0, 2), ac = ((d.aggregate_credits || {}).cast || []).slice().sort((a, b) => (b.total_episode_count || 0) - (a.total_episode_count || 0)).slice(0, 3);
       if (cre.length && $('#realis')) $('#realis').innerHTML = 'Créée par ' + cre.map(lien).join(' et ');
       if (ac.length && $('#avec')) $('#avec').innerHTML = 'Avec ' + ac.map(lien).join(', ');
+      studiosHtml((d.networks || []).map(x => ({ ...x, reseau: 1 })).concat(d.production_companies || []), s.tmdb_id, true);
     }).catch(() => {});
     setSheet('<div class="hero">' + poster(s.affiche, 'w342') + '<div><h2><span class="badge b-abo hero-serie">Série</span>' + esc(s.titre) + '</h2>' +
       (s.titre_original && s.titre_original !== s.titre ? '<div class="small muted">' + esc(s.titre_original) + '</div>' : '') +
       '<div class="small muted" style="margin-top:6px">' + [String(s.debut || '').slice(0, 4), s.nb_saisons ? s.nb_saisons + ' saison' + (s.nb_saisons > 1 ? 's' : '') : '', s.nb_episodes ? s.nb_episodes + ' épisodes' : '', STATUT_SERIE[s.statut], s.genres].filter(Boolean).map(esc).join(' · ') + '</div>' +
-      '<div class="small" id="realis"></div><div class="small" id="avec"></div><div class="small" id="recomp"></div><div class="small" id="wiki"></div><div class="badges">' + badgeStatut({ offres: s.offres }) + '</div>' + (info ? '<p class="small" style="font-weight:600">' + esc(info) + '</p>' : '') + '</div></div>' +
+      '<div class="small" id="realis"></div><div class="small" id="avec"></div><div class="small" id="studios"></div><div class="small" id="recomp"></div><div class="small" id="wiki"></div><div class="badges">' + badgeStatut({ offres: s.offres }) + '</div>' + (info ? '<p class="small" style="font-weight:600">' + esc(info) + '</p>' : '') + '</div></div>' +
       avisBoutons('serie', s.tmdb_id, r && r.statut, r && r.avis) +
       (r && ['en_cours', 'vu', 'abandon'].includes(r.statut) ? '<div class="sec note-serie"><h3>' + (r.statut === 'en_cours' ? 'Ma note pour l\'instant' : 'Ma note') + '</h3><div class="stars">' + [1, 2, 3, 4, 5].map(i => '<button class="' + (r.etoiles >= i ? 'on' : '') + '" data-act="serie-etoile" data-id="' + s.tmdb_id + '" data-k="' + i + '" aria-label="' + i + ' étoiles">★</button>').join('') + '</div></div>' : '') +
       actionsBoutons([['idee', 'proposer', 'Proposer à…', s.tmdb_id, ' data-type="serie"']]) +
@@ -3735,6 +3775,8 @@ const ACT = {
     S.critOuv = S.critOuv || {}; if (tv && ['duree', 'age'].includes(S.critOuv[pf])) S.critOuv[pf] = null;
     const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); rechercheCriteres(pf); },
   'crit-jv': el => { const pf = el.dataset.pf, C = S.crit[pf]; C.jv = !C.jv; const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); else $('#crit-' + pf).innerHTML = critPanel(pf); if (pf === 't') { const b = $('#crit-ch-t [data-act=crit-jv]'); if (b) b.focus(); } rechercheCriteres(pf); },
+  studio: el => { S.retourFilm = { f: el.dataset.f, tv: !!el.dataset.tv, avant: S.apresFermeture }; openStudio(el.dataset.id, !!el.dataset.r); },
+  'studio-type': el => studioListe(el.dataset.k),
   'retour-film': () => { const r = S.retourFilm; S.retourFilm = null; if (!r) return; r.tv ? openSerie(r.f) : openFilm(r.f); S.apresFermeture = r.avant; },
   suivre: suivre,
   'si-abo': modalSiAbo,
