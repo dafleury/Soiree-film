@@ -1195,14 +1195,15 @@ async function renderSoirees() {
     passees.forEach(s => { if (s.gagnant_profil && s.formule !== 'vue') victoires[s.gagnant_profil] = (victoires[s.gagnant_profil] || 0) + 1; });
     const podium = Object.entries(victoires).sort((a, b) => b[1] - a[1]);
     const ETAT = { propositions: 'Propositions', vote: 'Vote', resultat: 'Résultat', en_cours: 'Film en cours', reserve: 'Tirage au sort' };
-    app.innerHTML = '<div class="stack"><button class="btn red block" data-act="nouvelle-soiree" style="min-height:54px">Nouvelle soirée films</button>' +
+    // les soirées en cours tout en haut : on les retrouve ici même si le bandeau de l'accueil a été masqué
+    app.innerHTML = (actives.length ? '<div class="sec encours"><h3>En cours</h3><div class="stack">' + actives.map(s => bandeauSoiree(s)).join('') + '</div></div>' : '') +
+      '<div class="stack"><button class="btn red block" data-act="nouvelle-soiree" style="min-height:54px">Nouvelle soirée films</button>' +
       '</div>' +
       (idees.length ? '<div class="sec"><h3>Idées à voir ensemble</h3><div class="stack">' + idees.slice(0, 12).map(i => '<button class="hist" data-act="ouvrir-idee" data-id="' + i.id + '">' +
         poster(((i.type === 'serie' ? S.series : S.films)[i.tmdb_id] || {}).affiche, 'w92') + '<span><b>' + esc(titreIdee(i)) + '</b><br><span class="small muted">' + esc(profil(i.de).nom) + ' → ' + esc(noms(i.pour || [])) +
         ' · ' + Object.values(i.reponses || {}).filter(v => v === 'oui').length + ' partant(s)</span></span></button>').join('') + '</div></div>' : '') +
       (sorties.length ? '<div class="sec"><h3>Sorties cinéma</h3><div class="stack">' + sorties.map(c => '<button class="hist" data-act="sortie" data-id="' + c.id + '">' + poster((S.films[c.tmdb_id] || {}).affiche, 'w92') +
         '<span><b>' + esc((S.films[c.tmdb_id] || {}).titre || 'Film') + '</b><br><span class="small muted">' + esc(c.cinema || '') + (c.seance ? ' · ' + esc(fmtQuand(c.seance)) : '') + '</span></span></button>').join('') + '</div></div>' : '') +
-      (actives.length ? '<div class="sec encours"><h3>En cours</h3><div class="stack">' + actives.map(s => bandeauSoiree(s)).join('') + '</div></div>' : '') +
       (podium.length ? '<div class="sec"><h3>Victoires</h3><div class="who">' + podium.map(([id, n]) => '<span>' + av(profil(id)) + esc(profil(id).nom) + ' · ' + n + '</span>').join('') + '</div></div>' : '') +
       '<div class="sec"><div class="row"><h3 class="spacer">Historique</h3><button class="lien" data-act="histo-famille">' + (S.histoFamille ? 'Seulement les miennes' : 'Toute la famille') + '</button></div>' +
       (histo.length ? '<div class="stack">' + histo.map(s => {
