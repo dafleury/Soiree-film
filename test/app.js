@@ -248,6 +248,7 @@ function closeModal(fromPop) {
   const fa = S.focusAvant; S.focusAvant = null;
   if (fa && fa.isConnected && document.documentElement.classList.contains('apptv')) setTimeout(() => { try { fa.focus({ preventScroll: true }); } catch (e) { /* rien */ } }, 50);
   const f = S.apresFermeture; S.apresFermeture = null; S.retourFilm = null;
+  if (PARAMS.get('tv') && S.carTile && S.carTile.isConnected) { const t = S.carTile; setTimeout(() => { t.focus({ preventScroll: true }); t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, 60); }
   if (S.modalOpen && !fromPop) { S.modalOpen = false; if (f) S.apresPop = f; S.popAttendu = (S.popAttendu || 0) + 1; S.pushApres = false; setTimeout(() => { if (!S.popAttendu) return; S.popAttendu = 0; if (S.pushApres && S.modalOpen) { S.pushApres = false; try { history.pushState({ m: 1 }, ''); } catch (e) { /* rien */ } } }, 1000); try { history.back(); } catch (e) { /* rien */ } if (f) setTimeout(() => { if (S.apresPop === f) { S.apresPop = null; f(); } }, 400); return; }
   S.modalOpen = false;
   if (f) setTimeout(f, 0);
@@ -914,7 +915,7 @@ function recompHtml(x) {
 }
 // Couronne sur les affiches de films primés (niveau 1), partout dans l'appli
 function couronner() {
-  const tous = [...document.querySelectorAll('.poster [data-act="film"][data-id], .poster [data-act="serie"][data-id], .affc[data-id]')].filter(e => !e.dataset.cour);
+  const tous = [...document.querySelectorAll('.poster [data-act="film"][data-id], .poster [data-act="serie"][data-id], .affc[data-id], .tv-tile.poster[data-act="film"][data-id], .tv-tile.poster[data-act="serie"][data-id]')].filter(e => !e.dataset.cour);
   if (!tous.length) return;
   tous.forEach(e => { e.dataset.cour = '1'; });
   const NOM_CAT = { oscar: 'Oscar', cannes: "Palme d'or", cesar: 'César', venber: "Lion d'or · Ours d'or", autres: 'Golden Globe · BAFTA' };
@@ -941,7 +942,7 @@ async function offresFilm(id, tv) {
   return o;
 }
 async function logos() {
-  const els = [...document.querySelectorAll('.poster [data-act="film"][data-id], .poster [data-act="serie"][data-id]')].filter(e => !e.dataset.lg && !e.querySelector('.coin img'));
+  const els = [...document.querySelectorAll('.poster [data-act="film"][data-id], .poster [data-act="serie"][data-id], .tv-tile.poster[data-act="film"][data-id], .tv-tile.poster[data-act="serie"][data-id]')].filter(e => !e.dataset.lg && !e.querySelector('.coin img'));
   els.forEach(e => { e.dataset.lg = '1'; });
   for (let i = 0; i < els.length; i += 6) await Promise.all(els.slice(i, i + 6).map(async e => {
     try {
@@ -1020,12 +1021,14 @@ async function ficheEcran(id, tv) {
     const meta = [an, tv ? (f.nb_saisons ? f.nb_saisons + ' saison' + (f.nb_saisons > 1 ? 's' : '') : '') : f.duree ? Math.floor(f.duree / 60) + ' h ' + String(f.duree % 60).padStart(2, '0') : '', f.genres, f.certif && f.certif !== 'U' ? '-' + f.certif + ' ans' : ''].filter(Boolean).join(' · ');
     const ou = st.provs.length && st.rang < 3 ? '<div class="fe-ou">' + st.provs.slice(0, 3).map(p => logo(p) + '<span>' + esc(p.n) + '</span>').join('') + '</div>' : '<div class="fe-ou muted">' + esc(st.label) + '</div>';
     const resume = String(f.resume || '');
-    setSheet('<div class="fe">' + poster(f.affiche, 'w500') + '<div class="fe-info"><h2>' + esc(f.titre) + '</h2><div class="fe-meta">' + esc(meta) + '</div>' +
+    const car = carrouselEtat();
+    setSheet((car ? '<div class="fe-car"><span class="fe-fl' + (car.i > 0 ? '' : ' off') + '">‹</span><span>' + (car.i + 1) + ' / ' + car.n + (car.plus ? '+' : '') + '</span><span class="fe-fl' + (car.i < car.n - 1 || car.plus ? '' : ' off') + '">›</span></div>' : '') +
+      '<div class="fe">' + poster(f.affiche, 'w500') + '<div class="fe-info"><h2>' + esc(f.titre) + '</h2><div class="fe-meta">' + esc(meta) + '</div>' +
       '<div class="fe-gens" id="fe-gens"></div><div class="fe-recomp" id="recomp"></div>' + ou +
       '<p class="fe-resume">' + esc(resume.length > 420 ? resume.slice(0, 400).replace(/\s+\S*$/, '') + '…' : resume) + '</p>' +
-      '<div class="fe-btns">' + (f.video ? '<button class="btn red tv-tile" data-act="fe-ba" data-id="' + f.tmdb_id + '" data-tv="' + (tv ? 1 : '') + '">▶ Bande-annonce</button>' : '') +
-      '<button class="btn tv-tile" data-act="fermer">Retour</button></div></div></div>');
-    const b = document.querySelector('#modal [data-act=fe-ba]') || document.querySelector('#modal .fe-btns [data-act=fermer]'); if (b) b.focus();
+      '<div class="fe-btns">' + (f.video ? '<button class="btn red tv-tile" data-act="fe-ba" data-id="' + f.tmdb_id + '" data-tv="' + (tv ? 1 : '') + '">▶ Bande-annonce</button>' : '<span class="muted">Pas de bande-annonce</span>') +
+      '<span class="fe-aide">OK : bande-annonce · ‹ › : film voisin · Retour : fermer</span></div></div></div>');
+    const b = document.querySelector('#modal [data-act=fe-ba]') || document.querySelector('#modal [data-act=fermer]'); if (b) b.focus();
     recompenses([f.tmdb_id], !!tv).then(r => { const el = $('#recomp'), x = r[f.tmdb_id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {});
     TMDB((tv ? '/tv/' : '/movie/') + f.tmdb_id + '/credits').then(c => {
       const r = dedupe((c.crew || []).filter(x => x.job === 'Director')).slice(0, 2).map(x => x.name), a = (c.cast || []).slice().sort((x, y) => (x.order || 0) - (y.order || 0)).slice(0, 3).map(x => x.name);
@@ -1033,6 +1036,36 @@ async function ficheEcran(id, tv) {
     }).catch(() => {});
   } catch (e) { erreur(e); }
 }
+// Carrousel : depuis une affiche de l'écran noir, gauche / droite passent à la fiche du film voisin dans la même liste
+function carrouselTuiles() {
+  const t = S.carTile; if (!t || !t.isConnected) return null;
+  return [...t.parentElement.querySelectorAll(':scope > .tv-tile.poster')];
+}
+function carrouselEtat() {
+  const l = carrouselTuiles(); if (!l) return null;
+  const res = S.carTile.closest('#crit-res-t');
+  return { i: l.indexOf(S.carTile), n: l.length, plus: !!(res && res.querySelector('.crit-plus')) };
+}
+async function carrouselAller(d) {
+  let l = carrouselTuiles(); if (!l) return;
+  let j = l.indexOf(S.carTile) + d;
+  if (j >= l.length) {   // au bout : on charge la suite si on est dans Explorer
+    const res = S.carTile.closest('#crit-res-t'), plus = res && res.querySelector('.crit-plus');
+    if (!plus || S.carCharge) return;
+    S.carCharge = true; try { await critPlus(false); } finally { S.carCharge = false; }
+    l = carrouselTuiles(); if (!l || j >= l.length) return;
+  }
+  if (j < 0) return;
+  S.carTile = l[j];
+  ficheEcran(+S.carTile.dataset.id, S.carTile.dataset.act === 'serie');
+}
+document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('.tv-tile.poster[data-id]'); if (t && PARAMS.get('tv')) S.carTile = t; }, true);
+document.addEventListener('keydown', ev => {
+  if (!PARAMS.get('tv') || S.ba || !S.modalOpen || !document.querySelector('#modal .sheet.fiche-ecran')) return;
+  if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { ev.preventDefault(); ev.stopImmediatePropagation(); carrouselAller(ev.key === 'ArrowRight' ? 1 : -1); }
+  else if (ev.key === 'Escape' || ev.key === 'Backspace' || ev.key === 'GoBack') { ev.preventDefault(); ev.stopImmediatePropagation(); closeModal(); }
+  else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); ev.stopImmediatePropagation(); const b = document.querySelector('#modal [data-act=fe-ba]'); if (b) b.focus(); }
+}, true);
 async function openFilm(id) {
   if (PARAMS.get('tv')) return ficheEcran(id, false);
   S.actionsOuvert = false;
@@ -2098,13 +2131,33 @@ async function donneesPlateforme(sel) {
     return Object.assign({}, m, { pour, badge: pour.length ? 'Pour ' + noms(pour) + (gs.length ? ' · ' + gs.join(', ').toLowerCase() : '') : '' });
   }).filter(m => m.pour.length).sort((a, b) => b.pour.length - a.pour.length).slice(0, 18);
   filmsPrimes(['prime']).catch(() => {});
+  const recents = ordreTournant((pop.results || []).filter(m => !vus.has(m.id) && !par[m.id] && m.release_date && Date.parse(m.release_date) > Date.now() - 548 * 864e5)).slice(0, 18).map(m => ({ ...m, badge: String(m.release_date).slice(0, 4) }));
   const populaire = ordreTournant((pop.results || []).filter(m => !vus.has(m.id) && !par[m.id])).slice(0, 18).map(m => Object.assign({}, m, { badge: String(m.release_date || '').slice(0, 4) }));
-  return { liste, pourVous, populaire, sansGouts: !tousGenres.length };
+  return { liste, pourVous: pourVous.length ? pourVous : populaire.filter(m => !recents.some(r => r.id === m.id)), populaire, recents, sansGouts: !tousGenres.length };
+}
+// Écran noir : affiche avec badges d'information (non cliquables) : qui en a envie, qui l'a déjà vu
+function tuileEcran(m) {
+  const tv = m.media_type === 'tv', F = (S.ecranFam || {})[(tv ? 'tv' : '') + m.id] || {}, qui = S.qui || new Set();
+  const env = (F.envie || []).filter(id => qui.has(id)), vus = (F.vu || []).filter(id => qui.has(id));
+  const avs = env.map(id => av(profil(id))).concat(vus.map(id => '<span class="av-vu">' + av(profil(id)) + '</span>')).join('');
+  return '<button class="tv-tile poster" data-act="' + (tv ? 'serie' : 'film') + '" data-id="' + m.id + '">' + affiche(m.poster_path, 'w342', '', avs ? '<span class="avs">' + avs + '</span>' : '') +
+    '<div class="t">' + esc(m.title || m.name) + '</div><div class="m">' + esc(m.badge || '') + '</div></button>';
+}
+async function chargerFam(force) {
+  if (!S.qui) S.qui = new Set(famille().map(p => p.id));
+  if (S.ecranFam && !force && Date.now() - S.ecranFamT < 120000) return S.ecranFam;
+  const ids = famille().map(p => p.id); if (!ids.length) return (S.ecranFam = {});
+  const [l, ls] = await Promise.all([DB.sel('liste', 'profil_id=in.(' + ids.join(',') + ')&select=profil_id,tmdb_id,vu,revoir'),
+    DB.sel('liste_series', 'profil_id=in.(' + ids.join(',') + ')&select=profil_id,tmdb_id,statut').catch(() => [])]);
+  const F = {}, add = (k, t, id) => { (F[k] = F[k] || { envie: [], vu: [] })[t].push(id); };
+  l.forEach(r => { if (!r.vu || r.revoir) add(r.tmdb_id, 'envie', r.profil_id); if (r.vu) add(r.tmdb_id, 'vu', r.profil_id); });
+  ls.forEach(r => add('tv' + r.tmdb_id, r.statut === 'envie' ? 'envie' : 'vu', r.profil_id));
+  S.ecranFamT = Date.now(); return (S.ecranFam = F);
 }
 function rangee(titre, items, tv, vide) {
   if (!items.length) return '';   // rien à proposer : on n'affiche rien plutôt qu'un conseil
   return '<div class="sec"><h3>' + titre + '</h3>' + (items.length ? '<div class="rangee">' + items.map(m => tv
-    ? '<button class="tv-tile poster" data-act="film" data-id="' + m.id + '">' + poster(m.poster_path, 'w342') + '<div class="t">' + esc(m.title) + '</div><div class="m">' + esc(m.badge || '') + '</div></button>'
+    ? tuileEcran(m)
     : tuile(m)).join('') + '</div>' : '<p class="muted">' + vide + '</p>') + '</div>';
 }
 function teteSel(sel) {
@@ -2369,7 +2422,7 @@ async function critPlus(debut) {
     if (R.parDate && !R.trie) { R.liste.sort((a, b) => String(b.release_date || '').localeCompare(String(a.release_date || ''))); R.trie = true; }
     const lot = R.liste.slice(R.vus, R.vus + CRIT_LOT); R.vus += lot.length;
     const html = lot.map(m => R.pf === 't'
-      ? '<button class="tv-tile poster" data-act="' + (m.media_type === 'tv' ? 'serie' : 'film') + '" data-id="' + m.id + '">' + poster(m.poster_path, 'w342') + '<div class="t">' + esc(m.title) + '</div><div class="m">' + esc(String(m.release_date || '').slice(0, 4)) + '</div></button>'
+      ? tuileEcran({ ...m, badge: String(m.release_date || '').slice(0, 4) })
       : R.pf === 'p'
       ? '<div class="poster"><button class="affc" data-act="choisir-prop" data-id="' + m.id + '" data-p="' + esc(S.prop.pid) + '" aria-label="' + esc(m.title) + '">' + affiche(m.poster_path, 'w342', m.title) + '</button></div>'
       : tuile(Object.assign({}, m, { badge: String(m.release_date || '').slice(0, 4) }))).join('');
@@ -2406,9 +2459,9 @@ async function modeTele() {
   S.timers.ecran = setInterval(() => { if (!S.modalOpen && !S.ba) ecranMaj(); }, 4000);
 }
 const ecranTop = actif => '<div class="tv-top"><h1>Écran <span style="color:var(--red)">noir</span></h1><div class="row">' +
-  '<button class="btn tv-tile' + (actif === 'plats' ? ' on' : '') + '" data-act="ecran-plats">Plateformes</button>' +
-  '<button class="btn tv-tile' + (actif === 'chercher' ? ' on' : '') + '" data-act="ecran-chercher">Chercher</button>' +
   (S.ecranSoiree ? '<button class="btn tv-tile' + (actif === 'soiree' ? ' on' : '') + '" data-act="ecran-soiree">La soirée</button>' : '') +
+  '<button class="btn tv-tile' + (actif === 'plats' ? ' on' : '') + '" data-act="ecran-plats">Pour nous</button>' +
+  '<button class="btn tv-tile' + (actif === 'chercher' ? ' on' : '') + '" data-act="ecran-chercher">Explorer</button>' +
   (/SoireeFilmsTV/.test(navigator.userAgent) ? '' : '<button class="btn tv-tile" data-act="quitter-tv">Quitter</button>') + '</div></div>';
 async function ecranMaj(premier) {
   try {
@@ -2430,11 +2483,42 @@ function ecranBasculer(el, f) {
   if (z) { z.outerHTML = plateformesHtml(true); const b = document.querySelector('.plats [data-act="' + act + '"]' + (id ? '[data-id="' + id + '"]' : '')); if (b) b.focus(); }
   clearTimeout(S.platT); S.platT = setTimeout(() => vuePlateforme(selPlat(E.ids, E.gratuit, E.loc), $('#platv'), true, true), 700);
 }
+// Écran noir, « Pour nous » : qui regarde, films ou séries, puis trois rangées (envies dispo, ça pourrait vous plaire, récents chez nous)
 function ecranPlats() {
-  S.ecranSig = ''; S.plat = null;
-  app.innerHTML = ecranTop('plats') + '<h2 style="margin:24px 0 14px">Sur quelles plateformes ce soir ?</h2>' + plateformesHtml(true) + '<div id="platv"></div>';
-  const t = document.querySelector('.plat-b'); if (t) t.focus();
-  const E = S.ecranSel; if (E && (E.ids.length || E.gratuit || E.loc)) vuePlateforme(selPlat(E.ids, E.gratuit, E.loc), $('#platv'), true, true);
+  S.ecranSig = ''; S.plat = null; S.pnType = S.pnType || 'movie';
+  const tt = S.pnType === 'tv';
+  app.innerHTML = ecranTop('plats') + '<div id="pn-qui">' + quiHtml(true) + '</div>' +
+    '<div class="crit-type"><button class="tv-tile' + (tt ? '' : ' on') + '" data-act="pn-type" data-k="movie">Films</button><button class="tv-tile' + (tt ? ' on' : '') + '" data-act="pn-type" data-k="tv">Séries</button></div>' +
+    '<div id="platv"><div class="loader">…</div></div>';
+  chargerPourNous(true);
+}
+async function chargerPourNous(focus) {
+  const el = $('#platv'); if (!el) return;
+  const jeton = S.pnJeton = (S.pnJeton || 0) + 1;
+  try {
+    await Promise.all([loadProviders().catch(() => {}), chargerFam()]);
+    const sel = selPlat(S.abos, true, false);
+    const d = S.pnType === 'tv' ? await donneesSeriesPN() : await donneesPlateforme(sel);
+    if (jeton !== S.pnJeton || !$('#platv')) return;
+    el.innerHTML = rangee('Vos envies dispo ce soir', d.liste, true, '') + rangee('Ça pourrait vous plaire', d.pourVous, true, '') + rangee(S.pnType === 'tv' ? 'Nouvelles séries chez nous' : 'Récents chez nous', d.recents, true, '') +
+      (d.liste.length + d.pourVous.length + d.recents.length ? '' : '<p class="muted">Rien à proposer pour ces présents : essayez Explorer.</p>');
+    if (focus) { const t = el.querySelector('.tv-tile.poster'); if (t) t.focus(); }
+  } catch (e) { el.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+async function donneesSeriesPN() {
+  const qui = [...(S.qui || [])], abos = S.abos.join('|');
+  const env = qui.length ? await DB.sel('liste_series', 'statut=eq.envie&profil_id=in.(' + qui.join(',') + ')&select=profil_id,tmdb_id,series(*)') : [];
+  const par = {};
+  env.filter(r => r.series && dispo({ offres: r.series.offres })).forEach(r => { (par[r.tmdb_id] = par[r.tmdb_id] || { s: r.series, p: [] }).p.push(r.profil_id); });
+  const liste = Object.values(par).sort((a, b) => b.p.length - a.p.length).map(x => ({ id: x.s.tmdb_id, media_type: 'tv', title: x.s.titre, poster_path: x.s.affiche, badge: noms(x.p) }));
+  const F = S.ecranFam || {}, vuPar = id => ((F['tv' + id] || {}).vu || []).some(p => qui.includes(p));
+  const base = { watch_region: 'FR', with_watch_providers: abos, with_watch_monetization_types: 'flatrate|free|ads', 'vote_count.gte': 20, sort_by: 'popularity.desc' };
+  const pages = await Promise.all([1, 2, 3, 4, 5].map(pg => TMDB('/discover/tv', { ...base, page: pg }).catch(() => ({}))));
+  const vivier = dedupe(pages.flatMap(r => r.results || [])).map(m => ({ ...m, media_type: 'tv', title: m.name, release_date: m.first_air_date })).filter(m => !par[m.id] && !vuPar(m.id));
+  const recent = m => m.first_air_date && Date.parse(m.first_air_date) > Date.now() - 548 * 864e5;
+  const recents = ordreTournant(vivier.filter(recent)).slice(0, 18).map(m => ({ ...m, badge: String(m.first_air_date).slice(0, 4) }));
+  const pourVous = ordreTournant(vivier.filter(m => !recents.some(r => r.id === m.id))).slice(0, 18).map(m => ({ ...m, badge: String(m.first_air_date || '').slice(0, 4) }));
+  return { liste, pourVous, recents };
 }
 async function ecranSoiree(id) {
   const D = await chargerSoiree(id), s = D.s;
@@ -2494,6 +2578,7 @@ async function ecranChercher() {
   app.innerHTML = ecranTop('chercher') + '<div id="crit-t"></div>';
   $('#crit-t').innerHTML = critPanel('t');
   S.focusPremier = true;   // on arrive sur la première affiche ; on remonte pour les critères
+  await chargerFam().catch(() => {});
   rechercheCriteres('t');
 }
 // Lecteur de bandes-annonces : ordre au hasard, sans dire qui a proposé
@@ -2520,7 +2605,7 @@ function baAller(d) {
   if (i < 0) return;
   B.i = i; dessinerBA();
 }
-function fermerBA() { S.ba = null; const el = $('#ba-player'); if (el) el.remove(); S.ecranSig = ''; if (S.tab === 'tv') ecranMaj(); }
+function fermerBA() { S.ba = null; const el = $('#ba-player'); if (el) el.remove(); S.ecranSig = ''; const fb = document.querySelector('#modal .fiche-ecran [data-act=fe-ba]'); if (fb) { fb.focus(); return; } if (S.tab === 'tv') ecranMaj(); }
 document.addEventListener('keydown', ev => {
   if (!S.ba) return;
   if (ev.key === 'ArrowRight') { ev.preventDefault(); ev.stopImmediatePropagation(); baAller(1); }
@@ -3664,8 +3749,11 @@ const ACT = {
   'plat-tout': el => ecranBasculer(el, E => { const t = S.abos.slice(), tous = t.every(id => E.ids.includes(id)); E.ids = tous ? [] : t; }),
   'plat-gratuit': el => ecranBasculer(el, E => { E.gratuit = !E.gratuit; }),
   'plat-loc': el => ecranBasculer(el, E => { E.loc = !E.loc; }),
-  qui: el => { const id = el.dataset.id; S.qui.has(id) ? S.qui.delete(id) : S.qui.add(id); if (S.plat) vuePlateforme(S.plat, $('#platv'), S.tab === 'tv', true); },
+  qui: el => { const id = el.dataset.id; S.qui.has(id) ? S.qui.delete(id) : S.qui.add(id);
+    if (S.tab === 'tv' && S.ecranVue === 'plats') { el.classList.toggle('on', S.qui.has(id)); clearTimeout(S.quiT); S.quiT = setTimeout(() => chargerPourNous(false), 600); }
+    else if (S.plat) vuePlateforme(S.plat, $('#platv'), S.tab === 'tv', true); },
   'ecran-plats': () => { S.ecranVue = 'plats'; ecranPlats(); },
+  'pn-type': el => { S.pnType = el.dataset.k; document.querySelectorAll('[data-act=pn-type]').forEach(b => b.classList.toggle('on', b.dataset.k === S.pnType)); $('#platv').innerHTML = '<div class="loader">…</div>'; chargerPourNous(false); },
   'ecran-chercher': () => ecranChercher(),
   'ecran-soiree': () => { S.ecranVue = 'soiree'; S.ecranSig = ''; ecranMaj(); },
   'fe-ba': el => { const f = el.dataset.tv ? S.series[+el.dataset.id] : S.films[+el.dataset.id]; if (f) lancerBA([f]); },
