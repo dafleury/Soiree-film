@@ -11,7 +11,7 @@ self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { titre: 'Soirée films', corps: e.data && e.data.text() }; }
   e.waitUntil(self.registration.showNotification(d.titre || 'Soirée films', {
-    body: d.corps || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag, data: { url: d.url || '' }
+    body: d.corps || '', icon: 'notif-icon.png', badge: 'notif-badge.png', tag: d.tag, data: { url: d.url || '' }
   }));
 });
 self.addEventListener('notificationclick', e => {

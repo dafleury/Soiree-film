@@ -2682,7 +2682,7 @@ const CRIT_LOT = 24;
 const estPrimeL = (id, tv) => tv ? !!(S.primesS && Object.values(S.primesS.par).some(l => l.includes(id))) : !!(S.primes && Object.values(S.primes.par).some(l => l.includes(id)));
 // séries : prime à la nouveauté (une série vieillit plus vite qu'un film, et on est attiré par celles qui viennent de sortir)
 const primeNeuve = m => { if (m.media_type !== 'tv' || !m.first_air_date) return 0; const ans = (Date.now() - Date.parse(m.first_air_date)) / (365 * 864e5); return ans < 1 ? 1 : ans < 3 ? 0.6 : ans < 6 ? 0.25 : 0; };
-// goûts des présents : genres des films / séries aimés (ou notés 4-5), et recommandations TMDB tirées de ces titres
+// goûts des présents : profil de genres par personne (étoiles relatives à chacun, avis, statuts des séries), combiné pour le groupe, et recommandations TMDB tirées des titres aimés de chacun
 async function affinites(qui, tv) {
   const cle = (tv ? 'tv:' : 'f:') + [...qui].sort().join(',');
   if (S.aff && S.aff.cle === cle && Date.now() - S.aff.t < 600000) return S.aff;
@@ -2691,32 +2691,50 @@ async function affinites(qui, tv) {
   if (!qui.length) return A;
   try {
     let aimes = [], rejets = [];
+    // chaque titre est rattaché à une personne (p) : on bâtit un profil de goûts par personne, puis celui du groupe
     if (tv) {
-      // séries : aimée = signal fort, vue / en cours = signal faible, abandonnée / pas aimée = signal négatif
-      const rows = await DB.sel('liste_series', 'profil_id=in.(' + qui.join(',') + ')&select=tmdb_id,statut,avis,etoiles,series(genres)');
-      rows.forEach(r => { const g = (r.series || {}).genres;
-        if (r.statut === 'abandon' || r.avis === 'pas_aime' || (r.etoiles && r.etoiles <= 2)) rejets.push({ id: r.tmdb_id, genres: g });
-        else if (r.avis === 'aime' || r.etoiles >= 4) aimes.push({ id: r.tmdb_id, genres: g, w: 2 });
-        else if (['vu', 'en_cours'].includes(r.statut)) aimes.push({ id: r.tmdb_id, genres: g, w: 1 }); });
+      // séries : aimée = signal fort, en cours = presque autant (c'est le signal que tout le monde donne), vue = faible, abandonnée / pas aimée = négatif
+      const rows = await DB.sel('liste_series', 'profil_id=in.(' + qui.join(',') + ')&select=profil_id,tmdb_id,statut,avis,etoiles,series(genres)');
+      rows.forEach(r => { const g = (r.series || {}).genres, p = r.profil_id;
+        if (r.statut === 'abandon' || r.avis === 'pas_aime' || (r.etoiles && r.etoiles <= 2)) rejets.push({ id: r.tmdb_id, genres: g, p, w: 1 });
+        else if (r.avis === 'aime' || r.etoiles >= 4) aimes.push({ id: r.tmdb_id, genres: g, p, w: 2 });
+        else if (r.statut === 'en_cours') aimes.push({ id: r.tmdb_id, genres: g, p, w: 1.6 });
+        else if (r.statut === 'vu') aimes.push({ id: r.tmdb_id, genres: g, p, w: 1 }); });
     }
     else {
-      const [l, n] = await Promise.all([DB.sel('liste', 'avis=eq.aime&profil_id=in.(' + qui.join(',') + ')&select=tmdb_id'), DB.sel('notes', 'etoiles=gte.4&profil_id=in.(' + qui.join(',') + ')&select=tmdb_id').catch(() => [])]);
-      const ids = [...new Set(l.concat(n).map(r => r.tmdb_id))]; await filmsEnCache(ids);
-      aimes = ids.map(id => ({ id, genres: (S.films[id] || {}).genres }));
+      // films : les étoiles de chacun comparées à SA moyenne (un 5 de quelqu'un qui met toujours 5 compte moins),
+      // plus les avis « aimé » / « pas pour moi » de la liste
+      const [l, n] = await Promise.all([DB.sel('liste', 'avis=not.is.null&profil_id=in.(' + qui.join(',') + ')&select=profil_id,tmdb_id,avis'), DB.sel('notes', 'profil_id=in.(' + qui.join(',') + ')&select=profil_id,tmdb_id,etoiles').catch(() => [])]);
+      await filmsEnCache([...new Set(l.concat(n).map(r => r.tmdb_id))]);
+      const moy = {}; n.forEach(x => { const m = moy[x.profil_id] || (moy[x.profil_id] = { s: 0, c: 0 }); m.s += x.etoiles; m.c++; });
+      const vus = new Set();
+      n.forEach(x => { const m = moy[x.profil_id], mu = m.c >= 3 ? m.s / m.c : 3.5, d = x.etoiles - mu, g = (S.films[x.tmdb_id] || {}).genres; vus.add(x.profil_id + '|' + x.tmdb_id);
+        if (x.etoiles <= 2 || d <= -1) rejets.push({ id: x.tmdb_id, genres: g, p: x.profil_id, w: Math.min(2, 1 - d) });
+        else if (d >= 0.3 || x.etoiles === 5) aimes.push({ id: x.tmdb_id, genres: g, p: x.profil_id, w: Math.max(0.6, Math.min(2, 1 + d)) }); });
+      l.forEach(x => { const g = (S.films[x.tmdb_id] || {}).genres;
+        if (x.avis === 'aime') aimes.push({ id: x.tmdb_id, genres: g, p: x.profil_id, w: vus.has(x.profil_id + '|' + x.tmdb_id) ? 0.5 : 1.5 });
+        else if (x.avis === 'pas_aime') rejets.push({ id: x.tmdb_id, genres: g, p: x.profil_id, w: 1.5 }); });
     }
     const noms = tv ? Object.fromEntries(((await TMDB('/genre/tv/list').catch(() => ({}))).genres || []).map(g => [g.name.toLowerCase(), g.id]).concat(GENRES_TV.map(([k, n]) => [n.toLowerCase(), k]))) : ((await genresFilm().catch(() => ({}))) || {});
     const gid = n => tv ? noms[n.toLowerCase()] || ({ 'action & adventure': 10759, 'science-fiction & fantastique': 10765, 'war & politics': 10768 })[n.toLowerCase()] : noms[n];
-    aimes.forEach(a => String(a.genres || '').split(', ').filter(Boolean).forEach(n => { const g = gid(n); if (g) A.g[g] = (A.g[g] || 0) + (a.w || 1); }));
-    rejets.forEach(a => String(a.genres || '').split(', ').filter(Boolean).forEach(n => { const g = gid(n); if (g) A.g[g] = (A.g[g] || 0) - 0.5; }));
+    // profil par personne (chacun pèse autant, même avec peu de données), puis somme pour le groupe ;
+    // un genre qu'un des présents rejette nettement est freiné pour tout le groupe
+    const parP = {};
+    const ajoute = (a, signe) => String(a.genres || '').split(', ').filter(Boolean).forEach(nm => { const g = gid(nm); if (!g) return; const P = parP[a.p] || (parP[a.p] = {}); P[g] = (P[g] || 0) + signe * (a.w || 1); });
+    aimes.forEach(a => ajoute(a, 1)); rejets.forEach(a => ajoute(a, -0.7));
+    Object.values(parP).forEach(P => { const mx = Math.max(1, ...Object.values(P).map(Math.abs));
+      Object.entries(P).forEach(([g, v]) => { const x = v / mx; A.g[g] = (A.g[g] || 0) + x; if (qui.length > 1 && x <= -0.35) A.g[g] -= 0.8; }); });
     A.max = Math.max(1, ...Object.values(A.g));
     // recommandations : 8 titres aimés pris au hasard
-    const pioche = aimes.slice().sort((a, b) => (b.w || 1) - (a.w || 1) || Math.random() - .5).slice(0, tv ? 10 : 8).map(a => a.id);
+    const parPers = {}; aimes.slice().sort((a, b) => (b.w || 1) - (a.w || 1) || Math.random() - .5).forEach(a => { (parPers[a.p] = parPers[a.p] || []).push(a.id); });
+    const lots = Object.values(parPers), pioche = [], quota = tv ? 10 : 9;
+    for (let k = 0; pioche.length < quota && lots.some(l => l.length > k); k++) lots.forEach(l => { if (l[k] && pioche.length < quota && !pioche.includes(l[k])) pioche.push(l[k]); });
     const rs = await Promise.all(pioche.map(id => TMDB((tv ? '/tv/' : '/movie/') + id + '/recommendations').catch(() => ({}))));
     const deja = new Set(aimes.concat(rejets).map(a => a.id));
     rs.forEach(r => (r.results || []).slice(0, 15).forEach(m => { A.rec.add(m.id); if (!deja.has(m.id)) A.items[m.id] = { ...m, n: ((A.items[m.id] || {}).n || 0) + 1 }; }));
     // ce qui ressemble aux séries abandonnées recule
-    if (tv && rejets.length) {
-      const rn = await Promise.all(rejets.slice(0, 5).map(a => TMDB('/tv/' + a.id + '/recommendations').catch(() => ({}))));
+    if (rejets.length) {
+      const rn = await Promise.all(rejets.slice().sort((a, b) => b.w - a.w).slice(0, 5).map(a => TMDB((tv ? '/tv/' : '/movie/') + a.id + '/recommendations').catch(() => ({}))));
       rn.forEach(r => (r.results || []).slice(0, 10).forEach(m => { if (!A.rec.has(m.id)) A.neg.add(m.id); }));
     }
   } catch (e) { console.warn(e); }
