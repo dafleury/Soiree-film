@@ -236,7 +236,7 @@ function closeModal(fromPop) {
   modalEl.innerHTML = '';
   const fa = S.focusAvant; S.focusAvant = null;
   if (fa && fa.isConnected && document.documentElement.classList.contains('apptv')) setTimeout(() => { try { fa.focus({ preventScroll: true }); } catch (e) { /* rien */ } }, 50);
-  const f = S.apresFermeture; S.apresFermeture = null;
+  const f = S.apresFermeture; S.apresFermeture = null; S.retourFilm = null;
   if (S.modalOpen && !fromPop) { S.modalOpen = false; if (f) S.apresPop = f; try { history.back(); } catch (e) { /* rien */ } if (f) setTimeout(() => { if (S.apresPop === f) { S.apresPop = null; f(); } }, 400); return; }
   S.modalOpen = false;
   if (f) setTimeout(f, 0);
@@ -752,7 +752,9 @@ async function openPerson(id) {
     const roles = (c.cast || []).filter(x => !apparition(x)).map(x => ({ ...x, role: x.character || '' }));
     const films = dedupe(p.known_for_department === 'Directing' ? real.concat(roles) : roles.concat(real)).filter(m => m.release_date).sort(parPop).slice(0, 40);
     S.personne = { id: p.id, nom: p.name, photo: p.profile_path, suivi: suivi.length > 0 };
-    setSheet('<div class="hero" style="grid-template-columns:90px 1fr">' + poster(p.profile_path, 'w185') + '<div><h2>' + esc(p.name) + '</h2>' +
+    const rf = S.retourFilm && S.modalOpen ? S.retourFilm : null; if (!rf) S.retourFilm = null;
+    setSheet((rf ? '<button class="lien retour-fiche" data-act="retour-film">‹ ' + esc((S.films[rf.f] || {}).titre || 'Retour au film') + '</button>' : '') +
+      '<div class="hero" style="grid-template-columns:90px 1fr">' + poster(p.profile_path, 'w185') + '<div><h2>' + esc(p.name) + '</h2>' +
       '<div class="small muted">' + esc(p.known_for_department === 'Directing' ? 'Réalisation' : 'Interprétation') + (p.birthday ? ' · né·e en ' + esc(p.birthday.slice(0, 4)) : '') + '</div>' +
       '<button class="btn ' + (S.personne.suivi ? '' : 'red') + '" style="margin-top:10px" data-act="suivre">' + ico('suivre') + ' ' + (S.personne.suivi ? 'Suivi' : 'Suivre') + '</button>' +
       '</div></div>' +
@@ -3295,7 +3297,9 @@ const ACT = {
   plus: el => { el.disabled = true; renderSorties(true); },
   'mode-recherche': el => { S.recherche = { q: '', items: [], mode: el.dataset.k }; renderChercher(); },
   personne: el => openPerson(el.dataset.id),
-  'personne-fiche': el => { const f = el.dataset.f, avant = S.apresFermeture; openPerson(el.dataset.id); S.apresFermeture = () => { openFilm(f); S.apresFermeture = avant; }; },
+  // depuis une fiche film : la croix ferme tout, une petite flèche ramène au film
+  'personne-fiche': el => { S.retourFilm = { f: el.dataset.f, avant: S.apresFermeture }; openPerson(el.dataset.id); },
+  'retour-film': () => { const r = S.retourFilm; S.retourFilm = null; if (!r) return; openFilm(r.f); S.apresFermeture = r.avant; },
   suivre: suivre,
   'si-abo': modalSiAbo,
   'nouvelle-selection': el => modalNouvelleSelection(el.dataset.id),
