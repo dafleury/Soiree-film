@@ -2264,10 +2264,7 @@ async function renderStats() {
       (Object.keys(nbProps).length ? '<p class="small" style="margin-top:10px">Propositions : ' + Object.entries(nbProps).sort((a, b) => b[1] - a[1]).map(([id, n]) => esc(profil(id).nom.replace(/_test$/, '')) + ' ' + n).join(' · ') + '</p>' : '') +
       (topG.length ? '<p class="small">Genres gagnants : ' + topG.map(([g, n]) => esc(g) + ' (' + n + ')').join(' · ') + '</p>' : '') +
       (perdants.length ? '<p class="small">Toujours placés, jamais gagnants : ' + perdants.map(([id, n]) => esc((S.films[id] || {}).titre || '?') + ' (' + n + ' fois)').join(' · ') + '</p>' : '') +
-      (avecRes.length ? '<div class="stack" style="margin-top:12px">' + avecRes.slice(0, 15).map(s => { const f = S.films[s.gagnant_tmdb] || {}, r = s.resultat || {}, fin = (r.final || []);
-        const autres = fin.slice(1, 4).map(c => esc((S.films[c.tmdb_id] || {}).titre || '?') + ' (' + c.points + ' pts)').join(' · ');
-        return '<button class="hist" data-act="ouvrir-soiree" data-id="' + s.id + '">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre || '…') + '</b><br><span class="small muted">' + esc(quand(s)) + ' · ' + (r.impose ? 'imposé par ' : 'proposé par ') + esc(profil(s.gagnant_profil).nom.replace(/_test$/, '')) +
-          (fin[0] && fin[0].points != null ? ' · ' + fin[0].points + ' pts' : '') + (departageTxt(r) ? ' · ' + departageTxt(r) : '') + '</span>' + (autres ? '<br><span class="small muted">Ensuite : ' + autres + '</span>' : '') + '</span></button>'; }).join('') + '</div>' : '') + '</div>';
+      '</div>';
     app.innerHTML = '<div class="row titre-ret"><h1>Statistiques</h1></div>' +
       '<p class="small muted">' + avecRes.length + (avecRes.length > 1 ? ' soirées' : ' soirée') + ' avec un film choisi, dont ' + votees.length + ' avec vote.</p>' + nosSoirees +
       '<div id="nos-gouts"><div class="loader">…</div></div>' +
