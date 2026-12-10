@@ -3202,11 +3202,9 @@ async function renderReglages() {
     [['location', 'Location'], ['achat', 'Achat']].map(([k, l]) => '<label class="opt"><input type="checkbox" data-act="pref" value="' + k + '"' + (payants()[k] ? ' checked' : '') + '>' + l + '</label>').join('') +
     '</div><p class="small muted">Ce qui n\'est pas coché n\'apparaît ni sur les fiches ni dans « Toute la VOD ».</p></div>' +
     '<div class="sec"><h3>Mes données</h3><p class="small muted">Toute la famille : films, séries, soirées, propositions et notes, en fichiers CSV pour Excel (dans un .zip).</p><button class="btn ghost block" data-act="exporter">Exporter les données</button></div>' +
-    '<div class="sec"><h3>WhatsApp</h3><p class="small muted">Pour prévenir directement quelqu\'un quand tu lui proposes un film. Les numéros restent sur ce téléphone.</p><div class="stack">' +
-      ps.filter(p => p.id !== S.me.id && (!p.test || TEST)).map(p => { const n = waContacts()[p.id]; return '<div class="offre">' + av(p) + '<span class="n">' + esc(p.nom) + (n ? ' <span class="small muted">+' + esc(n.slice(0, 4)) + '…' + esc(n.slice(-2)) + '</span>' : '') + '</span>' +
-        '<button class="btn ghost" data-act="wa-associer" data-id="' + p.id + '">' + (n ? 'Changer' : 'Associer') + '</button>' + (n ? '<button class="lien" data-act="wa-retirer" data-id="' + p.id + '">Retirer</button>' : '') + '</div>'; }).join('') + '</div></div>' +
-    '<div class="sec"><h3>Profils</h3><div class="stack">' + ps.map(p => '<div class="offre">' + av(p) + '<span class="n">' + esc(p.nom) + (p.id === S.me.id ? ' <span class="small muted">(toi)</span>' : '') + '</span>' +
+    '<div class="sec"><h3>Profils</h3><div class="stack">' + ps.map(p => '<div class="offre">' + av(p) + '<span class="n">' + esc(p.nom) + (p.id === S.me.id ? ' <span class="small muted">(toi)</span>' : waContacts()[p.id] ? ' <span class="small muted">· WhatsApp ✓</span>' : '') + '</span>' +
       '<button class="btn ghost" data-act="editer-profil" data-id="' + p.id + '">Modifier</button></div>').join('') + '</div>' +
+    '<p class="small muted">Dans « Modifier », tu peux aussi associer le numéro WhatsApp de chacun, pour le prévenir quand tu lui proposes un film (gardé sur ce téléphone).</p>' +
     '<div class="row" style="margin-top:10px"><button class="btn" data-act="nouveau-profil">+ Nouveau profil</button><button class="btn ghost" data-act="profils">Changer de profil</button></div></div>' +
     '<div class="sec"><h3>Statistiques</h3><button class="btn" data-act="tab" data-k="stats">Voir toutes les statistiques</button></div>' +
     '<div class="sec"><h3>Grand écran</h3><p class="small muted">Pour le vidéoprojecteur : la soirée en cours (bandes-annonces, vote, résultat) et vos plateformes, à la télécommande.</p><a class="btn" href="?tv=1">Ouvrir le grand écran</a></div>' +
@@ -3286,6 +3284,8 @@ function modalProfil(id) {
     '<div class="sec"><h3>Mon image</h3><div class="row" style="flex-wrap:nowrap;align-items:center"><span id="img-ap" data-act="img-cadre" title="Recadrer" style="cursor:pointer">' + av(p, 'big') + '</span>' +
     '<div class="filters" style="margin:0"><button data-act="img-film">Image de film</button><button data-act="img-photo">Photo</button>' + (p.image ? '<button data-act="img-cadre">Recadrer</button>' : '') + '<button data-act="img-init">Initiale</button></div></div>' +
     '<input type="file" id="img-file" accept="image/*" hidden><div id="img-zone"></div></div>' +
+    (id && id !== S.me.id ? (() => { const n = waContacts()[id]; return '<div class="sec"><h3>WhatsApp</h3><p class="small muted">Pour prévenir ' + esc(p.nom) + ' quand tu lui proposes un film. Le numéro reste sur ce téléphone.</p><div class="row" style="align-items:center">' +
+      (n ? '<span>+' + esc(n.slice(0, 4)) + '…' + esc(n.slice(-2)) + '</span>' : '') + '<button class="btn ghost" data-act="wa-associer" data-id="' + id + '">' + (n ? 'Changer' : 'Associer un numéro') + '</button>' + (n ? '<button class="lien" data-act="wa-retirer" data-id="' + id + '">Retirer</button>' : '') + '</div></div>'; })() : '') +
     '<div class="sec"><h3>Couleur</h3><div class="colors">' + COULEURS.map(c => '<button data-act="couleur" data-k="' + c + '" class="' + (c === p.couleur ? 'on' : '') + '" style="background:' + c + '" aria-label="Couleur"></button>').join('') + '</div></div>' +
     (invitation ? '<label class="opt" style="margin-top:12px"><input type="checkbox" id="pperm"> Je fais partie de la famille (profil permanent)</label>' : '') +
     '<button class="btn red block" data-act="sauver-profil" style="margin-top:20px">' + (invitation ? 'Rejoindre la soirée' : 'Enregistrer') + '</button>' +
@@ -4032,7 +4032,7 @@ const waContacts = () => lsGet('sf_wa', {});
 const waNum = t => { let n = String(t || '').replace(/[^\d+]/g, ''); if (n.startsWith('+')) n = n.slice(1); else if (n.startsWith('00')) n = n.slice(2); else if (/^0\d{9}$/.test(n)) n = '33' + n.slice(1); return n.length >= 8 ? n : ''; };
 async function waAssocier(pid) {
   if (navigator.contacts && navigator.contacts.select) {
-    try { const [c] = await navigator.contacts.select(['tel'], { multiple: false }); const n = c && waNum((c.tel || [])[0]); if (n) { const C = waContacts(); C[pid] = n; lsSet('sf_wa', C); toast('Contact associé'); renderReglages(); return; } } catch (e) { /* on passe à la saisie */ }
+    try { const [c] = await navigator.contacts.select(['tel'], { multiple: false }); const n = c && waNum((c.tel || [])[0]); if (n) { const C = waContacts(); C[pid] = n; lsSet('sf_wa', C); toast('Contact associé'); if (S.modalOpen) closeModal(); if (S.tab === 'reglages') setTimeout(renderReglages, 450); return; } } catch (e) { /* on passe à la saisie */ }
   }
   openModal('<h2>WhatsApp de ' + esc(profil(pid).nom) + '</h2><p class="small muted">Gardé uniquement sur ce téléphone.</p><input type="tel" id="wa-num" placeholder="06 12 34 56 78" value="' + esc(waContacts()[pid] ? '+' + waContacts()[pid] : '') + '">' +
     '<button class="btn red block" style="margin-top:12px" data-act="wa-sauver" data-id="' + pid + '">Enregistrer</button>');
@@ -4270,8 +4270,8 @@ const ACT = {
   'creer-idee': creerIdee,
   exporter: () => exporterDonnees(),
   'wa-associer': el => waAssocier(el.dataset.id),
-  'wa-sauver': el => { const n = waNum($('#wa-num').value); if (!n) { toast('Numéro incomplet'); return; } const C = waContacts(); C[el.dataset.id] = n; lsSet('sf_wa', C); closeModal(); toast('Contact associé'); renderReglages(); },
-  'wa-retirer': el => { const C = waContacts(); delete C[el.dataset.id]; lsSet('sf_wa', C); renderReglages(); },
+  'wa-sauver': el => { const n = waNum($('#wa-num').value); if (!n) { toast('Numéro incomplet'); return; } const C = waContacts(); C[el.dataset.id] = n; lsSet('sf_wa', C); closeModal(); toast('Contact associé'); if (S.tab === 'reglages') setTimeout(renderReglages, 450); },
+  'wa-retirer': el => { const C = waContacts(); delete C[el.dataset.id]; lsSet('sf_wa', C); toast('Numéro retiré'); if (S.modalOpen) closeModal(); if (S.tab === 'reglages') renderReglages(); },
   'img-film': imgFilm,
   'img-titre': el => imgTitre(el.dataset.type, el.dataset.id),
   'img-pick': el => { S.edition.image = el.dataset.v; majApercu(); recadrer(); },
