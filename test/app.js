@@ -2240,7 +2240,9 @@ async function primesDirect(R, el, debut) {
 const CRIT_LOT = 24;
 // classement des résultats : note TMDB corrigée par le nombre de votes (un 8 avec 20 votes compte moins qu'un 7,8 avec 5 000), bonus si primé
 const estPrimeL = id => !!(S.primes && Object.values(S.primes.par).some(l => l.includes(id)));
-const marquant = m => ((m.vote_count || 0) * (m.vote_average || 0) + 200 * 6.3) / ((m.vote_count || 0) + 200) + (estPrimeL(m.id) ? 0.8 : 0) + Math.min(m.popularity || 0, 200) / 400;
+// séries : prime à la nouveauté (une série vieillit plus vite qu'un film, et on est attiré par celles qui viennent de sortir)
+const primeNeuve = m => { if (m.media_type !== 'tv' || !m.first_air_date) return 0; const ans = (Date.now() - Date.parse(m.first_air_date)) / (365 * 864e5); return ans < 1 ? 1 : ans < 3 ? 0.6 : ans < 6 ? 0.25 : 0; };
+const marquant = m => ((m.vote_count || 0) * (m.vote_average || 0) + 200 * 6.3) / ((m.vote_count || 0) + 200) + (estPrimeL(m.id) ? 0.8 : 0) + Math.min(m.popularity || 0, 200) / 400 + primeNeuve(m);
 // Rotation : tirage du jour pondéré par la note ; les films laissés de côté plusieurs fois descendent ; « Mélanger » relance le tirage
 function ignores() { S.ign = S.ign || lsGet('sf_ign', {}); const lim = Date.now() - 30 * 864e5; Object.keys(S.ign).forEach(k => { if (S.ign[k].t < lim) delete S.ign[k]; }); return S.ign; }
 function noterIgnores() {
