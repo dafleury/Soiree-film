@@ -996,7 +996,33 @@ async function soireesDuFilm(id) {
 }
 // taille du titre de fiche selon le mot le plus long, pour ne jamais couper un mot
 const titreTaille = t => { const m = Math.max(...String(t || '').split(/\s+/).map(w => w.length)), n = String(t || '').length; return m > 11 || n > 40 ? ' class="t-xs"' : m > 8 || n > 24 ? ' class="t-s"' : ''; };
+// Écran noir : une fiche en largeur, sans défilement ni boutons d'avis ; la bande-annonce d'abord
+async function ficheEcran(id, tv) {
+  openModal('<div class="loader">Chargement…</div>');
+  document.querySelector('#modal .sheet').classList.add('fiche-ecran');
+  try {
+    const f = tv ? await getSerie(id) : await getFilm(id);
+    if (!S.modalOpen) return;
+    const st = statut({ offres: f.offres, sortie: f.sortie });
+    const an = String((tv ? f.debut : f.sortie) || '').slice(0, 4);
+    const meta = [an, tv ? (f.nb_saisons ? f.nb_saisons + ' saison' + (f.nb_saisons > 1 ? 's' : '') : '') : f.duree ? Math.floor(f.duree / 60) + ' h ' + String(f.duree % 60).padStart(2, '0') : '', f.genres, f.certif && f.certif !== 'U' ? '-' + f.certif + ' ans' : ''].filter(Boolean).join(' · ');
+    const ou = st.provs.length && st.rang < 3 ? '<div class="fe-ou">' + st.provs.slice(0, 3).map(p => logo(p) + '<span>' + esc(p.n) + '</span>').join('') + '</div>' : '<div class="fe-ou muted">' + esc(st.label) + '</div>';
+    const resume = String(f.resume || '');
+    setSheet('<div class="fe">' + poster(f.affiche, 'w500') + '<div class="fe-info"><h2>' + esc(f.titre) + '</h2><div class="fe-meta">' + esc(meta) + '</div>' +
+      '<div class="fe-gens" id="fe-gens"></div><div class="fe-recomp" id="recomp"></div>' + ou +
+      '<p class="fe-resume">' + esc(resume.length > 420 ? resume.slice(0, 400).replace(/\s+\S*$/, '') + '…' : resume) + '</p>' +
+      '<div class="fe-btns">' + (f.video ? '<button class="btn red tv-tile" data-act="fe-ba" data-id="' + f.tmdb_id + '" data-tv="' + (tv ? 1 : '') + '">▶ Bande-annonce</button>' : '') +
+      '<button class="btn tv-tile" data-act="fermer">Retour</button></div></div></div>');
+    const b = document.querySelector('#modal [data-act=fe-ba]') || document.querySelector('#modal .fe-btns [data-act=fermer]'); if (b) b.focus();
+    recompenses([f.tmdb_id], !!tv).then(r => { const el = $('#recomp'), x = r[f.tmdb_id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {});
+    TMDB((tv ? '/tv/' : '/movie/') + f.tmdb_id + '/credits').then(c => {
+      const r = dedupe((c.crew || []).filter(x => x.job === 'Director')).slice(0, 2).map(x => x.name), a = (c.cast || []).slice().sort((x, y) => (x.order || 0) - (y.order || 0)).slice(0, 3).map(x => x.name);
+      const el = $('#fe-gens'); if (el) el.textContent = [r.length && !tv ? 'De ' + r.join(' et ') : '', a.length ? 'Avec ' + a.join(', ') : ''].filter(Boolean).join(' · ');
+    }).catch(() => {});
+  } catch (e) { erreur(e); }
+}
 async function openFilm(id) {
+  if (PARAMS.get('tv')) return ficheEcran(id, false);
   S.actionsOuvert = false;
   if (!S.modalOpen) openModal('<div class="loader">Chargement…</div>');
   try {
@@ -3010,6 +3036,7 @@ async function renderSeriesListe() {
   } catch (e) { app.innerHTML = switchListe() + '<div class="err">' + esc(e.message) + '</div>'; }
 }
 async function openSerie(id, versGroupe) {
+  if (PARAMS.get('tv')) return ficheEcran(id, true);
   S.actionsOuvert = false;
   if (!S.modalOpen) openModal('<div class="loader">Chargement…</div>');
   try {
@@ -3606,6 +3633,7 @@ const ACT = {
   'ecran-plats': () => { S.ecranVue = 'plats'; ecranPlats(); },
   'ecran-chercher': () => ecranChercher(),
   'ecran-soiree': () => { S.ecranVue = 'soiree'; S.ecranSig = ''; ecranMaj(); },
+  'fe-ba': el => { const f = el.dataset.tv ? S.series[+el.dataset.id] : S.films[+el.dataset.id]; if (f) lancerBA([f]); },
   'ba-lancer': () => { const D = S.ecranD; const l = (D.s.etat === 'propositions' ? D.props : candidatsDe(D)).map(p => S.films[p.tmdb_id]).filter(Boolean); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } lancerBA(l); },
   'ba-gagnant': () => lancerBA([S.films[S.ecranD.s.gagnant_tmdb]]),
   'ba-suiv': () => baAller(1),
