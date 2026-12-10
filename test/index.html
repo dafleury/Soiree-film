@@ -648,6 +648,17 @@ body.tv .tv-tile.poster .avs{position:absolute;top:6px;right:6px;display:flex;fl
 .n-vide{opacity:.2}.nn{white-space:nowrap;color:var(--red)}
 .faf-t{display:grid;grid-template-columns:1fr 110px 1fr;font-size:13px;font-weight:600;margin:10px 0 4px;text-align:center}
 .faf{display:grid;grid-template-columns:1fr 110px 1fr;align-items:center;gap:6px}.faf-n{text-align:center;color:var(--red);font-size:16px;white-space:nowrap}.faf-m{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;text-align:center}.faf-m .aff{width:84px;height:126px}
+/* fiche grand écran : tout en proportion de la hauteur de l'écran, pour tenir sur n'importe quel vidéoprojecteur */
+.sheet.fiche-ecran{width:94vw!important;max-width:94vw!important;height:90vh!important;max-height:90vh!important;padding:3vh 64px!important;overflow:hidden!important;display:block!important}
+.sheet.fiche-ecran .fe{height:100%;grid-template-columns:calc(68vh * 2 / 3) 1fr!important;gap:4vh!important;align-items:start}
+.sheet.fiche-ecran .fe-col{gap:2vh}.sheet.fiche-ecran .fe-col>.aff{width:calc(68vh * 2 / 3)!important;height:68vh!important}
+.sheet.fiche-ecran .fe-col .btn{font-size:2.8vh!important;min-height:8vh!important;padding:0 2vh!important;white-space:nowrap}
+.sheet.fiche-ecran .fe-info{max-height:84vh;padding-right:6vh}.sheet.fiche-ecran .fe-info h2{font-size:5vh!important;margin:0 0 1.5vh!important}
+.sheet.fiche-ecran .fe-meta,.sheet.fiche-ecran .fe-gens,.sheet.fiche-ecran .fe-recomp,.sheet.fiche-ecran .fe-ou{font-size:2.6vh!important;margin-bottom:1.2vh!important}
+.sheet.fiche-ecran .fe-ou .logo{width:5vh!important;height:5vh!important}
+.sheet.fiche-ecran .fe-resume{font-size:2.7vh!important;-webkit-line-clamp:5!important;margin:1.5vh 0!important}
+.sheet.fiche-ecran .fe-aide{font-size:2vh!important}.sheet.fiche-ecran .fe-nav{font-size:9vh!important}
+.sheet.fiche-ecran>.close,.sheet.fiche-ecran .sheet-x{top:2vh!important;right:2vh!important}
 </style>
 </head>
 <body>
@@ -673,7 +684,7 @@ body.tv .tv-tile.poster .avs{position:absolute;top:6px;right:6px;display:flex;fl
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1796923181"></script>
-<script src="app.js?v=1796923181"></script>
+<script src="logic.js?v=1796928247"></script>
+<script src="app.js?v=1796928247"></script>
 </body>
 </html>

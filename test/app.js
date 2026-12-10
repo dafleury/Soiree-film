@@ -1019,7 +1019,8 @@ async function ficheEcran(id, tv) {
     const st = statut({ offres: f.offres, sortie: f.sortie });
     const an = String((tv ? f.debut : f.sortie) || '').slice(0, 4);
     const meta = [an, tv ? (f.nb_saisons ? f.nb_saisons + ' saison' + (f.nb_saisons > 1 ? 's' : '') : '') : f.duree ? Math.floor(f.duree / 60) + ' h ' + String(f.duree % 60).padStart(2, '0') : '', f.genres, f.certif && f.certif !== 'U' ? '-' + f.certif + ' ans' : ''].filter(Boolean).join(' · ');
-    const ou = st.provs.length && st.rang < 3 ? '<div class="fe-ou">' + st.provs.slice(0, 3).map(p => logo(p) + '<span>' + esc(p.n) + '</span>').join('') + '</div>' : '<div class="fe-ou muted">' + esc(st.label) + '</div>';
+    const vusP = new Set(); st.provs = st.provs.filter(p => { const n = canonPlat(p.n); if (vusP.has(n)) return false; vusP.add(n); return true; });
+    const ou = st.provs.length && st.rang < 3 ? '<div class="fe-ou">' + st.provs.slice(0, 3).map(p => logo(p) + '<span>' + esc(canonPlat(p.n)) + '</span>').join('') + '</div>' : '<div class="fe-ou muted">' + esc(st.label) + '</div>';
     const resume = String(f.resume || '');
     const car = carrouselEtat();
     // grandes flèches cliquables de part et d'autre (la télécommande utilise gauche / droite)
@@ -1031,7 +1032,8 @@ async function ficheEcran(id, tv) {
       '<p class="fe-resume">' + esc(resume.length > 420 ? resume.slice(0, 400).replace(/\s+\S*$/, '') + '…' : resume) + '</p>' +
       '<div class="fe-btns">' +
       '<span class="fe-aide">‹ › film voisin · Retour pour fermer</span></div></div></div>');
-    const b = document.querySelector('#modal [data-act=fe-ba]') || document.querySelector('#modal [data-act=fermer]'); if (b) b.focus();
+    const b = document.querySelector('#modal [data-act=fe-ba]') || document.querySelector('#modal [data-act=fermer]'); if (b) b.focus({ preventScroll: true });
+    const sh = document.querySelector('#modal .sheet'); if (sh) sh.scrollTop = 0;
     recompenses([f.tmdb_id], !!tv).then(r => { const el = $('#recomp'), x = r[f.tmdb_id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {});
     TMDB((tv ? '/tv/' : '/movie/') + f.tmdb_id + '/credits').then(c => {
       const r = dedupe((c.crew || []).filter(x => x.job === 'Director')).slice(0, 2).map(x => x.name), a = (c.cast || []).slice().sort((x, y) => (x.order || 0) - (y.order || 0)).slice(0, 3).map(x => x.name);
