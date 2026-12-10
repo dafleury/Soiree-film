@@ -1227,7 +1227,7 @@ async function modalNouvelleSoiree(filmInitial) {
   const tuileT = (v, icone, t, on, sous) => '<label class="tt-type"><input type="radio" name="formule" value="' + v + '"' + (on ? ' checked' : '') + '>' + ico(icone) + '<b>' + t + (sous ? '<small>' + sous + '</small>' : '') + '</b></label>';
   openModal('<h2>Nouvelle soirée</h2>' +
     '<div class="types">' + tuileT('un_chacun', 'urne', 'Un film chacun', true) + tuileT('trois_films', 'festival', 'Le festival de…', false) + tuileT('tirage', 'cycle', 'Cycle familial') +
-    (S.me.parent ? tuileT('dictature', 'couronne', 'On choisit le film') : '') + '</div>' +
+    (S.me.parent ? tuileT('dictature', 'couronne', 'On choisit le film') : '<label class="tt-type tt-interdit" data-act="dictature-non">' + ico('couronne') + '<b>On choisit le film<small>Réservé aux parents</small></b></label>') + '</div>' +
     '<div id="prop-zone" hidden><select id="proposeur"></select></div>' +
     '<div id="dict-zone" hidden style="margin-top:10px"><div id="dict-film"></div><input type="search" id="dq" placeholder="Le film" autocomplete="off"><div id="dres"></div></div>' +
     '<p id="festival-info" class="festival-info"></p>' +
@@ -3764,6 +3764,7 @@ const ACT = {
     el.parentElement.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', S.cfNotes[el.dataset.id] > i)); },
   'cf-oui': async el => { try { await confirmerUne(el.dataset.id, true); toast('Confirmé'); modalConfirmerTout(); } catch (e) { erreur(e); } },
   'cf-non': async el => { try { await confirmerUne(el.dataset.id, false); toast('C\'est noté'); modalConfirmerTout(); } catch (e) { erreur(e); } },
+  'dictature-non': () => toast(['Bien essayé 😉', 'Il faudra attendre d\'être parent…', 'La dictature, c\'est pour les grands.'][Math.floor(Math.random() * 3)]),
   'cf-tout': async () => { try { for (const s of (S.aConfirmer || []).slice()) await confirmerUne(s.id, true); toast('Tout est confirmé'); modalConfirmerTout(); } catch (e) { erreur(e); } },
   'confirmer-oui': () => confirmer(true),
   'confirmer-non': () => confirmer(false),
