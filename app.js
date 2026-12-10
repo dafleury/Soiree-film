@@ -509,7 +509,7 @@ function drawListe() {
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const F = {
     tout: () => true, films: x => x.type === 'film', series: x => x.type === 'serie',
-    envie: x => x.type === 'film' ? (!x.vu || x.r.revoir) : x.statut === 'envie', encours: x => x.statut === 'en_cours', episodes: x => x.type === 'serie' && !!etiquetteEp(x.f), vus: x => x.vu, aimes: x => x.avis === 'aime',
+    envie: x => x.type === 'film' ? (!x.vu || x.r.revoir) : x.statut === 'envie', encours: x => x.statut === 'en_cours', episodes: x => x.type === 'serie' && x.statut !== 'abandon' && !!etiquetteEp(x.f, x.r), vus: x => x.vu, aimes: x => x.avis === 'aime',
     dispo: x => (!x.vu || (x.r && x.r.revoir)) && (x.type === 'film' ? dispo(S.films[x.r.tmdb_id]) : ['abo', 'gratuit'].includes(statut({ offres: x.f.offres }).code))
   };
   const q = norm(S.lq || '');
@@ -519,7 +519,11 @@ function drawListe() {
   $('#lq').addEventListener('input', e => { S.lq = e.target.value; drawListe(); });
 }
 // Séries : nouvel épisode (moins de 7 jours), prochain épisode dans le mois, nouvelle saison annoncée
-function etiquetteEp(s) {
+function etiquetteEp(s, r) {
+  if (r && r.statut === 'abandon') return { txt: 'Abandonnée' };
+  if (r && r.statut === 'vu' && r.vu_saisons && s && s.nb_saisons > r.vu_saisons && s.dernier_ep && s.dernier_ep.s > r.vu_saisons) return { txt: 'Saison ' + s.dernier_ep.s + ' disponible', neuf: true };
+  if (r && r.statut === 'vu' && s && s.prochain_ep && s.prochain_ep.e === 1) { const p = s.prochain_ep; return p.date ? { txt: 'Saison ' + p.s + ' le ' + new Date(p.date + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) } : { txt: 'Saison ' + p.s + ' annoncée' }; }
+  if (r && r.statut === 'vu') return null;
   const d = s && s.dernier_ep, p = s && s.prochain_ep, auj = isoJour(new Date()), court = iso => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
   if (d && d.date && d.date <= auj && new Date(d.date) > Date.now() - 7 * 864e5) return { txt: 'Nouvel épisode S' + d.s + '·É' + d.e, neuf: true };
   if (p && p.date && p.e === 1 && new Date(p.date) < Date.now() + 180 * 864e5) return { txt: 'Saison ' + p.s + ' le ' + court(p.date) };
@@ -528,7 +532,7 @@ function etiquetteEp(s) {
 }
 function grilleListe(l, n) {
   return (l.length ? '<div class="grid">' + l.map(x => tuile(x.type === 'film' ? { id: x.f.tmdb_id, title: x.f.titre, poster_path: x.f.affiche, nodate: true, ep: x.r.vu && x.r.revoir ? { txt: 'À revoir' } : null }
-      : { id: x.f.tmdb_id, name: x.f.titre, poster_path: x.f.affiche, media_type: 'tv', nodate: true, ep: etiquetteEp(x.f) })).join('') + '</div>'
+      : { id: x.f.tmdb_id, name: x.f.titre, poster_path: x.f.affiche, media_type: 'tv', nodate: true, ep: etiquetteEp(x.f, x.r) })).join('') + '</div>'
       : '<div class="empty">' + (n ? 'Rien ici.' : 'Ta liste est vide : cherche un film et touche le signet.') + '</div>');
 }
 function carte(f, r) {
@@ -2694,7 +2698,7 @@ function bandeAnnonce(key) {
 function avisBoutons(type, id, etat, avis, revoir) {
   const B = type === 'film'
     ? [['envie', 'Envie'], ['vu', 'Déjà vu'], ['aime', 'Aimé'], ['pas_aime', 'Pas aimé']]
-    : [['envie', 'Envie'], ['en_cours', 'En cours'], ['vu', 'Vue'], ['aime', 'Aimée'], ['pas_aime', 'Pas aimée']];
+    : [['envie', 'Envie'], ['en_cours', 'En cours'], ['vu', 'Vue (à jour)'], ['abandon', 'Abandonnée'], ['aime', 'Aimée'], ['pas_aime', 'Pas aimée']];
   return '<div class="icos">' + B.map(([k, l]) => {
     const on = k === 'aime' || k === 'pas_aime' ? avis === k : etat === k || (k === 'envie' && !!revoir);
     return '<button class="' + (on ? 'on k-' + k : '') + '" data-act="avis-' + type + '" data-id="' + id + '" data-k="' + k + '" title="' + l + '" aria-label="' + l + '">' + ico(ICOK[k] || 'vu') + '</button>';
@@ -2974,6 +2978,7 @@ async function openSerie(id, versGroupe) {
       '<div class="small muted" style="margin-top:6px">' + [String(s.debut || '').slice(0, 4), s.nb_saisons ? s.nb_saisons + ' saison' + (s.nb_saisons > 1 ? 's' : '') : '', s.nb_episodes ? s.nb_episodes + ' épisodes' : '', STATUT_SERIE[s.statut], s.genres].filter(Boolean).map(esc).join(' · ') + '</div>' +
       '<div class="small" id="recomp"></div><div class="small" id="wiki"></div><div class="badges">' + badgeStatut({ offres: s.offres }) + '</div>' + (info ? '<p class="small" style="font-weight:600">' + esc(info) + '</p>' : '') + '</div></div>' +
       avisBoutons('serie', s.tmdb_id, r && r.statut, r && r.avis) +
+      (r && ['vu', 'abandon'].includes(r.statut) ? '<div class="sec note-serie"><h3>Ma note</h3><div class="stars">' + [1, 2, 3, 4, 5].map(i => '<button class="' + (r.etoiles >= i ? 'on' : '') + '" data-act="serie-etoile" data-id="' + s.tmdb_id + '" data-k="' + i + '" aria-label="' + i + ' étoiles">★</button>').join('') + '</div></div>' : '') +
       actionsBoutons([['idee', 'proposer', 'Proposer à…', s.tmdb_id, ' data-type="serie"']]) +
       bandeAnnonce(s.video) +
       '<div class="sec" id="grp"><h3>Qui la regarde ?</h3><p class="small muted">Ceux qui la regardent sont prévenus à chaque nouvel épisode ou nouvelle saison.</p><div class="who">' +
@@ -3159,6 +3164,7 @@ const ICO = {
   aime: '<path d="M12 19.5s-7-4.4-7-9.6A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7 2.3c0 5.2-7 9.6-7 9.6z"/>',
   pas_aime: '<path d="M12 19.5s-7-4.4-7-9.6A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7 2.3c0 5.2-7 9.6-7 9.6z"/><path d="M12.6 7.9l-1.8 3.6 2.6 1.6-1.6 3.3"/>',
   encours: '<circle cx="12" cy="12" r="8.5"/><path d="M10.3 8.8l4.6 3.2-4.6 3.2z"/>',
+  abandon: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 8.5v7M14.5 8.5v7"/>',
   soiree: '<path d="M6.5 10h11l-1.6 10.5H8.1z"/><path d="M10.2 10l.6 10.5M13.8 10l-.6 10.5"/><path d="M7 10a2.3 2.3 0 0 1 1.7-3.9 2.8 2.8 0 0 1 5.2-1 2.4 2.4 0 0 1 3.1 4.9"/>',
   cine: '<path d="M3.5 7h17v3.2a1.8 1.8 0 0 0 0 3.6V17h-17v-3.2a1.8 1.8 0 0 0 0-3.6z"/><path d="M14.5 7.5v1.5M14.5 11.2v1.6M14.5 15v1.5"/>',
   selection: '<path d="M4.5 6.5h10M4.5 11.5h10M4.5 16.5h6"/><path d="M17.5 13.5v7M14 17h7"/>',
@@ -3175,7 +3181,7 @@ const ICO = {
 };
 const ico = n => '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICO[n] || '') + '</svg>';
 const LIB = { envie: 'Envie', vu: 'Déjà vu', aime: 'Aimé', pas_aime: 'Pas aimé', en_cours: 'En cours' };
-const ICOK = { envie: 'envie', vu: 'vu', aime: 'aime', pas_aime: 'pas_aime', en_cours: 'encours' };
+const ICOK = { envie: 'envie', vu: 'vu', aime: 'aime', pas_aime: 'pas_aime', en_cours: 'encours', abandon: 'abandon' };
 
 function etatOn(type, id, k) {
   const e = (type === 'film' ? S.etat : S.etatS)[id];
@@ -3221,12 +3227,12 @@ async function appliquerAvisFilm(id, k) {
 }
 async function appliquerAvisSerie(id, k) {
   const [r] = await DB.sel('liste_series', 'profil_id=eq.' + S.me.id + '&tmdb_id=eq.' + id);
-  await getSerie(id);
+  const se = await getSerie(id);
   if (k === 'aime' || k === 'pas_aime') {
     const avis = r && r.avis === k ? null : k;
     await DB.ups('liste_series', [{ profil_id: S.me.id, tmdb_id: id, statut: (r && r.statut) || 'vu', avis }], 'profil_id,tmdb_id');
   } else if (r && r.statut === k) await DB.del('liste_series', 'profil_id=eq.' + S.me.id + '&tmdb_id=eq.' + id);
-  else await DB.ups('liste_series', [{ profil_id: S.me.id, tmdb_id: id, statut: k }], 'profil_id,tmdb_id');
+  else await DB.ups('liste_series', [{ profil_id: S.me.id, tmdb_id: id, statut: k, ...(k === 'vu' ? { vu_saisons: se.nb_saisons || null } : {}) }], 'profil_id,tmdb_id');
   return rafraichirEtat('serie', id);
 }
 function etatPrevu(type, id, k) {
@@ -3515,6 +3521,8 @@ const ACT = {
   'sortie-cine-film': el => { closeModal(); setTimeout(() => modalSortieCine(el.dataset.id), 60); },
   'serie-groupe': el => openSerie(el.dataset.id, true),
   'avis-serie': el => avisSerie(el.dataset.id, el.dataset.k),
+  'serie-etoile': async el => { const id = +el.dataset.id, k = +el.dataset.k, r = S.ficheSerie; const n = r && r.etoiles === k ? null : k;
+    try { await DB.upd('liste_series', 'profil_id=eq.' + S.me.id + '&tmdb_id=eq.' + id, { etoiles: n }); if (r) r.etoiles = n; document.querySelectorAll('.note-serie .stars button').forEach((b, i) => b.classList.toggle('on', n > i)); toast(n ? n + ' ★' : 'Note retirée'); } catch (e) { erreur(e); } },
   serie: el => openSerie(el.dataset.id),
   'liste-serie': el => basculerSerie(el.dataset.id),
   'grp-membre': el => { const G = S.groupe, id = el.dataset.id; G.membres = G.membres.includes(id) ? G.membres.filter(x => x !== id) : [...G.membres, id]; el.classList.toggle('on', G.membres.includes(id)); },
