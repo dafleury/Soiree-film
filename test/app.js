@@ -672,7 +672,7 @@ function tuile(m) {
   const tv = m.media_type === 'tv';
   const coin = (m.coin ? '<span class="coin">' + m.coin + '</span>' : '') + (m.avs ? '<span class="avs">' + m.avs.map(id => av(profil(id))).join('') + '</span>' : '');
   const sous = m.nodate ? '' : m.badge || (tv ? '' : m.release_date && new Date(m.release_date) > Date.now() - 60 * 864e5 ? fmtDate(m.release_date) : '');
-  return '<div class="poster"><button style="width:100%;text-align:left" data-act="' + (tv ? 'serie' : 'film') + '" data-id="' + m.id + '" aria-label="' + esc(tv ? m.name : m.title) + '">' + affiche(m.poster_path, 'w342', tv ? m.name : m.title, coin) +
+  return '<div class="poster"><button style="width:100%;text-align:left" data-act="' + (tv ? 'serie' : 'film') + '" data-id="' + m.id + '" aria-label="' + esc(tv ? m.name || m.title : m.title) + '">' + affiche(m.poster_path, 'w342', tv ? m.name || m.title : m.title, coin) +
     (tv ? '<span class="badge b-abo tag-serie">Série</span>' : '') + (m.ep ? '<div class="ep-tag' + (m.ep.neuf ? ' neuf' : '') + '">' + esc(m.ep.txt) + '</div>' : '') + (sous ? '<div class="m">' + esc(sous) + '</div>' : '') + '</button>' +
     qaBloc(tv ? 'serie' : 'film', m.id) + '</div>';
 }
