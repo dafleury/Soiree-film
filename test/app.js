@@ -527,9 +527,11 @@ function filtrer(r) {
   if (S.filtre === 'attente') return c === 'salle' || c === 'indispo';
   return true;
 }
-const FILTRES_L = [['tout', 'Tout'], ['films', 'Films'], ['series', 'Séries'], ['envie', 'Envie'], ['encours', 'En cours'], ['episodes', 'Nouveaux épisodes'], ['vus', 'Vus'], ['aimes', 'Aimés'], ['dispo', 'Dispo']];
+const FILTRES_L = [['tout', 'Tout'], ['envie', 'Envie'], ['encours', 'En cours'], ['episodes', 'Nouveaux épisodes'], ['vus', 'Vus'], ['aimes', 'Aimés'], ['dispo', 'Dispo']];
 const cinematheque = () => '<div class="cinema-plaque"><span class="cp-haut">La cinémathèque de</span><span class="cp-nom">' + esc(S.me.nom.replace(/_test$/, '')) + '</span><span class="cp-bas">' + (S.liste ? S.liste.length + (S.listeS || []).length + ' titres' : '') + '</span></div>';
-const switchListe = () => cinematheque() + '<div class="filters chips">' + FILTRES_L.map(([k, l]) => '<button class="' + (S.vueListe === 'liste' && S.filtreL === k ? 'on' : '') + '" data-act="filtre-l" data-k="' + k + '">' + l + '</button>').join('') +
+// d'abord Films / Séries (ou les deux), puis le filtre d'état, qui se combine avec
+const switchListe = () => cinematheque() + '<div class="crit-type type-l">' + [['tout', 'Tout'], ['films', 'Films'], ['series', 'Séries']].map(([k, l]) => '<button class="' + ((S.typeL || 'tout') === k ? 'on' : '') + '" data-act="type-l" data-k="' + k + '">' + l + '</button>').join('') + '</div>' +
+  '<div class="filters chips">' + FILTRES_L.filter(([k]) => !(S.typeL === 'films' && (k === 'encours' || k === 'episodes'))).map(([k, l]) => '<button class="' + (S.vueListe === 'liste' && S.filtreL === k ? 'on' : '') + '" data-act="filtre-l" data-k="' + k + '">' + l + '</button>').join('') +
   '<button class="' + (S.vueListe === 'recos' ? 'on' : '') + '" data-act="vue-liste" data-k="recos">' + ico('pouce') + ' Pour toi</button>' +
   '<button class="' + (S.vueListe === 'selections' ? 'on' : '') + '" data-act="vue-liste" data-k="selections">Sélections</button>' +
   '<button class="' + (S.vueListe === 'artistes' ? 'on' : '') + '" data-act="vue-liste" data-k="artistes">Artistes</button></div>';
@@ -564,7 +566,8 @@ function drawListe() {
     dispo: x => (!x.vu || (x.r && x.r.revoir)) && (x.type === 'film' ? dispo(S.films[x.r.tmdb_id]) : ['abo', 'gratuit'].includes(statut({ offres: x.f.offres }).code))
   };
   const q = norm(S.lq || '');
-  const l = items.filter(F[S.filtreL] || F.tout).filter(x => !q || norm(x.f.titre).includes(q));
+  const typ = S.typeL === 'films' ? F.films : S.typeL === 'series' ? F.series : F.tout;
+  const l = items.filter(typ).filter(F[S.filtreL] || F.tout).filter(x => !q || norm(x.f.titre).includes(q));
   if ($('#lgrid') && $('#lq')) { $('#lgrid').innerHTML = grilleListe(l, items.length); return; }
   app.innerHTML = switchListe() + '<input type="search" id="lq" class="lq" placeholder="Chercher dans ma cinémathèque" value="' + esc(S.lq || '') + '" autocomplete="off"><div id="lgrid">' + grilleListe(l, items.length) + '</div>';
   $('#lq').addEventListener('input', e => { S.lq = e.target.value; drawListe(); });
@@ -4188,6 +4191,7 @@ const ACT = {
   tab: el => go(el.dataset.k),
   filtre: el => { S.filtre = el.dataset.k; drawListe(); },
   'vue-liste': el => { S.vueListe = el.dataset.k; renderListe(); },
+  'type-l': el => { S.typeL = el.dataset.k; if (S.typeL === 'films' && ['encours', 'episodes'].includes(S.filtreL)) S.filtreL = 'tout'; if (S.vueListe === 'liste' && S.liste) { app.innerHTML = ''; drawListe(); } else { S.vueListe = 'liste'; renderListe(); } },
   'filtre-l': el => { S.filtreL = el.dataset.k; if (S.vueListe !== 'liste') { S.vueListe = 'liste'; renderListe(); } else { document.querySelectorAll('.chips button').forEach(b => b.classList.toggle('on', b === el)); drawListe(); } },
   film: el => openFilm(el.dataset.id),
   liste: el => basculerListe(el.dataset.id),
