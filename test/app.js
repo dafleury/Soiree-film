@@ -1249,7 +1249,7 @@ async function renderSoirees() {
   try {
     const [toutes, passees, toutesIdees, mesP] = await Promise.all([
       DB.sel('soirees', 'etat=in.(' + ACTIFS.join(',') + ')&order=cree_le.desc' + TF),
-      DB.sel('soirees', 'etat=eq.terminee&order=cree_le.desc&limit=80' + TF),
+      DB.sel('soirees', 'etat=eq.terminee&order=cree_le.desc&limit=300' + TF),
       chargerIdees(),
       DB.sel('participants', 'profil_id=eq.' + S.me.id + '&select=soiree_id,statut')
     ]);
@@ -1261,7 +1261,12 @@ async function renderSoirees() {
     const miennes = new Set(mesP.map(p => p.soiree_id));
     const vraiment = new Set(mesP.filter(p => p.statut !== 'refuse').map(p => p.soiree_id));
     const quandVu = x => x.date_film || x.lancee_le || x.cree_le;
-    const histo = (S.histoFamille ? passees : passees.filter(x => vraiment.has(x.id))).slice().sort((a, b) => String(quandVu(b)).localeCompare(String(quandVu(a))));
+    // historique : d'abord les soirées datées, de la plus récente à la plus ancienne, puis celles sans date (« vu ensemble » saisis sans date)
+    const dateH = x => x.date_film || (x.formule !== 'vue' ? x.date_prevue || x.lancee_le : null) || '';
+    const histo = (S.histoFamille ? passees : passees.filter(x => vraiment.has(x.id))).slice().sort((a, b) => {
+      const da = dateH(a), db = dateH(b);
+      if (!da !== !db) return da ? -1 : 1;
+      return da ? String(db).localeCompare(String(da)) : String(b.cree_le).localeCompare(String(a.cree_le)); });
     const partsH = histo.length ? await DB.sel('participants', 'soiree_id=in.(' + histo.map(x => x.id).join(',') + ')&select=soiree_id,profil_id,statut') : [];
     const actives = toutes.filter(x => !oubliee(x) && miennes.has(x.id));
     S.enCours = actives;
