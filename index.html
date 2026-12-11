@@ -775,6 +775,28 @@ body.tv #pn-qui+.crit-type{margin-bottom:1.5vh}
 body.tv .tv-tile.poster,body.tv .apptv .tv-tile.poster:focus,body.tv .tv-tile.poster:focus,body.tv .tv-tile.poster:focus-visible{border-color:transparent!important;outline:none!important}
 body.tv .tv-tile.poster:focus{transform:scale(1.05);box-shadow:none}
 body.tv .tv-tile.poster:focus .aff{outline:.8vh solid var(--red)!important;outline-offset:.2vh}
+.loader .ld{width:64px;height:64px;color:var(--ink)}body.tv .loader .ld{width:13vh;height:13vh;color:#F0E9DC}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.ld-spi{animation:ldTourne 3.2s linear infinite,ldVertige 3.2s ease-in-out infinite alternate}
+@keyframes ldTourne{to{rotate:360deg}}@keyframes ldVertige{from{scale:.75}to{scale:1.08}}
+.ld-bob{overflow:visible}.ld-roue{transform-origin:38px 50px;animation:ldTourne 1.4s linear infinite}.ld-film{animation:ldFile .5s linear infinite}
+@keyframes ldFile{to{stroke-dashoffset:-10}}
+.ld-pop{position:relative}.ld-grain,.ld-flocon{position:absolute;inset:0;margin:auto}
+.ld-grain{width:34%;height:44%;border:2px solid currentColor;border-radius:50% 50% 45% 45%/60% 60% 40% 40%;background:#E9B44C;box-shadow:inset -3px -4px 0 rgba(0,0,0,.18);animation:ldGrain 2.4s ease-in infinite}
+.ld-flocon{width:70%;height:70%;animation:ldFlocon 2.4s ease-out infinite}
+.ld-flocon b{position:absolute;width:52%;height:52%;border-radius:50%;background:#FBF5E8;border:2px solid #5a4a3a;box-shadow:inset -2px -3px 0 #E2D3B0}
+.ld-flocon b:nth-child(1){left:0;top:20%}.ld-flocon b:nth-child(2){right:0;top:22%}.ld-flocon b:nth-child(3){left:24%;top:0}.ld-flocon b:nth-child(4){left:24%;bottom:0;background:#F2E6C9}
+@keyframes ldGrain{0%,10%{transform:none;opacity:1}20%,30%,40%,50%{transform:translateX(-4%) rotate(-6deg)}25%,35%,45%,55%{transform:translateX(4%) rotate(6deg)}58%{transform:scale(1.15);opacity:1}60%,100%{transform:scale(.2);opacity:0}}
+@keyframes ldFlocon{0%,58%{transform:scale(0) rotate(-20deg);opacity:0}64%{transform:scale(1.15) rotate(8deg);opacity:1}72%,90%{transform:scale(1) rotate(0)}100%{transform:scale(1);opacity:0}}
+.ld-cpt{position:relative;border-radius:50%;border:3px solid currentColor;overflow:hidden;display:grid;place-items:center}
+.ld-bal{position:absolute;inset:0;background:conic-gradient(var(--red) 0deg,var(--red) var(--a,0deg),transparent var(--a,0deg));opacity:.55;animation:ldBalaye 1s linear infinite}
+@property --a{syntax:'<angle>';initial-value:0deg;inherits:false}@keyframes ldBalaye{to{--a:360deg}}
+.ld-croix{position:absolute;inset:0;background:linear-gradient(currentColor,currentColor) center/2px 100% no-repeat,linear-gradient(currentColor,currentColor) center/100% 2px no-repeat;opacity:.5}
+.ld-cpt span{position:relative;width:100%;height:100%;display:grid}.ld-cpt b{grid-area:1/1;place-self:center;font-family:Oswald,sans-serif;font-size:2.2em;line-height:1;opacity:0;animation:ldChiffre 5s steps(1) infinite}
+body.tv .ld-cpt b{font-size:7vh}
+.ld-cpt b:nth-child(2){animation-delay:1s}.ld-cpt b:nth-child(3){animation-delay:2s}.ld-cpt b:nth-child(4){animation-delay:3s}.ld-cpt b:nth-child(5){animation-delay:4s}
+@keyframes ldChiffre{0%{opacity:1}20%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.loader .ld,.loader .ld *{animation:none!important}}
 </style>
 </head>
 <body>
@@ -801,7 +823,7 @@ body.tv .tv-tile.poster:focus .aff{outline:.8vh solid var(--red)!important;outli
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1796993198"></script>
-<script src="app.js?v=1796993198"></script>
+<script src="logic.js?v=1796993385"></script>
+<script src="app.js?v=1796993385"></script>
 </body>
 </html>
