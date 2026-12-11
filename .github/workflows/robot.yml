@@ -25,4 +25,5 @@ jobs:
       - run: node scripts/notifier.mjs
         env:
           VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
+          API_CINEMA: ${{ secrets.API_CINEMA }}
           MODE: ${{ github.event.schedule == '17 5 * * *' && 'quotidien' || inputs.mode || 'envoi' }}
