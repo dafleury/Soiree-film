@@ -2561,7 +2561,7 @@ async function rechercheCriteres(pf) {
   let exclus = null, vusS = null;
   if (tvS) {
     // séries vues ou en cours : par moi (et par les présents avec « Jamais vu » sur une plateforme)
-    const qui = C.jv && pf === 'pl' && S.qui && S.qui.size ? [...S.qui] : [S.me && S.me.id].filter(Boolean);
+    const qui = C.jv && (pf === 'pl' || pf === 't') && S.qui && S.qui.size ? [...S.qui] : [S.me && S.me.id].filter(Boolean);
     try { vusS = new Set((qui.length ? await DB.sel('liste_series', 'statut=in.(vu,en_cours)&profil_id=in.(' + qui.join(',') + ')&select=tmdb_id') : []).map(r => r.tmdb_id)); } catch (e) { vusS = new Set(); }
     if (S.critSig !== sig) return;
     if (C.jv) exclus = vusS;
@@ -3004,7 +3004,7 @@ async function ecranChercher() {
   S.crit = S.crit || {};
   // « Jamais vu par les présents » coché d'office (on peut le décocher pour revoir un film)
   if (!S.crit.t || !Array.isArray(S.crit.t.recomp)) S.crit.t = { genres: [], duree: [], age: [], dispo: [], plats: [], epoque: [], note: [], recomp: [], jv: true };
-  app.innerHTML = ecranTop('chercher') + '<div id="crit-t"></div>';
+  app.innerHTML = ecranTop('chercher') + '<div id="pn-qui" class="vc-qui">' + quiHtml(true) + '</div><div id="crit-t"></div>';
   $('#crit-t').innerHTML = critPanel('t');
   S.focusPremier = true;   // on arrive sur la première affiche ; on remonte pour les critères
   await chargerFam().catch(() => {});
@@ -4374,6 +4374,7 @@ const ACT = {
   'plat-loc': el => ecranBasculer(el, E => { E.loc = !E.loc; }),
   qui: el => { const id = el.dataset.id; S.qui.has(id) ? S.qui.delete(id) : S.qui.add(id);
     if (S.tab === 'tv' && S.ecranVue === 'plats') { el.classList.toggle('on', S.qui.has(id)); clearTimeout(S.quiT); S.quiT = setTimeout(() => chargerPourNous(false), 600); }
+    else if (S.tab === 'tv' && S.ecranVue === 'chercher') { el.classList.toggle('on', S.qui.has(id)); clearTimeout(S.quiT); S.quiT = setTimeout(() => { if (!$('#tv-q') || $('#tv-q').hidden) rechercheCriteres('t'); }, 600); }
     else if (S.plat) vuePlateforme(S.plat, $('#platv'), S.tab === 'tv', true); },
   'ecran-plats': () => { S.ecranVue = 'plats'; ecranPlats(); },
   'pn-type': el => { S.pnType = el.dataset.k; document.querySelectorAll('[data-act=pn-type]').forEach(b => b.classList.toggle('on', b.dataset.k === S.pnType)); $('#platv').innerHTML = '<div class="loader">…</div>'; chargerPourNous(false); },

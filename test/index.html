@@ -714,15 +714,15 @@ body.tv .sheet.fiche-ecran{animation:tvFiche .3s ease-out both}
 @media (prefers-reduced-motion:reduce){body.tv *{animation:none!important;transition:none!important}}
 /* Grand écran, Vidéoclub : recherche à droite de Films / Séries ; zone des critères de hauteur fixe (les affiches ne bougent pas) ; grandes affiches */
 body.tv #crit-t{position:relative}
-body.tv #crit-t .tv-q{position:absolute;top:0;left:calc(24vh + 16px);margin:0;z-index:2}
-body.tv #crit-ch-t .crit-type{width:24vh;display:flex;height:calc(4.4vh + 4px);box-sizing:border-box}body.tv #crit-ch-t .crit-type button{flex:1}
+body.tv #crit-t .tv-q{position:absolute;top:0;left:calc(19vh + 16px);margin:0;z-index:2}
+body.tv #crit-ch-t .crit-type{width:19vh;display:flex;height:calc(4.4vh + 4px);box-sizing:border-box}body.tv #crit-ch-t .crit-type button{flex:1}
 body.tv .crit-tv .crit-l{flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden;scrollbar-width:none}
 body.tv .crit-tv .crit-l::-webkit-scrollbar{display:none}
 body.tv .crit-tv .crit-l button{font-size:2vh;padding:0 1.2vh;height:4.2vh;min-height:0!important;white-space:nowrap}
 body.tv .crit-tv .crit-l button{border:2px solid #F0E9DC}body.tv .crit-tv .crit-l button.on{border-color:var(--red)}body.tv .crit-tv .crit-l button:focus{border-color:#fff;outline:2px solid var(--red)!important}
 body.tv .crit-type button,body.tv .tv-q .btn{font-size:2vh!important;padding:0 1.4vh!important;height:4.4vh;min-height:0}
 body.tv #tv-q{font-size:2vh;padding:0 1vh;width:34vw;height:4.4vh!important;min-height:0!important;box-sizing:border-box;outline-offset:0!important;outline-width:2px!important}
-body.tv #crit-ch-t{height:18vh;margin-bottom:0}body.tv #crit-ch-t>*{flex:none}
+body.tv #crit-ch-t{height:18vh;margin-bottom:0}body.tv #crit-ch-t>*{flex:none}body.tv #crit-ch-t{align-content:start;row-gap:1vh}
 body.tv .crit-sous{margin-top:.6vh;padding:.5vh!important}
 body.tv #crit-res-t{margin-top:.5vh;position:relative}
 body.tv #crit-res-t .melanger{position:absolute;right:0;top:-3vh;margin:0}
@@ -801,6 +801,9 @@ body.tv .ld-cpt b{font-size:7vh}
 /* Grand écran : marges de part et d'autre pour que la première et la dernière affiche puissent aussi être au centre */
 body.tv .tv-ligne{padding-left:calc(50% - 17.5vh)!important;padding-right:calc(50% - 17.5vh)!important;scroll-snap-type:none}
 body.tv #platv .rangee{padding-left:calc(50% - 17.5vh)!important;padding-right:calc(50% - 17.5vh)!important;scroll-snap-type:none}
+/* Vidéoclub : les présents (pour « Jamais vu »), sur une ligne compacte */
+body.tv .vc-qui{margin:0 0 1.2vh}body.tv .vc-qui .qui{font-size:2vh;gap:1vh;flex-wrap:nowrap}body.tv .vc-qui .qui button{height:4.6vh;min-height:0;padding:0 1.2vh 0 .4vh}
+body.tv .tv-ligne{grid-auto-columns:32vh}body.tv .tv-ligne{padding-left:calc(50% - 16vh)!important;padding-right:calc(50% - 16vh)!important}
 </style>
 </head>
 <body>
@@ -827,7 +830,7 @@ body.tv #platv .rangee{padding-left:calc(50% - 17.5vh)!important;padding-right:c
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1797003270"></script>
-<script src="app.js?v=1797003270"></script>
+<script src="logic.js?v=1797003725"></script>
+<script src="app.js?v=1797003725"></script>
 </body>
 </html>
