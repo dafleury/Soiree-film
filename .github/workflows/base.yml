@@ -43,3 +43,15 @@ jobs:
             fi
           done
           psql "$DB" -q -c "notify pgrst, 'reload schema'"
+      - name: Ranger la clé API Cinéma dans le coffre Supabase
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          CLE: ${{ secrets.API_CINEMA }}
+        run: |
+          if [ -z "$CLE" ]; then echo "Secret API_CINEMA absent : rien à ranger"; exit 0; fi
+          command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          psql "$DB" -v ON_ERROR_STOP=1 -q -v cle="$CLE" <<'SQL'
+          delete from vault.secrets where name = 'api_cinema';
+          select vault.create_secret(:'cle', 'api_cinema', 'Clé API Cinéma (séances près de chez nous)');
+          SQL
+          echo "Clé API Cinéma rangée"

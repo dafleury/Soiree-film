@@ -170,46 +170,8 @@ async function quotidien() {
         offres, dernier_ep: dernier, prochain_ep: prochain, maj: new Date().toISOString() }], 'return=minimal,resolution=merge-duplicates');
     } catch (e) { console.log(e.message); }
   }
-  await seancesProches(films, liste, abos, aEnvoyer).catch(e => console.log('Séances : ' + e.message));
   if (aEnvoyer.length) await ins('notifications', aEnvoyer);
   console.log(films.length + ' films vérifiés, ' + groupes.length + ' groupes de séries, ' + aEnvoyer.length + ' alertes');
-}
-
-/* --- Séances près de chez nous (API Cinéma) ---
-   Pour les envies sorties en salle depuis moins de 4 mois et pas encore sur nos abonnements :
-   séances des 7 prochains jours dans un rayon de 10 km autour d'un point entre Lille centre et Villeneuve-d'Ascq
-   (UGC Ciné Cité Villeneuve-d'Ascq, UGC Lille, Majestic, Métropole…). Au plus 12 films par jour : le quota gratuit est de 100 à 150 requêtes par semaine. */
-const CINE_POINT = '50.639,3.101', CINE_RAYON = 10, CINE_MAX = 12;
-async function seancesProches(films, liste, abos, aEnvoyer) {
-  const cle = process.env.API_CINEMA;
-  if (!cle) { console.log('API_CINEMA absent : séances non rafraîchies'); return; }
-  const loc = d => d.toLocaleString('sv-SE', { timeZone: 'Europe/Paris' }).slice(0, 16).replace(' ', 'T');
-  const maint = new Date(), fin = new Date(Date.now() + 7 * 86400e3), j = n => new Date(Date.now() + n * 86400e3).toISOString().slice(0, 10);
-  await db('DELETE', 'seances?debut=lt.' + encodeURIComponent(loc(maint)));
-  const envies = new Set(liste.filter(l => !l.vu || l.revoir).map(l => l.tmdb_id));
-  const cibles = films.filter(f => envies.has(f.tmdb_id) && f.sortie && f.sortie >= j(-120) && f.sortie <= j(7) && !ouVoir(f.offres || {}, abos))
-    .sort((a, b) => String(b.sortie).localeCompare(String(a.sortie))).slice(0, CINE_MAX);
-  let n = 0;
-  for (const f of cibles) {
-    const q = new URLSearchParams({ tmdb_id: f.tmdb_id, near: CINE_POINT, radius_km: CINE_RAYON, from: loc(maint), to: loc(fin), limit: 50, include: 'cinema' });
-    const r = await fetch('https://api.api-cinema.com/v1/showtimes?' + q, { headers: { Authorization: 'Bearer ' + cle } });
-    if (!r.ok) { console.log('API Cinéma ' + r.status + ' pour ' + f.titre); if (r.status === 429 || r.status === 401) break; continue; }
-    const data = ((await r.json()).data || []).filter(x => !x.removedAt);
-    const avant = await sel('seances', 'tmdb_id=eq.' + f.tmdb_id + '&select=version&limit=200');
-    await db('DELETE', 'seances?tmdb_id=eq.' + f.tmdb_id);
-    const rows = data.map(x => ({ tmdb_id: f.tmdb_id, cinema: (x.cinema && x.cinema.name) || 'Cinéma', cinema_id: String(x.cinemaId || (x.cinema && x.cinema.id) || ''),
-      debut: String(x.startsAt || '').slice(0, 16), version: x.version || null, format: x.format || null, lien: x.bookingLink || (x.cinema && x.cinema.ticketingLink) || null })).filter(x => x.debut);
-    if (rows.length) await ins('seances', rows);
-    n += rows.length;
-    // première fois qu'une séance en VOST apparaît près de chez nous : on prévient ceux qui ont le film en envie
-    const vost = rows.filter(x => x.version === 'VOST');
-    if (vost.length && !avant.some(x => x.version === 'VOST')) {
-      const salles = [...new Set(vost.map(x => x.cinema))].slice(0, 2).join(', ');
-      liste.filter(l => l.tmdb_id === f.tmdb_id && (!l.vu || l.revoir)).forEach(l => aEnvoyer.push({ profil_id: l.profil_id, type: 'dispo',
-        titre: f.titre + ' en VOST près de chez nous', corps: 'Séances cette semaine : ' + salles + '.', url: '?f=' + f.tmdb_id }));
-    }
-  }
-  console.log(cibles.length + ' films au cinéma, ' + n + ' séances près de chez nous');
 }
 
 if (MODE === 'quotidien') await quotidien();

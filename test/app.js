@@ -3822,20 +3822,35 @@ async function sauverGroupe() {
 }
 
 /* ---------- Sorties cinéma ---------- */
-// Séances près de chez nous (rafraîchies chaque matin par le robot) : par cinéma, les 7 prochains jours ;
-// toucher une séance prépare une sortie cinéma, le lien « Réserver » ouvre la billetterie
+// Séances près de chez nous, à la demande (relais Supabase vers API Cinéma, réponses gardées 6 h) :
+// sur la fiche d'un film en salle, un bouton ; par cinéma, les 7 prochains jours ; toucher une séance prépare l'invitation
+const heureLocale = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+async function seancesProches(tmdb, debut, fin) {
+  const r = await DB.req('POST', 'rpc/seances_proches', { p_tmdb: tmdb || null, p_debut: debut, p_fin: fin });
+  if (r && r.erreur) throw new Error(r.erreur === 'cle' ? 'Les séances ne sont pas encore branchées (clé API Cinéma à ranger).' : 'Service des séances indisponible (' + (r.statut || r.erreur) + ').');
+  return (r || []).filter(x => !x.removedAt && x.startsAt);
+}
 async function seancesHtml(id) {
-  const el = $('#seances'); if (!el) return;
-  const maint = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  const l = await DB.sel('seances', 'tmdb_id=eq.' + id + '&debut=gte.' + maint + '&order=debut&limit=300');
-  if (!l.length || !$('#seances')) return;
-  const parC = {}; l.forEach(x => (parC[x.cinema] = parC[x.cinema] || []).push(x));
-  const jour = d => { const t = new Date(d); return t.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' }) + ' ' + d.slice(11, 16); };
+  const el = $('#seances'), f = S.films[id]; if (!el || !f) return;
+  const st = statut(f), s = f.sortie ? new Date(f.sortie) : null;
+  if (st.code !== 'salle' || (s && s - Date.now() > 7 * 864e5)) return;
   el.hidden = false;
-  el.innerHTML = '<h3>Séances près de chez nous</h3>' + Object.entries(parC).map(([c, xs]) => '<div class="seance-c"><b>' + esc(c) + '</b>' +
-    (xs.find(x => x.lien) ? ' <a class="small" href="' + esc(xs.find(x => x.lien).lien) + '" target="_blank" rel="noopener">Réserver</a>' : '') +
-    '<div class="filters">' + xs.slice(0, 14).map(x => '<button data-act="seance-sortie" data-id="' + id + '" data-c="' + esc(c) + '" data-q="' + esc(x.debut) + '">' + esc(jour(x.debut)) + (x.version ? ' <span class="small">' + esc(x.version) + '</span>' : '') + '</button>').join('') + '</div></div>').join('') +
-    '<p class="small muted">Toucher une séance prépare une sortie cinéma.</p>';
+  el.innerHTML = '<h3>Au cinéma près de chez nous</h3><button class="btn ghost block" data-act="voir-seances" data-id="' + id + '">Voir les séances (7 prochains jours)</button>';
+}
+async function afficherSeances(id) {
+  const el = $('#seances'); if (!el) return;
+  el.innerHTML = '<h3>Séances près de chez nous</h3><div class="loader">…</div>';
+  try {
+    const l = await seancesProches(id, heureLocale(new Date()), heureLocale(new Date(Date.now() + 7 * 864e5)));
+    if (!$('#seances')) return;
+    if (!l.length) { el.innerHTML = '<h3>Séances près de chez nous</h3><p class="muted">Aucune séance cette semaine dans un rayon de 10 km.</p>'; return; }
+    const parC = {}; l.sort((a, b) => a.startsAt.localeCompare(b.startsAt)).forEach(x => { const c = (x.cinema && x.cinema.name) || 'Cinéma'; (parC[c] = parC[c] || []).push(x); });
+    const jour = d => new Date(d.slice(0, 10) + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' }) + ' ' + d.slice(11, 16);
+    el.innerHTML = '<h3>Séances près de chez nous</h3>' + Object.entries(parC).map(([c, xs]) => { const res = (xs.find(x => x.bookingLink) || {}).bookingLink || (xs[0].cinema && xs[0].cinema.ticketingLink);
+      return '<div class="seance-c"><b>' + esc(c) + '</b>' + (res ? ' <a class="small" href="' + esc(res) + '" target="_blank" rel="noopener">Réserver</a>' : '') +
+        '<div class="filters">' + xs.slice(0, 16).map(x => '<button data-act="seance-sortie" data-id="' + id + '" data-c="' + esc(c) + '" data-q="' + esc(x.startsAt.slice(0, 16)) + '">' + esc(jour(x.startsAt)) + (x.version ? ' <span class="small">' + esc(x.version) + '</span>' : '') + '</button>').join('') + '</div></div>'; }).join('') +
+      '<p class="small muted">Touche une séance pour inviter la famille.</p>';
+  } catch (e) { el.innerHTML = '<h3>Séances près de chez nous</h3><p class="muted">' + esc(e.message) + '</p>'; }
 }
 async function modalSortieCine(tmdbId) {
   const reg = await DB.sel('reglages', 'cle=eq.cinemas').catch(() => []);
@@ -4414,6 +4429,7 @@ const ACT = {
   // essai : réabonne ce téléphone puis met une notification dans la file (le robot l'envoie dans la minute)
   'push-test': async () => { try { await verifierAbonnementPush(); await DB.ins('notifications', [{ profil_id: S.me.id, type: 'soirees', titre: 'Essai réussi', corps: 'Les notifications de Soirée films arrivent bien sur ce téléphone.', url: null }]); toast('Envoyée : elle doit arriver d\'ici une à deux minutes'); } catch (e) { erreur(e); } },
   'notif-ouvrir': el => ouvrirLienNotif(el.dataset.u),
+  'voir-seances': el => afficherSeances(+el.dataset.id),
   'seance-sortie': async el => { const c = el.dataset.c, q = el.dataset.q; await modalSortieCine(el.dataset.id);
     setTimeout(() => { const s = $('#cine-salle'), w = $('#cine-quand'); if (s) s.value = c; if (w) w.value = q; }, 80); },
   'ba-gagnant': () => lancerBA([S.films[S.ecranD.s.gagnant_tmdb]]),
