@@ -1289,6 +1289,7 @@ async function renderSoirees() {
     // les soirées en cours tout en haut : on les retrouve ici même si le bandeau de l'accueil a été masqué
     app.innerHTML = (actives.length ? '<div class="sec encours"><h3>En cours</h3><div class="stack">' + actives.map(s => bandeauSoiree(s)).join('') + '</div></div>' : '') +
       '<div class="stack"><button class="btn red block" data-act="nouvelle-soiree" style="min-height:54px">Nouvelle soirée films</button>' +
+      '<button class="btn ghost block" data-act="sortie-cine">' + ico('cine') + ' Sortie au cinéma</button>' +
       '</div>' +
       (idees.length ? '<div class="sec"><h3>Idées à voir ensemble</h3><div class="stack">' + idees.slice(0, 12).map(i => '<button class="hist" data-act="ouvrir-idee" data-id="' + i.id + '">' +
         poster(((i.type === 'serie' ? S.series : S.films)[i.tmdb_id] || {}).affiche, 'w92') + '<span><b>' + esc(titreIdee(i)) + '</b><br><span class="small muted">' + esc(profil(i.de).nom) + ' → ' + esc(noms(i.pour || [])) +
@@ -3861,7 +3862,13 @@ async function modalSortieCine(tmdbId) {
   const cines = (reg[0] && reg[0].valeur) || [];
   S.cine = { tmdb: tmdbId ? +tmdbId : null };
   const d = new Date(); d.setMinutes(0, 0, 0); d.setHours(d.getHours() < 19 ? 20 : d.getHours() + 2);
-  openModal('<h2>Sortie au cinéma</h2>' +
+  // sans film choisi : on part d'un créneau et l'appli cherche toutes les séances près de chez nous
+  const jSam = new Date(); const h0 = jSam.getHours() < 18 ? 19 : 14; if (h0 === 14) jSam.setDate(jSam.getDate() + 1);
+  const creneau = tmdbId ? '' : '<div class="sec" id="creneau"><h3>Trouver une séance</h3><div class="row cr-l"><input type="date" id="cr-jour" value="' + isoJour(jSam) + '">' +
+    '<label class="small">de <input type="time" id="cr-de" value="' + String(h0).padStart(2, '0') + ':00" step="900"></label><label class="small">à <input type="time" id="cr-a" value="' + String(h0 + 4).padStart(2, '0') + ':00" step="900"></label></div>' +
+    '<label class="opt small"><input type="checkbox" id="cr-vost"> VOST seulement</label>' +
+    '<button class="btn block" data-act="chercher-creneau">Chercher les séances près de chez nous</button><div id="cr-res"></div></div>';
+  openModal('<h2>Sortie au cinéma</h2>' + creneau +
     '<div class="sec"><h3>Quel film ?</h3><div id="cine-film"></div><input type="search" id="cq" placeholder="Chercher un film à l\'affiche…" autocomplete="off"><div id="cres"></div><div id="caff" class="grid" style="margin-top:10px"></div></div>' +
     '<div class="sec"><h3>Où ?</h3><input type="text" id="cine-salle" list="cine-liste" placeholder="Nom du cinéma" maxlength="80"><datalist id="cine-liste">' + cines.map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>' +
     (cines.length ? '<div class="filters" style="margin-top:8px">' + cines.map(c => '<button data-act="cine-salle" data-k="' + esc(c) + '">' + esc(c) + '</button>').join('') + '</div>' : '') + '</div>' +
@@ -3873,6 +3880,32 @@ async function modalSortieCine(tmdbId) {
   if (tmdbId) cineFilm(tmdbId);
   TMDB('/movie/now_playing', { region: 'FR' }).then(r => { const el = $('#caff'); if (el && !S.cine.tmdb) el.innerHTML = (r.results || []).slice(0, 6).map(m =>
     '<button class="poster" data-act="cine-film" data-id="' + m.id + '">' + poster(m.poster_path, 'w342') + '<div class="t">' + esc(m.title) + '</div></button>').join(''); }).catch(() => {});
+}
+// Séances d'un créneau, tous films : regroupées par film, les envies des invités d'abord (avec leur avatar)
+async function chercherCreneau() {
+  const z = $('#cr-res'), jour = $('#cr-jour').value, de = $('#cr-de').value, a = $('#cr-a').value, vost = $('#cr-vost').checked;
+  if (!jour || !de || !a || a <= de) { toast('Choisis un jour et un créneau'); return; }
+  z.innerHTML = '<div class="loader">…</div>';
+  try {
+    let l = await seancesProches(null, jour + 'T' + de, jour + 'T' + a);
+    const trop = l.length >= 50;
+    if (vost) l = l.filter(x => x.version === 'VOST' || x.version === 'VO');
+    if (!l.length) { z.innerHTML = '<p class="muted">Aucune séance dans ce créneau' + (vost ? ' en VOST' : '') + '.</p>'; return; }
+    const parF = {}; l.forEach(x => { const m = x.movie || {}, k = m.tmdbId || m.id || m.title; (parF[k] = parF[k] || { m, xs: [] }).xs.push(x); });
+    const ids = Object.values(parF).map(f => f.m.tmdbId).filter(Boolean);
+    const invites = [S.me.id].concat([...document.querySelectorAll('input[name=cine-part]:checked')].map(i => i.value));
+    const env = ids.length ? await DB.sel('liste', 'vu=eq.false&tmdb_id=in.(' + ids.join(',') + ')&profil_id=in.(' + famille().map(p => p.id).join(',') + ')&select=profil_id,tmdb_id').catch(() => []) : [];
+    const qui = id => env.filter(e => e.tmdb_id === id).map(e => e.profil_id);
+    const score = f => qui(f.m.tmdbId).filter(p => invites.includes(p)).length * 10 + qui(f.m.tmdbId).length;
+    const films = Object.values(parF).sort((x, y) => score(y) - score(x) || y.xs.length - x.xs.length).slice(0, 15);
+    await Promise.all(films.map(async f => { if (f.m.tmdbId && !f.m.poster) { try { f.f = await getFilm(f.m.tmdbId); } catch (e) { /* sans affiche */ } } }));
+    const nomC = x => { const c = x.cinema || {}, n = c.name || 'Cinéma'; return c.city && !norm(n).includes(norm(c.city)) ? n + ' · ' + c.city : n; };
+    z.innerHTML = films.map(f => { const t = (f.f && f.f.titre) || f.m.title || 'Film', aff = f.f && f.f.affiche, envie = qui(f.m.tmdbId);
+      const parC = {}; f.xs.sort((p, q) => p.startsAt.localeCompare(q.startsAt)).forEach(x => (parC[nomC(x)] = parC[nomC(x)] || []).push(x));
+      return '<div class="cr-film"><div class="hist">' + poster(aff, 'w92') + '<span><b>' + esc(t) + '</b>' + (envie.length ? '<br><span class="small">' + envie.map(p => av(profil(p))).join('') + ' en a envie</span>' : '') + '</span></div>' +
+        Object.entries(parC).map(([c, xs]) => '<div class="seance-j"><span class="small muted">' + esc(c) + '</span><div class="seance-h">' + xs.map(x => '<button data-act="creneau-choisir" data-id="' + (f.m.tmdbId || '') + '" data-c="' + esc(c) + '" data-q="' + esc(x.startsAt.slice(0, 16)) + '">' + esc(x.startsAt.slice(11, 16)) + (x.version && x.version !== 'VF' ? ' <i>' + esc(x.version) + '</i>' : '') + '</button>').join('') + '</div></div>').join('') + '</div>'; }).join('') +
+      (trop ? '<p class="small muted">Beaucoup de séances : seules les 50 premières sont montrées. Resserre le créneau pour en voir d\'autres.</p>' : '');
+  } catch (e) { z.innerHTML = '<p class="muted">' + esc(e.message) + '</p>'; }
 }
 async function cineFilm(id) {
   try {
@@ -4434,6 +4467,11 @@ const ACT = {
   'push-test': async () => { try { await verifierAbonnementPush(); await DB.ins('notifications', [{ profil_id: S.me.id, type: 'soirees', titre: 'Essai réussi', corps: 'Les notifications de Soirée films arrivent bien sur ce téléphone.', url: null }]); toast('Envoyée : elle doit arriver d\'ici une à deux minutes'); } catch (e) { erreur(e); } },
   'notif-ouvrir': el => ouvrirLienNotif(el.dataset.u),
   'voir-seances': el => afficherSeances(+el.dataset.id),
+  'chercher-creneau': () => chercherCreneau(),
+  'creneau-choisir': async el => { if (!el.dataset.id) { toast('Film introuvable'); return; }
+    await cineFilm(+el.dataset.id); const s = $('#cine-salle'), w = $('#cine-quand'); if (s) s.value = el.dataset.c; if (w) w.value = el.dataset.q;
+    document.querySelectorAll('[data-act=creneau-choisir]').forEach(b => b.classList.toggle('on', b === el));
+    const f = $('#cine-film'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'center' }); toast('Séance choisie : vérifie les invités et envoie'); },
   'seance-sortie': async el => { const c = el.dataset.c, q = el.dataset.q; await modalSortieCine(el.dataset.id);
     setTimeout(() => { const s = $('#cine-salle'), w = $('#cine-quand'); if (s) s.value = c; if (w) w.value = q; }, 80); },
   'ba-gagnant': () => lancerBA([S.films[S.ecranD.s.gagnant_tmdb]]),
