@@ -3068,11 +3068,19 @@ function plusProche(liste, cur, dir) {
 }
 // Grand écran : le bandeau du haut reste fixe ; en montant ou descendant, la rangée choisie (avec son titre) se cale juste dessous,
 // pour voir aussi la suivante ; à gauche / droite, on ne bouge que la rangée
+// Grand écran : l'affiche choisie se place toujours au milieu de sa ligne
+function centrerDansLigne(t) {
+  const rg = t.closest('.rangee, .tv-ligne, .tv-pers'); if (!rg) return;
+  const tr = t.getBoundingClientRect(), rr = rg.getBoundingClientRect();
+  const x = rg.scrollLeft + (tr.left + tr.width / 2) - (rr.left + rg.clientLeft + rg.clientWidth / 2);
+  rg.scrollTo({ left: Math.max(0, x), behavior: 'smooth' });
+}
 function defilerEcran(t, cur, dir) {
   const top = document.querySelector('.tv-top');
   if (top && top.contains(t)) return;
   const h = top ? top.getBoundingClientRect().bottom : 0;
-  if (dir[0]) { t.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); return; }
+  centrerDansLigne(t);
+  if (dir[0]) return;
   const rg = t.closest('.rangee, .tv-ligne');
   if (cur && rg && cur.closest('.rangee, .tv-ligne') === rg) return;
   const cible = rg ? (rg.closest('.sec') || rg.closest('#crit-res-t') || rg) : t.closest('.tv-grid') ? t : null;

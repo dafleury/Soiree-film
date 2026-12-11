@@ -715,7 +715,7 @@ body.tv .sheet.fiche-ecran{animation:tvFiche .3s ease-out both}
 /* Grand écran, Vidéoclub : recherche à droite de Films / Séries ; zone des critères de hauteur fixe (les affiches ne bougent pas) ; grandes affiches */
 body.tv #crit-t{position:relative}
 body.tv #crit-t .tv-q{position:absolute;top:0;left:calc(24vh + 16px);margin:0;z-index:2}
-body.tv #crit-ch-t .crit-type{width:24vh;display:flex}body.tv #crit-ch-t .crit-type button{flex:1}
+body.tv #crit-ch-t .crit-type{width:24vh;display:flex;height:calc(4.4vh + 4px);box-sizing:border-box}body.tv #crit-ch-t .crit-type button{flex:1}
 body.tv .crit-tv .crit-l{flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden;scrollbar-width:none}
 body.tv .crit-tv .crit-l::-webkit-scrollbar{display:none}
 body.tv .crit-tv .crit-l button{font-size:2vh;padding:0 1.2vh;height:4.2vh;min-height:0!important;white-space:nowrap}
@@ -798,6 +798,9 @@ body.tv .ld-cpt b{font-size:7vh}
 @keyframes ldChiffre{0%{opacity:1}20%,100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.loader .ld,.loader .ld *{animation:none!important}}
 .type-l{margin:6px 0 10px}
+/* Grand écran : marges de part et d'autre pour que la première et la dernière affiche puissent aussi être au centre */
+body.tv .tv-ligne{padding-left:calc(50% - 17.5vh)!important;padding-right:calc(50% - 17.5vh)!important;scroll-snap-type:none}
+body.tv #platv .rangee{padding-left:calc(50% - 17.5vh)!important;padding-right:calc(50% - 17.5vh)!important;scroll-snap-type:none}
 </style>
 </head>
 <body>
@@ -824,7 +827,7 @@ body.tv .ld-cpt b{font-size:7vh}
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1797002763"></script>
-<script src="app.js?v=1797002763"></script>
+<script src="logic.js?v=1797003270"></script>
+<script src="app.js?v=1797003270"></script>
 </body>
 </html>
