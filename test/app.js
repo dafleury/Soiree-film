@@ -2929,13 +2929,14 @@ async function ecranSoiree(id) {
       '<div class="ecran-cols"><div><div class="ecran-affs">' + cands.map(p => { const f = S.films[p.tmdb_id] || {}; return '<div class="ecran-aff">' + poster(f.affiche, 'w342') + '<div class="t">' + esc(f.titre) + '</div></div>'; }).join('') + '</div>' +
       '<button class="btn red tv-tile ecran-ba" data-act="ba-lancer">▶ Voir les bandes-annonces</button></div>' +
       '<div class="ecran-votants"><h3>Qui vote</h3>' + att.map(id => '<div class="' + (ont.has(id) ? 'fait' : '') + '">' + av(profil(id)) + '<span>' + nom(id) + '</span><b>' + (ont.has(id) ? '✓ a voté' : 'attend') + '</b></div>').join('') +
-      '<p class="small">Votez sur vos téléphones</p>' +
+      '<p class="small">Votez sur vos téléphones</p>' + ((S.revAttendu = s.id), '') +
       (att.every(id => ont.has(id)) ? '<button class="btn red tv-tile ecran-rev" data-act="tv-depouiller">Révéler le résultat</button>'
         : ont.size ? '<button class="btn tv-tile ecran-rev" data-act="tv-depouiller">Révéler sans attendre ' + att.filter(id => !ont.has(id)).map(nom).join(', ') + '</button>' : '') + '</div></div>';
   } else if (s.etat === 'resultat') {
     const f = S.films[s.gagnant_tmdb] || {}, r = s.resultat || {};
     // la révélation se joue une fois par soirée sur cet écran (bouton pour la rejouer)
-    const cle = 'sf_rev_' + s.id; let deja = false; try { deja = !!localStorage.getItem(cle); localStorage.setItem(cle, '1'); } catch (e) {}
+    // l'animation ne se joue qu'au moment même de la révélation (l'écran affichait le vote juste avant), ou sur demande
+    let deja = S.revAttendu !== s.id; S.revAttendu = null;
     if (S.revRejouer) { deja = false; S.revRejouer = false; }
     const fin = (r.final && r.final.length ? r.final : [{ id: null, points: null, rang: 1, tmdb_id: s.gagnant_tmdb, profil_id: s.gagnant_profil }]).slice(0, 5);
     const n = fin.length, pas = 1.4, dl = i => (n - 1 - i) * pas + .4;   // le dernier d'abord, le gagnant en dernier
