@@ -3844,12 +3844,16 @@ async function afficherSeances(id) {
     const l = await seancesProches(id, heureLocale(new Date()), heureLocale(new Date(Date.now() + 7 * 864e5)));
     if (!$('#seances')) return;
     if (!l.length) { el.innerHTML = '<h3>Séances près de chez nous</h3><p class="muted">Aucune séance cette semaine dans un rayon de 10 km.</p>'; return; }
-    const parC = {}; l.sort((a, b) => a.startsAt.localeCompare(b.startsAt)).forEach(x => { const c = (x.cinema && x.cinema.name) || 'Cinéma'; (parC[c] = parC[c] || []).push(x); });
-    const jour = d => new Date(d.slice(0, 10) + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' }) + ' ' + d.slice(11, 16);
+    // par cinéma (avec sa ville quand le nom ne la donne pas), puis une ligne par jour avec les horaires
+    const nomC = x => { const c = x.cinema || {}, n = c.name || 'Cinéma'; return c.city && !norm(n).includes(norm(c.city)) ? n + ' · ' + c.city : n; };
+    const parC = {}; l.sort((a, b) => a.startsAt.localeCompare(b.startsAt)).forEach(x => { const c = nomC(x); (parC[c] = parC[c] || []).push(x); });
+    const jourTxt = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' });
     el.innerHTML = '<h3>Séances près de chez nous</h3>' + Object.entries(parC).map(([c, xs]) => { const res = (xs.find(x => x.bookingLink) || {}).bookingLink || (xs[0].cinema && xs[0].cinema.ticketingLink);
-      return '<div class="seance-c"><b>' + esc(c) + '</b>' + (res ? ' <a class="small" href="' + esc(res) + '" target="_blank" rel="noopener">Réserver</a>' : '') +
-        '<div class="filters">' + xs.slice(0, 16).map(x => '<button data-act="seance-sortie" data-id="' + id + '" data-c="' + esc(c) + '" data-q="' + esc(x.startsAt.slice(0, 16)) + '">' + esc(jour(x.startsAt)) + (x.version ? ' <span class="small">' + esc(x.version) + '</span>' : '') + '</button>').join('') + '</div></div>'; }).join('') +
-      '<p class="small muted">Touche une séance pour inviter la famille.</p>';
+      const parJ = {}; xs.forEach(x => (parJ[x.startsAt.slice(0, 10)] = parJ[x.startsAt.slice(0, 10)] || []).push(x));
+      return '<div class="seance-c"><div class="seance-t"><b>' + esc(c) + '</b>' + (res ? '<a class="small" href="' + esc(res) + '" target="_blank" rel="noopener">Réserver</a>' : '') + '</div>' +
+        Object.entries(parJ).map(([j, ys]) => '<div class="seance-j"><span class="small muted">' + esc(jourTxt(j)) + '</span><div class="seance-h">' +
+          ys.map(x => '<button data-act="seance-sortie" data-id="' + id + '" data-c="' + esc(c) + '" data-q="' + esc(x.startsAt.slice(0, 16)) + '">' + esc(x.startsAt.slice(11, 16)) + (x.version && x.version !== 'VF' ? ' <i>' + esc(x.version) + '</i>' : '') + '</button>').join('') + '</div></div>').join('') + '</div>'; }).join('') +
+      '<p class="small muted">Horaires en VF sauf mention. Touche une séance pour inviter la famille.</p>';
   } catch (e) { el.innerHTML = '<h3>Séances près de chez nous</h3><p class="muted">' + esc(e.message) + '</p>'; }
 }
 async function modalSortieCine(tmdbId) {
