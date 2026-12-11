@@ -1,0 +1,16 @@
+# Essai ponctuel du relais des séances (à supprimer après)
+name: Essai séances
+on: workflow_dispatch
+jobs:
+  essai:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Interroger le relais
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          D1=$(TZ=Europe/Paris date +%Y-%m-%dT%H:%M); D2=$(TZ=Europe/Paris date -d '+3 day' +%Y-%m-%dT%H:%M)
+          psql "$DB" -tA -c "select coalesce(r->>'erreur','ok') || ' ' || coalesce(r->>'statut','') || ' ' || case when jsonb_typeof(r)='array' then jsonb_array_length(r)::text else '' end from (select public.seances_proches(null, '$D1', '$D2') r) x"
+          psql "$DB" -tA -c "select e->'cinema'->>'name', count(*) from (select jsonb_array_elements(public.seances_proches(null, '$D1', '$D2')) e) x group by 1 order by 2 desc limit 10"
+          psql "$DB" -tA -c "select e->>'startsAt', e->>'version', e->'movie'->>'title', e->'movie'->>'tmdbId' from (select jsonb_array_elements(public.seances_proches(null, '$D1', '$D2')) e) x limit 8"
