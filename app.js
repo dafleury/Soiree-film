@@ -1518,16 +1518,16 @@ async function validerReport() {
 /* Soirée déjà vue */
 function modalSoireeVue(film) {
   if (film && typeof film === 'object') film = null;
-  S.vue = { tmdb: null, etoiles: 0, jour: 'hier' };
+  S.vue = { tmdb: null, etoiles: 0, jour: 'hier', edit: S.vueEdit || null }; S.vueEdit = null;
   const direct = S.vueDirecte; S.vueDirecte = false;
-  openModal('<h2>' + (direct ? 'Vu avec qui ?' : 'On a regardé un film') + '</h2>' + (direct ? '<p class="small muted">Vu seul ? Ferme simplement cette fenêtre.</p>' : '') +
+  openModal('<h2>' + (S.vue.edit ? 'Modifier la soirée' : direct ? 'Vu avec qui ?' : 'On a regardé un film') + '</h2>' + (direct ? '<p class="small muted">Vu seul ? Ferme simplement cette fenêtre.</p>' : '') +
     '<div class="sec"><h3>Quel film ?</h3><div id="vue-film"></div><input type="search" id="vq" placeholder="Chercher le film…" autocomplete="off"><div id="vres"></div>' +
     '<div id="vliste" class="stack" style="margin-top:10px"></div></div>' +
     '<div class="sec"><h3>Quand ?</h3><div class="filters"><button data-act="vue-jour" data-k="hier" class="on">Hier</button><button data-act="vue-jour" data-k="auj">Aujourd\'hui</button><button data-act="vue-jour" data-k="jsp">Je ne sais plus</button></div>' +
     '<input type="date" id="vue-date" value="' + isoJour(new Date(Date.now() - 864e5)) + '"></div>' +
     '<div class="sec"><h3>Avec qui ?</h3><div class="stack">' + famille().filter(p => p.id !== S.me.id).map(p => '<label class="opt"><input type="checkbox" name="vue-part" value="' + p.id + '">' + av(p) + esc(p.nom) + '</label>').join('') + '</div></div>' +
     '<div class="sec"><h3>Ma note</h3><div class="stars" id="stars">' + [1, 2, 3, 4, 5].map(i => '<button data-act="vue-etoile" data-k="' + i + '" aria-label="' + i + ' étoiles">★</button>').join('') + '</div></div>' +
-    '<button class="btn red block" data-act="creer-vue">Enregistrer la soirée</button>');
+    '<button class="btn red block" data-act="creer-vue">' + (S.vue.edit ? 'Enregistrer les modifications' : 'Enregistrer la soirée') + '</button>');
   $('#vq').addEventListener('input', e => { clearTimeout(S.timers.vq); const v = e.target.value; S.timers.vq = setTimeout(() => rechercheMini(v, '#vres', 'vue-choisir'), 400); });
   DB.sel('liste', 'profil_id=eq.' + S.me.id + '&or=(vu.eq.false,revoir.eq.true)&select=tmdb_id,films(titre,affiche)&order=ajoute_le.desc&limit=6').then(r => {
     const el = $('#vliste'); if (!el || !r.length) return;
@@ -1535,6 +1535,41 @@ function modalSoireeVue(film) {
     el.innerHTML = '<span class="small muted">Dans ta liste :</span>' + r.map(x => '<button class="hist" data-act="vue-choisir" data-id="' + x.tmdb_id + '">' + poster(x.films && x.films.affiche, 'w92') + '<span><b>' + esc(x.films && x.films.titre) + '</b></span></button>').join('');
   }).catch(() => {});
   if (film) vueChoisir(film);
+  const E = S.vue.edit;
+  if (E) {
+    // pré-remplissage depuis la soirée existante
+    const jsp = !E.date, b = document.querySelector('[data-act="vue-jour"][data-k="' + (jsp ? 'jsp' : 'x') + '"]');
+    document.querySelectorAll('[data-act="vue-jour"]').forEach(x => x.classList.toggle('on', x === b));
+    const d = $('#vue-date'); d.hidden = jsp; d.value = E.date || '';
+    E.parts.forEach(id => { const c = document.querySelector('input[name=vue-part][value="' + id + '"]'); if (c) c.checked = true; });
+    if (E.etoiles) { S.vue.etoiles = E.etoiles; document.querySelectorAll('#stars button').forEach((x, i) => x.classList.toggle('on', i < E.etoiles)); }
+  }
+}
+async function modifierVue() {
+  const D = S.D, s = D && D.s; if (!s) return;
+  const n = (D.notes || []).find(x => x.profil_id === S.me.id);
+  S.vueEdit = { id: s.id, film: s.gagnant_tmdb, date: s.date_film || null, parts: D.parts.filter(id => id !== S.me.id), etoiles: n ? n.etoiles : 0 };
+  modalSoireeVue(s.gagnant_tmdb);
+}
+async function enregistrerModifVue() {
+  const v = S.vue, E = v.edit, D = S.D;
+  const inconnue = $('#vue-date').hidden, date = inconnue ? null : ($('#vue-date').value || null);
+  const autres = [...document.querySelectorAll('input[name=vue-part]:checked')].map(i => i.value);
+  try {
+    const f = S.films[v.tmdb] || await getFilm(v.tmdb);
+    const lance = date ? dateLocale(date) : null; if (lance) lance.setHours(21);
+    await DB.upd('soirees', 'id=eq.' + E.id, { gagnant_tmdb: v.tmdb, date_film: date, lancee_le: lance ? lance.toISOString() : null, fin_prevue: lance ? new Date(lance.getTime() + (f.duree || 120) * 60e3).toISOString() : null });
+    // présents : on ajoute les nouveaux (à confirmer), on retire ceux qu'on a décochés
+    const avant = D.parts.filter(id => id !== S.me.id), plus = autres.filter(id => !avant.includes(id)), moins = avant.filter(id => !autres.includes(id));
+    if (plus.length) await DB.ins('participants', plus.map(id => ({ soiree_id: E.id, profil_id: id, statut: 'en_attente' })));
+    for (const id of moins) { await DB.del('participants', 'soiree_id=eq.' + E.id + '&profil_id=eq.' + id); await DB.del('notes', 'soiree_id=eq.' + E.id + '&profil_id=eq.' + id).catch(() => {}); }
+    // film changé : les notes déjà données suivent la soirée
+    if (v.tmdb !== E.film) await DB.upd('notes', 'soiree_id=eq.' + E.id, { tmdb_id: v.tmdb }).catch(() => {});
+    if (v.etoiles) await DB.ups('notes', [{ soiree_id: E.id, profil_id: S.me.id, tmdb_id: v.tmdb, etoiles: v.etoiles }], 'soiree_id,profil_id,tmdb_id');
+    await DB.ups('liste', [{ profil_id: S.me.id, tmdb_id: v.tmdb, vu: true, revoir: false, vu_le: lance ? lance.toISOString() : null, vu_avec: autres }], 'profil_id,tmdb_id');
+    if (plus.length) await notifier(plus, 'Soirée à confirmer', S.me.nom + ' dit que vous avez regardé ' + f.titre + (date ? ' le ' + fmtDate(date) : '') + '. Tu confirmes et tu notes ?', lienSoiree(E.id));
+    closeModal(); toast('Soirée modifiée'); majSoiree(true);
+  } catch (e) { erreur(e); }
 }
 async function vueChoisir(id) {
   try {
@@ -1547,6 +1582,7 @@ async function vueChoisir(id) {
 async function creerVue() {
   const v = S.vue;
   if (!v.tmdb) { toast('Choisis le film'); return; }
+  if (v.edit) return enregistrerModifVue();
   const inconnue = $('#vue-date').hidden, date = inconnue ? null : ($('#vue-date').value || isoJour(new Date()));
   const autres = [...document.querySelectorAll('input[name=vue-part]:checked')].map(i => i.value);
   try {
@@ -1762,7 +1798,7 @@ function renderSoiree(D) {
   }
   const PH = { propositions: phasePropositions, vote: phaseVote, resultat: phaseResultat, en_cours: phaseFilm, terminee: tir ? phaseReserve : phaseFilm, reserve: phaseReserve, annulee: () => '<p class="muted">Cette soirée a été annulée.</p>' };
   html += PH[s.etat](D);
-  if (s.cree_par === S.me.id || S.me.parent) html += '<div class="act-ic" style="margin-top:32px">' + (['propositions', 'vote', 'reserve', 'resultat'].includes(s.etat) && s.formule !== 'vue' ? '<button data-act="modifier-soiree" title="Modifier la soirée" aria-label="Modifier la soirée">' + ico('crayon') + '</button>' : (vue || s.etat === 'terminee') ? '<button data-act="date-soiree-vue" title="Changer la date" aria-label="Changer la date">' + ico('calendrier') + '</button>' : '') + '<button data-act="supprimer-soiree" title="Supprimer la soirée" aria-label="Supprimer la soirée">' + ico('corbeille') + '</button></div>';
+  if (s.cree_par === S.me.id || S.me.parent) html += '<div class="act-ic" style="margin-top:32px">' + (['propositions', 'vote', 'reserve', 'resultat'].includes(s.etat) && s.formule !== 'vue' ? '<button data-act="modifier-soiree" title="Modifier la soirée" aria-label="Modifier la soirée">' + ico('crayon') + '</button>' : vue ? '<button data-act="modifier-vue" title="Modifier la soirée" aria-label="Modifier la soirée">' + ico('crayon') + '</button>' : s.etat === 'terminee' ? '<button data-act="date-soiree-vue" title="Changer la date" aria-label="Changer la date">' + ico('calendrier') + '</button>' : '') + '<button data-act="supprimer-soiree" title="Supprimer la soirée" aria-label="Supprimer la soirée">' + ico('corbeille') + '</button></div>';
   app.innerHTML = html;
   if ($('#bul') && S.bulletin && S.bulletin.inline) drawBulletin();
 }
@@ -4405,6 +4441,7 @@ const ACT = {
   'push-test': async () => { try { await verifierAbonnementPush(); await DB.ins('notifications', [{ profil_id: S.me.id, type: 'soirees', titre: 'Essai réussi', corps: 'Les notifications de Soirée films arrivent bien sur ce téléphone.', url: null }]); toast('Envoyée : elle doit arriver d\'ici une à deux minutes'); } catch (e) { erreur(e); } },
   'notif-ouvrir': el => ouvrirLienNotif(el.dataset.u),
   // soirée vue ou terminée : corriger la date à laquelle on a vu le film
+  'modifier-vue': () => modifierVue(),
   'date-soiree-vue': () => { const s = S.D && S.D.s; if (!s) return; const d = s.date_film || isoJour(new Date(s.lancee_le || s.cree_le));
     openModal('<h2>Date de la soirée</h2><p class="small muted">Le jour où vous avez regardé le film.</p><input type="date" id="dsv" value="' + esc(d) + '" max="' + isoJour(new Date()) + '" style="width:100%;margin:10px 0">' +
       '<button class="btn red block" data-act="date-soiree-ok">Enregistrer</button>'); },
