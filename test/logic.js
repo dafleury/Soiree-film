@@ -9,7 +9,8 @@ const Logic = (() => {
 
   // Films pour lesquels un votant peut voter (jamais le sien)
   function eligibles(candidats, votantId) {
-    return candidats.filter(c => c.profil_id !== votantId);
+    // on ne vote pas pour son propre film, sauf s'il a été proposé par plusieurs personnes (c.co non vide)
+    return candidats.filter(c => c.profil_id !== votantId || (c.co && c.co.length > 0));
   }
 
   // Points à distribuer : 3, 2, 1 (moins s'il y a moins de films éligibles)
