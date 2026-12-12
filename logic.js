@@ -81,20 +81,22 @@ const Logic = (() => {
   }
 
   // Classement final : gagnant en tête, puis les autres selon leurs points du 1er tour
+  // Classement final : le gagnant d'abord, puis les films qui sont allés le plus loin (revotes),
+  // départagés par leurs points au dernier tour qu'ils ont joué, puis au premier tour.
+  // « points » = points au dernier tour joué par le film, « tour » = ce tour-là.
   function classementFinal(gagnantId, tours) {
-    const premierTour = tours[0] ? tours[0].totaux : {};
-    const ids = Object.keys(premierTour);
-    ids.sort((a, b) => {
-      if (a === gagnantId) return -1;
-      if (b === gagnantId) return 1;
-      return (premierTour[b] || 0) - (premierTour[a] || 0);
-    });
+    if (!tours.length) return [];
+    const ids = Object.keys(tours[0].totaux || {});
+    const info = id => { let k = 0; tours.forEach((t, i) => { if (t.totaux && id in t.totaux) k = i; });
+      return { k, pts: tours[k].totaux[id] || 0, tour: tours[k].tour || k + 1, pts1: tours[0].totaux[id] || 0 }; };
+    const I = Object.fromEntries(ids.map(id => [id, info(id)]));
+    ids.sort((a, b) => (a === gagnantId ? -1 : b === gagnantId ? 1 : 0) || I[b].k - I[a].k || I[b].pts - I[a].pts || I[b].pts1 - I[a].pts1);
     let rang = 0, prev = null;
     return ids.map((id, i) => {
-      const pts = premierTour[id] || 0;
+      const cle = I[id].k + '|' + I[id].pts;
       if (id === gagnantId) { rang = 1; prev = null; }
-      else if (pts !== prev) { rang = i + 1; prev = pts; }
-      return { id, points: pts, rang };
+      else if (cle !== prev) { rang = i + 1; prev = cle; }
+      return { id, points: I[id].pts, rang, tour: I[id].tour };
     });
   }
 

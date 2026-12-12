@@ -1300,7 +1300,8 @@ async function renderSoirees() {
         const quand = s.date_film ? fmtJourDate(s.date_film) : s.formule === 'vue' && !s.lancee_le ? 'Date inconnue' : fmtJour(s.lancee_le || s.cree_le);
         const avec = partsH.filter(p => p.soiree_id === s.id && p.statut !== 'refuse').map(p => p.profil_id);
         const qui = s.formule === 'vue' ? 'vu sans vote' : s.formule === 'tirage' ? 'cycle familial' : s.formule === 'dictature' ? 'imposé par ' + profil(s.gagnant_profil).nom : (s.titre ? s.titre + ' · ' : '') + 'proposé par ' + profil(s.gagnant_profil).nom;
-        return '<button class="hist" data-act="ouvrir-soiree" data-id="' + s.id + '">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre || (s.formule === 'tirage' ? 'Réserve de films' : 'Film')) + '</b><br>' +
+        const icoF = s.formule === 'vue' ? '' : '<span class="h-ico" title="Choisi avec l\'appli">' + ico(s.formule === 'tirage' ? 'cycle' : s.formule === 'dictature' ? 'couronne' : s.formule === 'trois_films' ? 'festival' : 'urne') + '</span>';
+        return '<button class="hist" data-act="ouvrir-soiree" data-id="' + s.id + '">' + poster(f.affiche, 'w92') + '<span><b>' + icoF + esc(f.titre || (s.formule === 'tirage' ? 'Réserve de films' : 'Film')) + '</b><br>' +
           '<span class="small muted">' + esc(quand) + ' · ' + esc(qui) + (m ? ' · ★ ' + m : '') + '</span><span class="avec">' + avec.map(id => av(profil(id))).join('') + '</span></span></button>';
       }).join('') + '</div>' : '<p class="muted">Aucune soirée pour l\'instant.</p>') + '</div>';
   } catch (e) { app.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
@@ -1893,13 +1894,17 @@ function phaseResultat(D) {
 function classementHtml(D) {
   const r = D.s.resultat || {};
   const tours = r.tours || [];
-  return '<div class="sec podium"><h3>Classement</h3><div class="stack">' + (r.final || []).map(c => {
+  // recalculé à partir des tours : chaque film avec ses points au dernier tour qu'il a joué (les anciens résultats en profitent aussi)
+  const g = (r.final && r.final[0] && r.final[0].id) || null;
+  const fin = tours.length && g ? Logic.classementFinal(g, tours) : (r.final || []);
+  const plusieurs = tours.length > 1;
+  return '<div class="sec podium"><h3>Classement</h3><div class="stack">' + fin.map(c => {
     const p = D.props.find(x => x.id === c.id);
     if (!p) return '';
-    const autres = tours.slice(1).filter(t => c.id in t.totaux).map(t => 'tour ' + t.tour + ' : ' + t.totaux[c.id] + ' pts').join(' · ');
+    const autres = plusieurs ? tours.filter(t => c.id in t.totaux && t.tour !== c.tour).map(t => 'tour ' + t.tour + ' : ' + t.totaux[c.id] + ' pts').join(' · ') : '';
     return candCard(p, '<span style="text-align:center"><span class="pts ' + (c.rang <= 3 ? 'p' + (4 - c.rang) : '') + '">' + c.points + '</span><span class="small muted">' + rangTxt(c.rang) + '</span></span>') +
       (autres ? '<div class="small muted" style="margin:-6px 0 0 86px">' + autres + '</div>' : '');
-  }).join('') + '</div><p class="small muted">Points du premier tour.</p></div>';
+  }).join('') + '</div><p class="small muted">' + (plusieurs ? 'Dans le rond, les points au dernier tour joué par chaque film.' : 'Points du vote.') + '</p></div>';
 }
 function notesHtml(D, tmdb) {
   const A = acteurs(D).filter(id => !D.notes.some(n => n.profil_id === id && n.tmdb_id === tmdb));
