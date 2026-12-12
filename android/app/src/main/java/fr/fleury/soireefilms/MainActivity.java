@@ -9,6 +9,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -44,6 +45,7 @@ public class MainActivity extends Activity {
         r.setUseWideViewPort(true);
         r.setUserAgentString(r.getUserAgentString() + " SoireeFilmsTV");
 
+        web.addJavascriptInterface(new Pont(), "SoireeTV");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
@@ -68,6 +70,34 @@ public class MainActivity extends Activity {
         });
         if (etat != null) web.restoreState(etat); else web.loadUrl(BuildConfig.ADRESSE);
         web.requestFocus();
+    }
+
+    /** Pont avec la page : lancer l'appli d'une plateforme (Netflix, Prime Video, Canal+…) installée sur le projecteur.
+     *  « paquets » = noms d'applis possibles séparés par des virgules ; « adresse » = lien vers le film ou sa recherche. */
+    private class Pont {
+        @JavascriptInterface
+        public boolean lancer(String paquets, String adresse) {
+            Uri u = adresse == null || adresse.isEmpty() ? null : Uri.parse(adresse);
+            for (String p : (paquets == null ? "" : paquets).split(",")) {
+                p = p.trim(); if (p.isEmpty()) continue;
+                if (u != null) {
+                    try { Intent i = new Intent(Intent.ACTION_VIEW, u); i.setPackage(p); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); return true; } catch (Exception e) { /* l'appli ne sait pas ouvrir ce lien */ }
+                }
+                Intent l = getPackageManager().getLeanbackLaunchIntentForPackage(p);
+                if (l == null) l = getPackageManager().getLaunchIntentForPackage(p);
+                if (l != null) { try { l.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(l); return true; } catch (Exception e) { /* suivante */ } }
+            }
+            if (u != null) { try { startActivity(new Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (Exception e) { /* rien */ } }
+            return false;
+        }
+        @JavascriptInterface
+        public boolean installee(String paquets) {
+            for (String p : (paquets == null ? "" : paquets).split(",")) {
+                p = p.trim(); if (p.isEmpty()) continue;
+                if (getPackageManager().getLeanbackLaunchIntentForPackage(p) != null || getPackageManager().getLaunchIntentForPackage(p) != null) return true;
+            }
+            return false;
+        }
     }
 
     private void quitterPleinEcran() {

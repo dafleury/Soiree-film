@@ -172,8 +172,24 @@ const RECHERCHE = [
   [/prime video/i, t => 'https://www.primevideo.com/search?phrase=' + enc(t)],
   [/^arte/i, t => 'https://www.arte.tv/fr/search/?q=' + enc(t)],
   [/disney/i, t => 'https://www.disneyplus.com/search?q=' + enc(t)],
-  [/apple tv/i, t => 'https://tv.apple.com/fr/search?term=' + enc(t)]
+  [/apple tv/i, t => 'https://tv.apple.com/fr/search?term=' + enc(t)],
+  // adresses de recherche non garanties (ces sites changent souvent) : à vérifier à l'usage
+  [/canal/i, t => 'https://www.canalplus.com/recherche/?query=' + enc(t)],
+  [/hbo|max/i, t => 'https://play.hbomax.com/search/result?q=' + enc(t)],
+  [/paramount/i, t => 'https://www.paramountplus.com/fr/search/?q=' + enc(t)]
 ];
+// Grand écran (appli du projecteur) : applis Android TV possibles pour chaque plateforme
+const PAQUETS_TV = [
+  [/netflix/i, 'com.netflix.ninja,com.netflix.mediaclient'],
+  [/prime video|amazon/i, 'com.amazon.amazonvideo.livingroom,com.amazon.avod.thirdpartyclient'],
+  [/canal|ciné\+|cine\+/i, 'com.canal.android.canal'],
+  [/hbo|max/i, 'com.wbd.stream,com.hbo.hbonow'],
+  [/paramount/i, 'com.cbs.ott,com.cbs.app'],
+  [/disney/i, 'com.disney.disneyplus'],
+  [/^arte/i, 'tv.arte.plus7'],
+  [/apple tv/i, 'com.apple.atve.androidtv.appletv']
+];
+const paquetsTV = n => (PAQUETS_TV.find(([re]) => re.test(n)) || [])[1] || '';
 function lienPlateforme(p, f) {
   for (const [re, fn] of RECHERCHE) if (re.test(p.n)) return fn(f.titre);
   return lienOffres(f);
@@ -1061,7 +1077,11 @@ async function ficheEcran(id, tv) {
     const an = String((tv ? f.debut : f.sortie) || '').slice(0, 4);
     const meta = [an, tv ? (f.nb_saisons ? f.nb_saisons + ' saison' + (f.nb_saisons > 1 ? 's' : '') : '') : f.duree ? Math.floor(f.duree / 60) + ' h ' + String(f.duree % 60).padStart(2, '0') : '', f.genres, f.certif && f.certif !== 'U' ? '-' + f.certif + ' ans' : ''].filter(Boolean).join(' · ');
     const vusP = new Set(); st.provs = st.provs.filter(p => { const n = canonPlat(p.n); if (vusP.has(n)) return false; vusP.add(n); return true; });
-    const ou = st.provs.length && st.rang < 3 ? '<div class="fe-ou">' + st.provs.slice(0, 3).map(p => logo(p) + '<span>' + esc(canonPlat(p.n)) + '</span>').join('') + '</div>' : '<div class="fe-ou muted">' + esc(st.label) + '</div>';
+    // dans l'appli du projecteur, chaque plateforme devient un bouton qui lance son appli (sur la recherche du film quand c'est possible)
+    const pont = window.SoireeTV && window.SoireeTV.lancer;
+    const ou = st.provs.length && st.rang < 3 ? '<div class="fe-ou">' + st.provs.slice(0, 3).map(p => { const pk = pont ? paquetsTV(p.n) : '';
+      return pk ? '<button class="tv-tile fe-plat" data-act="tv-lancer" data-p="' + esc(pk) + '" data-u="' + esc(lienPlateforme(p, f)) + '">' + logo(p) + '<span>Regarder sur ' + esc(canonPlat(p.n)) + '</span></button>'
+        : logo(p) + '<span>' + esc(canonPlat(p.n)) + '</span>'; }).join('') + '</div>' : '<div class="fe-ou muted">' + esc(st.label) + '</div>';
     const resume = String(f.resume || '');
     const car = carrouselEtat();
     // grandes flèches cliquables de part et d'autre (la télécommande utilise gauche / droite)
@@ -4445,6 +4465,7 @@ const ACT = {
   'fe-nav': el => carrouselAller(+el.dataset.k),
   'fe-ba': el => { const f = el.dataset.tv ? S.series[+el.dataset.id] : S.films[+el.dataset.id]; if (f) lancerBA([f]); },
   'ba-lancer': () => { const D = S.ecranD; const l = (D.s.etat === 'propositions' ? D.props : candidatsDe(D)).map(p => S.films[p.tmdb_id]).filter(Boolean); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } lancerBA(l); },
+  'tv-lancer': el => { try { if (!window.SoireeTV.lancer(el.dataset.p, el.dataset.u)) toast('Appli introuvable sur le projecteur'); } catch (e) { toast('Impossible de lancer l\'appli'); } },
   'tv-depouiller': () => { const D = S.ecranD; if (D) depouiller(D.s.id, true); },
   'rev-rejouer': () => { S.revRejouer = true; S.ecranSig = ''; ecranMaj(); },
   notifs: () => modalNotifs(),
