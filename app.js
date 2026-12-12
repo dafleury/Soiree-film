@@ -1762,7 +1762,7 @@ function renderSoiree(D) {
   }
   const PH = { propositions: phasePropositions, vote: phaseVote, resultat: phaseResultat, en_cours: phaseFilm, terminee: tir ? phaseReserve : phaseFilm, reserve: phaseReserve, annulee: () => '<p class="muted">Cette soirée a été annulée.</p>' };
   html += PH[s.etat](D);
-  if (s.cree_par === S.me.id || S.me.parent) html += '<div class="act-ic" style="margin-top:32px">' + (['propositions', 'vote', 'reserve', 'resultat'].includes(s.etat) && s.formule !== 'vue' ? '<button data-act="modifier-soiree" title="Modifier la soirée" aria-label="Modifier la soirée">' + ico('crayon') + '</button>' : '') + '<button data-act="supprimer-soiree" title="Supprimer la soirée" aria-label="Supprimer la soirée">' + ico('corbeille') + '</button></div>';
+  if (s.cree_par === S.me.id || S.me.parent) html += '<div class="act-ic" style="margin-top:32px">' + (['propositions', 'vote', 'reserve', 'resultat'].includes(s.etat) && s.formule !== 'vue' ? '<button data-act="modifier-soiree" title="Modifier la soirée" aria-label="Modifier la soirée">' + ico('crayon') + '</button>' : (vue || s.etat === 'terminee') ? '<button data-act="date-soiree-vue" title="Changer la date" aria-label="Changer la date">' + ico('calendrier') + '</button>' : '') + '<button data-act="supprimer-soiree" title="Supprimer la soirée" aria-label="Supprimer la soirée">' + ico('corbeille') + '</button></div>';
   app.innerHTML = html;
   if ($('#bul') && S.bulletin && S.bulletin.inline) drawBulletin();
 }
@@ -4404,6 +4404,11 @@ const ACT = {
   // essai : réabonne ce téléphone puis met une notification dans la file (le robot l'envoie dans la minute)
   'push-test': async () => { try { await verifierAbonnementPush(); await DB.ins('notifications', [{ profil_id: S.me.id, type: 'soirees', titre: 'Essai réussi', corps: 'Les notifications de Soirée films arrivent bien sur ce téléphone.', url: null }]); toast('Envoyée : elle doit arriver d\'ici une à deux minutes'); } catch (e) { erreur(e); } },
   'notif-ouvrir': el => ouvrirLienNotif(el.dataset.u),
+  // soirée vue ou terminée : corriger la date à laquelle on a vu le film
+  'date-soiree-vue': () => { const s = S.D && S.D.s; if (!s) return; const d = s.date_film || isoJour(new Date(s.lancee_le || s.cree_le));
+    openModal('<h2>Date de la soirée</h2><p class="small muted">Le jour où vous avez regardé le film.</p><input type="date" id="dsv" value="' + esc(d) + '" max="' + isoJour(new Date()) + '" style="width:100%;margin:10px 0">' +
+      '<button class="btn red block" data-act="date-soiree-ok">Enregistrer</button>'); },
+  'date-soiree-ok': async () => { const v = $('#dsv') && $('#dsv').value; if (!v) return; try { await DB.upd('soirees', 'id=eq.' + S.D.s.id, { date_film: v }); closeModal(); toast('Date corrigée'); majSoiree(true); } catch (e) { erreur(e); } },
   'ba-gagnant': () => lancerBA([S.films[S.ecranD.s.gagnant_tmdb]]),
   'ba-suiv': () => baAller(1),
   'ba-prec': () => baAller(-1),
