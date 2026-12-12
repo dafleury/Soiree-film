@@ -1574,7 +1574,7 @@ async function modalConfirmerTout() {
       esc(profil((s.resultat && s.resultat.vu_par) || s.cree_par).nom) + (s.date_film || s.lancee_le ? ' · ' + esc(fmtJourDate(s.date_film || s.lancee_le)) : '') + '</span>' +
       '<div class="stars cf-s">' + [1, 2, 3, 4, 5].map(i => '<button class="' + (n >= i ? 'on' : '') + '" data-act="cf-etoile" data-id="' + s.id + '" data-k="' + i + '">★</button>').join('') + '</div></div>' +
       '<div class="cf-b"><button class="btn red" data-act="cf-oui" data-id="' + s.id + '" aria-label="J\'y étais">✓</button><button class="btn ghost" data-act="cf-non" data-id="' + s.id + '" aria-label="Pas moi">✕</button></div></div>'; };
-  const html = '<h2>' + (l.length > 1 ? l.length + ' soirées à confirmer' : 'Soirée à confirmer') + '</h2><p class="small muted">On dit que vous avez regardé ces films ensemble. ✓ j\'y étais (avec ta note si tu veux), ✕ ce n\'était pas moi.</p>' +
+  const html = '<h2>' + (l.length > 1 ? l.length + ' soirées à confirmer' : 'Soirée à confirmer') + '</h2>' +
     '<div class="stack" style="margin-top:10px">' + l.map(ligne).join('') + '</div>' +
     (l.length > 1 ? '<button class="btn red block" style="margin-top:14px" data-act="cf-tout">Tout valider</button>' : '');
   if (S.modalOpen && document.querySelector('#modal .cf-l')) setSheet(html); else openModal(html);
@@ -3518,7 +3518,14 @@ async function renderAccueil() {
     const mesGroupes = groupes.filter(g => (g.membres || []).includes(S.me.id) && g.series && !['Ended', 'Canceled'].includes(g.series.statut) &&
       !['vu', 'abandon'].includes(((S.etatS || {})[g.tmdb_id] || {}).statut));
     mesGroupes.forEach(g => { S.series[g.tmdb_id] = g.series; });
-    const dispoListe = tourner(envies.filter(r => dispo(S.films[r.tmdb_id])), new Set(envFam.map(x => x.tmdb_id))).slice(0, 10);
+    // les nouveautés d'abord : séries avec un épisode sorti ces 10 derniers jours (le plus récent en tête)…
+    const nouvEp = g => { const d = (g.series || {}).dernier_ep, auj = isoJour(new Date()); return d && d.date && d.date <= auj && new Date(d.date) > Date.now() - 10 * 864e5 ? d.date : ''; };
+    mesGroupes.sort((a, b) => nouvEp(b).localeCompare(nouvEp(a)));
+    // … et, dans mes envies dispo, les films devenus disponibles ces 7 derniers jours avant le tirage du jour
+    const recents = {}; histo0.filter(h => new Date(h.date) > Date.now() - 7 * 864e5).forEach(h => { if (!recents[h.tmdb_id] || h.date > recents[h.tmdb_id]) recents[h.tmdb_id] = h.date; });
+    const dispos = envies.filter(r => dispo(S.films[r.tmdb_id]));
+    const dispoListe = dispos.filter(r => recents[r.tmdb_id]).sort((a, b) => recents[b.tmdb_id].localeCompare(recents[a.tmdb_id]))
+      .concat(tourner(dispos.filter(r => !recents[r.tmdb_id]), new Set(envFam.map(x => x.tmdb_id)))).slice(0, 10);
     app.innerHTML = '<h1 class="seance">La séance de <span>' + esc(S.me.nom.replace(/_test$/, '')) + '</span></h1>' +
       (enCours.some(x => x.soirees && ACTIFS.includes(x.soirees.etat) && (TEST || !x.soirees.test)) ? '' :
         '<button class="organise" data-act="nouvelle-soiree"><i class="o1"></i><i class="o2">' + ico('popcorn') + '</i><i class="o3">' + ico('ajout') + '</i><b>Organise la prochaine soirée</b><i class="strip"></i></button>') +
