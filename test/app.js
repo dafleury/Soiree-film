@@ -1348,7 +1348,7 @@ async function modalNouvelleSoiree(filmInitial) {
     '<div id="invites" class="who" style="margin-top:8px"></div>' +
     '<details class="opts"><summary>Options</summary>' +
     '<input type="text" id="ns-theme" placeholder="Thème" maxlength="60" style="margin-top:10px">' +
-    (S.selections.length ? '<select id="ns-sel" style="margin-top:8px"><option value="">Sélection imposée : aucune</option>' + S.selections.map(s => '<option value="' + s.id + '">' + esc(s.nom) + '</option>').join('') + '</select>' : '') +
+    (S.selections.length ? '<select id="ns-sel" style="margin-top:8px"><option value="">Films à piocher : tous</option>' + S.selections.map(s => '<option value="' + s.id + '">Sélection : ' + esc(s.nom) + '</option>').join('') + '</select>' : '') +
     '<div class="bareme-ch" id="bareme-zone"><span class="small">Vote</span><label><input type="radio" name="bareme" value="2" checked> 2 · 1</label><label><input type="radio" name="bareme" value="3"> 3 · 2 · 1</label></div>' +
     '<label class="incog" id="secret-zone"><input type="checkbox" id="ns-secret"><b>Soirée incognito</b><span>On découvre les films au moment du vote</span></label>' +
     '<div id="vote-zone" hidden><input type="radio" name="mode" value="telephones" checked><input type="radio" name="revel" value="organisateur" checked></div></details>' +
@@ -1494,8 +1494,7 @@ async function creerSoiree() {
       await DB.ins('propositions', [{ soiree_id: s.id, profil_id: S.me.id, tmdb_id: S.filmInitial }]);
     }
     S.filmInitial = null;
-    closeModal();
-    openSoiree(s.id);
+    apresCreation(s, Object.values(ids), dict ? ft : null);
   } catch (e) { erreur(e); }
 }
 // « On l'a vu » : la soirée est complétée avec ses éléments prévus, les autres confirment et notent
@@ -1791,10 +1790,21 @@ function candCard(p, extra = '', act = 'film', data = '') {
     '<span><b>' + esc(f.titre || '…') + '</b><br><span class="small muted">' + [annee(f), duree(f.duree)].filter(Boolean).join(' · ') +
     '</span><span class="badges">' + av(profil(p.profil_id)) + '<span class="small">' + esc(profil(p.profil_id).nom) + '</span>' + badgeStatut(f) + '</span></span>' + extra + '</button>';
 }
-function lienInvitation(s) {
+function texteInvitation(s, filmImpose) {
   const url = location.origin + location.pathname + '?s=' + s.id;
-  const txt = '🎬 Soirée films' + (s.date_prevue ? ' ' + fmtQuand(s.date_prevue) : '') + (s.theme ? ' (thème : ' + s.theme + ')' : '') + ' ! Viens proposer ton film et voter : ' + url;
-  return 'https://wa.me/?text=' + enc(txt);
+  const debut = '🎬 Soirée films' + (s.date_prevue ? ' ' + fmtQuand(s.date_prevue) : '') + (s.theme ? ' (thème : ' + s.theme + ')' : '');
+  return filmImpose ? debut + ' : ce sera ' + filmImpose + ' ! ' + url : debut + ' ! Viens proposer ton film et voter : ' + url;
+}
+function lienInvitation(s) { return 'https://wa.me/?text=' + enc(texteInvitation(s)); }
+// Juste après la création : proposer de prévenir sur WhatsApp (le groupe, ou chacun si son numéro est associé sur ce téléphone)
+function apresCreation(s, ids, filmImpose) {
+  const txt = enc(texteInvitation(s, filmImpose)), C = waContacts();
+  const perso = ids.filter(id => id !== S.me.id && C[id] && !profil(id).invite);
+  S.apresFermeture = () => openSoiree(s.id);
+  setSheet('<h2>Soirée créée</h2><div class="stack" style="margin-top:12px">' +
+    '<a class="btn red block" target="_blank" rel="noopener" href="https://wa.me/?text=' + txt + '">Partager sur WhatsApp</a>' +
+    perso.map(id => '<a class="btn ghost block" target="_blank" rel="noopener" href="https://wa.me/' + C[id] + '?text=' + txt + '">WhatsApp à ' + esc(profil(id).nom) + '</a>').join('') +
+    '<button class="btn ghost block" data-act="voir-soiree">Voir la soirée</button></div>');
 }
 function renderSoiree(D) {
   const s = D.s;
@@ -4314,6 +4324,7 @@ const ACT = {
   'ajout-invite': () => { const i = $('#inv'); const n = i.value.trim(); if (!n) return; S.nouvelle.invites.push(n); i.value = ''; majProposeur(); },
   'suppr-invite': el => { S.nouvelle.invites.splice(+el.dataset.k, 1); majProposeur(); },
   'creer-soiree': creerSoiree,
+  'voir-soiree': () => closeModal(),
   'soiree-vue': modalSoireeVue,
   'vue-choisir': el => vueChoisir(el.dataset.id),
   'vue-jour': el => { const d = $('#vue-date'); d.hidden = el.dataset.k === 'jsp'; d.value = el.dataset.k === 'jsp' ? '' : isoJour(new Date(Date.now() - (el.dataset.k === 'hier' ? 864e5 : 0))); document.querySelectorAll('[data-act="vue-jour"]').forEach(b => b.classList.toggle('on', b === el)); },
