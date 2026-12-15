@@ -172,8 +172,24 @@ const RECHERCHE = [
   [/prime video/i, t => 'https://www.primevideo.com/search?phrase=' + enc(t)],
   [/^arte/i, t => 'https://www.arte.tv/fr/search/?q=' + enc(t)],
   [/disney/i, t => 'https://www.disneyplus.com/search?q=' + enc(t)],
-  [/apple tv/i, t => 'https://tv.apple.com/fr/search?term=' + enc(t)]
+  [/apple tv/i, t => 'https://tv.apple.com/fr/search?term=' + enc(t)],
+  // adresses de recherche non garanties (ces sites changent souvent) : à vérifier à l'usage
+  [/canal/i, t => 'https://www.canalplus.com/recherche/?query=' + enc(t)],
+  [/hbo|max/i, t => 'https://play.hbomax.com/search/result?q=' + enc(t)],
+  [/paramount/i, t => 'https://www.paramountplus.com/fr/search/?q=' + enc(t)]
 ];
+// Grand écran (appli du projecteur) : applis Android TV possibles pour chaque plateforme
+const PAQUETS_TV = [
+  [/netflix/i, 'com.netflix.ninja,com.netflix.mediaclient'],
+  [/prime video|amazon/i, 'com.amazon.amazonvideo.livingroom,com.amazon.avod.thirdpartyclient'],
+  [/canal|ciné\+|cine\+/i, 'com.canal.android.canal'],
+  [/hbo|max/i, 'com.wbd.stream,com.hbo.hbonow'],
+  [/paramount/i, 'com.cbs.ott,com.cbs.app'],
+  [/disney/i, 'com.disney.disneyplus'],
+  [/^arte/i, 'tv.arte.plus7'],
+  [/apple tv/i, 'com.apple.atve.androidtv.appletv']
+];
+const paquetsTV = n => (PAQUETS_TV.find(([re]) => re.test(n)) || [])[1] || '';
 function lienPlateforme(p, f) {
   for (const [re, fn] of RECHERCHE) if (re.test(p.n)) return fn(f.titre);
   return lienOffres(f);
@@ -534,7 +550,9 @@ const switchListe = () => cinematheque() + '<div class="crit-type type-l">' + [[
   '<div class="filters chips">' + FILTRES_L.filter(([k]) => !(S.typeL === 'films' && (k === 'encours' || k === 'episodes'))).map(([k, l]) => '<button class="' + (S.vueListe === 'liste' && S.filtreL === k ? 'on' : '') + '" data-act="filtre-l" data-k="' + k + '">' + l + '</button>').join('') +
   '<button class="' + (S.vueListe === 'recos' ? 'on' : '') + '" data-act="vue-liste" data-k="recos">' + ico('pouce') + ' Pour toi</button>' +
   '<button class="' + (S.vueListe === 'selections' ? 'on' : '') + '" data-act="vue-liste" data-k="selections">Sélections</button>' +
-  '<button class="' + (S.vueListe === 'artistes' ? 'on' : '') + '" data-act="vue-liste" data-k="artistes">Artistes</button></div>';
+  '<button class="' + (S.vueListe === 'artistes' ? 'on' : '') + '" data-act="vue-liste" data-k="artistes">Artistes</button></div>' +
+  // durée : seulement pour les films (les séries n'ont pas de durée fiable)
+  (S.typeL === 'films' && S.vueListe === 'liste' ? '<div class="filters chips-f duree-l">' + [[90, '≤ 1 h 30'], [105, '≤ 1 h 45'], [120, '≤ 2 h']].map(([k, l]) => '<button class="' + (S.dureeL === k ? 'on' : '') + '" data-act="duree-l" data-k="' + k + '">' + l + '</button>').join('') + '</div>' : '');
 
 async function renderListe() {
   if (S.vueListe === 'selections') return renderSelections();
@@ -567,7 +585,8 @@ function drawListe() {
   };
   const q = norm(S.lq || '');
   const typ = S.typeL === 'films' ? F.films : S.typeL === 'series' ? F.series : F.tout;
-  const l = items.filter(typ).filter(F[S.filtreL] || F.tout).filter(x => !q || norm(x.f.titre).includes(q));
+  const dMax = S.typeL === 'films' && S.dureeL ? S.dureeL : 0;
+  const l = items.filter(typ).filter(F[S.filtreL] || F.tout).filter(x => !q || norm(x.f.titre).includes(q)).filter(x => !dMax || (x.f.duree && x.f.duree <= dMax));
   if ($('#lgrid') && $('#lq')) { $('#lgrid').innerHTML = grilleListe(l, items.length); return; }
   app.innerHTML = switchListe() + '<input type="search" id="lq" class="lq" placeholder="Chercher dans ma cinémathèque" value="' + esc(S.lq || '') + '" autocomplete="off"><div id="lgrid">' + grilleListe(l, items.length) + '</div>';
   $('#lq').addEventListener('input', e => { S.lq = e.target.value; drawListe(); });
@@ -1061,7 +1080,11 @@ async function ficheEcran(id, tv) {
     const an = String((tv ? f.debut : f.sortie) || '').slice(0, 4);
     const meta = [an, tv ? (f.nb_saisons ? f.nb_saisons + ' saison' + (f.nb_saisons > 1 ? 's' : '') : '') : f.duree ? Math.floor(f.duree / 60) + ' h ' + String(f.duree % 60).padStart(2, '0') : '', f.genres, f.certif && f.certif !== 'U' ? '-' + f.certif + ' ans' : ''].filter(Boolean).join(' · ');
     const vusP = new Set(); st.provs = st.provs.filter(p => { const n = canonPlat(p.n); if (vusP.has(n)) return false; vusP.add(n); return true; });
-    const ou = st.provs.length && st.rang < 3 ? '<div class="fe-ou">' + st.provs.slice(0, 3).map(p => logo(p) + '<span>' + esc(canonPlat(p.n)) + '</span>').join('') + '</div>' : '<div class="fe-ou muted">' + esc(st.label) + '</div>';
+    // dans l'appli du projecteur, chaque plateforme devient un bouton qui lance son appli (sur la recherche du film quand c'est possible)
+    const pont = window.SoireeTV && window.SoireeTV.lancer;
+    const ou = st.provs.length && st.rang < 3 ? '<div class="fe-ou">' + st.provs.slice(0, 3).map(p => { const pk = pont ? paquetsTV(p.n) : '';
+      return pk ? '<button class="tv-tile fe-plat" data-act="tv-lancer" data-p="' + esc(pk) + '" data-u="' + esc(lienPlateforme(p, f)) + '">' + logo(p) + '<span>Regarder sur ' + esc(canonPlat(p.n)) + '</span></button>'
+        : logo(p) + '<span>' + esc(canonPlat(p.n)) + '</span>'; }).join('') + '</div>' : '<div class="fe-ou muted">' + esc(st.label) + '</div>';
     const resume = String(f.resume || '');
     const car = carrouselEtat();
     // grandes flèches cliquables de part et d'autre (la télécommande utilise gauche / droite)
@@ -1328,7 +1351,7 @@ async function modalNouvelleSoiree(filmInitial) {
     '<div id="invites" class="who" style="margin-top:8px"></div>' +
     '<details class="opts"><summary>Options</summary>' +
     '<input type="text" id="ns-theme" placeholder="Thème" maxlength="60" style="margin-top:10px">' +
-    (S.selections.length ? '<select id="ns-sel" style="margin-top:8px"><option value="">Sélection imposée : aucune</option>' + S.selections.map(s => '<option value="' + s.id + '">' + esc(s.nom) + '</option>').join('') + '</select>' : '') +
+    (S.selections.length ? '<select id="ns-sel" style="margin-top:8px"><option value="">Films à piocher : tous</option>' + S.selections.map(s => '<option value="' + s.id + '">Sélection : ' + esc(s.nom) + '</option>').join('') + '</select>' : '') +
     '<div class="bareme-ch" id="bareme-zone"><span class="small">Vote</span><label><input type="radio" name="bareme" value="2" checked> 2 · 1</label><label><input type="radio" name="bareme" value="3"> 3 · 2 · 1</label></div>' +
     '<label class="incog" id="secret-zone"><input type="checkbox" id="ns-secret"><b>Soirée incognito</b><span>On découvre les films au moment du vote</span></label>' +
     '<div id="vote-zone" hidden><input type="radio" name="mode" value="telephones" checked><input type="radio" name="revel" value="organisateur" checked></div></details>' +
@@ -1474,8 +1497,7 @@ async function creerSoiree() {
       await DB.ins('propositions', [{ soiree_id: s.id, profil_id: S.me.id, tmdb_id: S.filmInitial }]);
     }
     S.filmInitial = null;
-    closeModal();
-    openSoiree(s.id);
+    apresCreation(s, Object.values(ids), dict ? ft : null);
   } catch (e) { erreur(e); }
 }
 // « On l'a vu » : la soirée est complétée avec ses éléments prévus, les autres confirment et notent
@@ -1719,7 +1741,7 @@ async function autoAvance(D) {
     return;
   }
   try {
-    const patch = s.formule === 'tirage' ? { etat: 'reserve' } : { etat: 'vote', tour: 1, candidats: D.props.map(p => p.id) };
+    const patch = s.formule === 'tirage' ? { etat: 'reserve' } : { etat: 'vote', tour: 1, candidats: propsUniques(D.props).map(p => p.id) };
     const r = await DB.upd('soirees', 'id=eq.' + s.id + '&etat=eq.propositions', patch);
     if (r && r.length) {
       if (s.formule === 'tirage') await notifier(D.parts, 'La réserve est complète', 'Tous les films sont dans la réserve. Place au premier tirage !', lienSoiree(s.id));
@@ -1738,7 +1760,7 @@ async function ouvrirVote(D) {
   const s = D.s;
   if (D.props.length < 2) { toast('Il faut au moins deux films'); return; }
   try {
-    const r = await DB.upd('soirees', 'id=eq.' + s.id + '&etat=eq.propositions', { etat: 'vote', tour: 1, candidats: D.props.map(p => p.id), devoile: true });
+    const r = await DB.upd('soirees', 'id=eq.' + s.id + '&etat=eq.propositions', { etat: 'vote', tour: 1, candidats: propsUniques(D.props).map(p => p.id), devoile: true });
     if (r && r.length) await notifier(Logic.votants(s, D.parts), 'À toi de voter !', 'Les films sont dévoilés : vote sur ton téléphone.', lienSoiree(s.id));
     S.ecranSig = null; PARAMS.get('tv') ? ecranSoiree(s.id) : majSoiree(true);
   } catch (e) { erreur(e); }
@@ -1771,10 +1793,21 @@ function candCard(p, extra = '', act = 'film', data = '') {
     '<span><b>' + esc(f.titre || '…') + '</b><br><span class="small muted">' + [annee(f), duree(f.duree)].filter(Boolean).join(' · ') +
     '</span><span class="badges">' + av(profil(p.profil_id)) + '<span class="small">' + esc(profil(p.profil_id).nom) + '</span>' + badgeStatut(f) + '</span></span>' + extra + '</button>';
 }
-function lienInvitation(s) {
+function texteInvitation(s, filmImpose) {
   const url = location.origin + location.pathname + '?s=' + s.id;
-  const txt = '🎬 Soirée films' + (s.date_prevue ? ' ' + fmtQuand(s.date_prevue) : '') + (s.theme ? ' (thème : ' + s.theme + ')' : '') + ' ! Viens proposer ton film et voter : ' + url;
-  return 'https://wa.me/?text=' + enc(txt);
+  const debut = '🎬 Soirée films' + (s.date_prevue ? ' ' + fmtQuand(s.date_prevue) : '') + (s.theme ? ' (thème : ' + s.theme + ')' : '');
+  return filmImpose ? debut + ' : ce sera ' + filmImpose + ' ! ' + url : debut + ' ! Viens proposer ton film et voter : ' + url;
+}
+function lienInvitation(s) { return 'https://wa.me/?text=' + enc(texteInvitation(s)); }
+// Juste après la création : proposer de prévenir sur WhatsApp (le groupe, ou chacun si son numéro est associé sur ce téléphone)
+function apresCreation(s, ids, filmImpose) {
+  const txt = enc(texteInvitation(s, filmImpose)), C = waContacts();
+  const perso = ids.filter(id => id !== S.me.id && C[id] && !profil(id).invite);
+  S.apresFermeture = () => openSoiree(s.id);
+  setSheet('<h2>Soirée créée</h2><div class="stack" style="margin-top:12px">' +
+    '<a class="btn red block" target="_blank" rel="noopener" href="https://wa.me/?text=' + txt + '">Partager sur WhatsApp</a>' +
+    perso.map(id => '<a class="btn ghost block" target="_blank" rel="noopener" href="https://wa.me/' + C[id] + '?text=' + txt + '">WhatsApp à ' + esc(profil(id).nom) + '</a>').join('') +
+    '<button class="btn ghost block" data-act="voir-soiree">Voir la soirée</button></div>');
 }
 function renderSoiree(D) {
   const s = D.s;
@@ -1825,7 +1858,13 @@ function phasePropositions(D) {
   }
   return html;
 }
-function candidatsDe(D) { return D.s.candidats.map(id => D.props.find(p => p.id === id)).filter(Boolean); }
+// Un même film proposé par plusieurs personnes ne compte qu'une fois au vote (la première proposition le représente) ;
+// « co » liste les autres proposeurs : dans ce cas seulement, on peut voter pour un film qu'on a proposé
+const propsUniques = props => props.filter((p, i) => props.findIndex(q => q.tmdb_id === p.tmdb_id) === i);
+const coProposeurs = (D, p) => D.props.filter(q => q.tmdb_id === p.tmdb_id && q.id !== p.id).map(q => q.profil_id);
+const nomsProposeurs = (D, tmdb, premier) => [premier].concat(D.props.filter(q => q.tmdb_id === tmdb && q.profil_id !== premier).map(q => q.profil_id)).filter(Boolean)
+  .map(id => profil(id).nom.replace(/_test$/, '')).join(' et ');
+function candidatsDe(D) { return D.s.candidats.map(id => D.props.find(p => p.id === id)).filter(Boolean).map(p => ({ ...p, co: coProposeurs(D, p) })); }
 // Bloc d'invitation pour ceux qui n'ont pas créé la soirée : qui invite, quand, et le principe en une phrase
 function invitation(s, orga, vue, tir, dict) {
   if (vue || !orga || s.cree_par === S.me.id || !['propositions', 'vote', 'reserve', 'resultat'].includes(s.etat)) return '';
@@ -1879,7 +1918,7 @@ function phaseResultat(D) {
   const s = D.s, r = s.resultat || {};
   const f = S.films[s.gagnant_tmdb] || {};
   let html = '<div class="winner">' + poster(f.affiche, 'w342') + '<div><div class="small" style="font-weight:600;letter-spacing:2px;text-transform:uppercase">Le film du soir</div>' +
-    '<h2 style="margin-top:6px">' + esc(f.titre) + '</h2><div class="small">' + (r.impose ? 'imposé par ' : 'proposé par ') + esc(profil(s.gagnant_profil).nom) + '</div>' +
+    '<h2 style="margin-top:6px">' + esc(f.titre) + '</h2><div class="small">' + (r.impose ? 'imposé par ' : 'proposé par ') + esc(nomsProposeurs(D, s.gagnant_tmdb, s.gagnant_profil)) + '</div>' +
     (departageTxt(r) ? '<div class="small">' + departageTxt(r) + '</div>' : '') +
     (f.video ? '<button class="btn" style="margin-top:10px;background:var(--bg)" data-act="film" data-id="' + f.tmdb_id + '">Fiche et bande-annonce</button>' : '') + '</div></div>';
   const moi = D.parts.includes(S.me.id) || s.mode_vote === 'appareil';
@@ -1925,7 +1964,7 @@ function phaseFilm(D) {
   const vue = s.formule === 'vue';
   let html = '<div class="hero" style="margin-top:8px">' + poster(f.affiche, 'w342') + '<div><h2>' + esc(f.titre) + '</h2>' +
     (vue ? '<div class="small muted">vu avec ' + esc(noms(Object.keys(D.statuts).filter(id => D.statuts[id] !== 'refuse'))) + '</div>'
-      : '<div class="small muted">proposé par ' + esc(profil(s.gagnant_profil).nom) + '</div>' +
+      : '<div class="small muted">proposé par ' + esc(nomsProposeurs(D, s.gagnant_tmdb, s.gagnant_profil)) + '</div>' +
         (s.lancee_le ? '<p class="small">Lancé à ' + fmtHeure(s.lancee_le) + (s.fin_prevue ? ', fin prévue vers ' + fmtHeure(s.fin_prevue) : '') + '</p>' : '')) +
     (moy ? '<div style="font-size:22px;color:var(--red);font-weight:800">★ ' + moy + '<span class="small muted"> / 5</span></div>' : '') + '</div></div>';
   html += notesHtml(D, s.gagnant_tmdb);
@@ -2008,7 +2047,7 @@ function tuileProp(f, pid, avs) {
 }
 function drawPropositions() {
   const P = S.prop, pid = P.pid, el = $('#prangs'); if (!el) return;
-  const deja = new Set(((S.D && S.D.props) || []).map(x => x.tmdb_id));
+  const deja = new Set(((S.D && S.D.props) || []).filter(x => x.profil_id === pid).map(x => x.tmdb_id));
   const ok = f => f && !deja.has(f.tmdb_id) && filtreProp(f);
   const tri = (a, b) => statut(a).rang - statut(b).rang;
   const rang = (t, l) => l.length ? '<div class="sec"><h3>' + t + '</h3><div class="rangee">' + l.join('') + '</div></div>' : '';
@@ -2038,7 +2077,7 @@ async function rechercheProp(q, pid) {
     const sources = (rp.results || []).filter(x => ['Acting', 'Directing'].includes(x.known_for_department)).slice(0, 4).map(x => ['person', x.id, x.name, x.known_for_department === 'Directing' ? 'réalisation' : 'acteur·rice'])
       .concat((rc.results || []).filter(x => x.logo_path).slice(0, 3).map(x => ['company', x.id, x.name, 'studio']));
     const html2 = sources.length ? '<div class="sec"><h3>Artistes et studios</h3><div class="filters prop-src">' + sources.map(([k, id, nom, t]) => '<button data-act="prop-source" data-k="' + k + '" data-id="' + id + '" data-n="' + esc(nom) + '" data-p="' + esc(pid) + '">' + esc(nom) + ' <span class="small muted">· ' + t + '</span></button>').join('') + '</div></div>' : '';
-    const deja = new Set(((S.D && S.D.props) || []).map(p => p.tmdb_id));
+    const deja = new Set(((S.D && S.D.props) || []).filter(p => p.profil_id === pid).map(p => p.tmdb_id));
     const cands = (r.results || []).filter(m => !par[m.id] && !deja.has(m.id)).slice(0, 10);
     await Promise.all(cands.map(async m => { try { const w = await TMDB('/movie/' + m.id + '/watch/providers'); m.st = statut({ offres: compactOffres(w.results && w.results.FR), sortie: m.release_date }); } catch (e) { m.st = { code: 'indispo' }; } }));
     if ($('#pq').value !== q) return;
@@ -2069,7 +2108,7 @@ async function propSource(k, id, nom, pid) {
       const pages = await Promise.all([1, 2].map(pg => TMDB('/discover/movie', { sort_by: 'popularity.desc', 'vote_count.gte': 20, with_companies: id, page: pg }).catch(() => ({}))));
       l = dedupe(pages.flatMap(r => r.results || []));
     }
-    const deja = new Set(((S.D && S.D.props) || []).map(p => p.tmdb_id)), auj = new Date().toISOString().slice(0, 10);
+    const deja = new Set(((S.D && S.D.props) || []).filter(p => p.profil_id === pid).map(p => p.tmdb_id)), auj = new Date().toISOString().slice(0, 10);
     l = l.filter(m => !deja.has(m.id) && (m.release_date || '') <= auj).sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0)).slice(0, 40);
     await Promise.all(l.map(async m => { try { m.st = statut({ offres: await offresFilm(m.id), sortie: m.release_date }); } catch (e) { m.st = { code: 'indispo' }; } }));
     if (!$('#pres') || S.propSrc !== k + id) return;
@@ -2092,7 +2131,7 @@ async function changerPendantVote(D, tmdbId, pid) {
 async function choisirProp(tmdbId, pid, Dx) {
   const D = Dx || S.D, s = D.s;
   tmdbId = +tmdbId;
-  if (D.props.some(p => p.tmdb_id === tmdbId && p.profil_id !== pid)) { toast('Ce film est déjà proposé'); return; }
+  if (s.formule === 'trois_films' && D.props.some(p => p.tmdb_id === tmdbId && p.profil_id === pid)) { toast('Tu as déjà choisi ce film'); return; }
   try {
     const fv = await getFilm(tmdbId, true);
     if (!regardable(fv)) { toast('Pas disponible en VOD'); return; }
@@ -2835,7 +2874,16 @@ async function critPlus(debut) {
       if (R.filtre && debut) { const n = Math.min(Math.max(...R.total), maxP) * 20; el.innerHTML = '<div class="loader">Je passe en revue ' + Math.min(R.page * 20, n) + ' films sur ' + n + '… ' + (R.liste.length + rep.reduce((t, r) => t + (r.results || []).length, 0)) + ' primés trouvés</div>'; }
       const deja = new Set(R.liste.map(m => m.id));
       if (R.tv) rep.forEach(r => { r.results = (r.results || []).map(m => ({ ...m, media_type: 'tv', title: m.name, release_date: m.first_air_date })); });
-      const neufs = dedupe(rep.flatMap(r => r.results || [])).filter(m => !deja.has(m.id) && !(R.exclus && R.exclus.has(m.id))).sort((a, b) => ((vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0)) || (marquant(b) - marquant(a)));
+      let neufs = dedupe(rep.flatMap(r => r.results || [])).filter(m => !deja.has(m.id) && !(R.exclus && R.exclus.has(m.id))).sort((a, b) => ((vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0)) || (marquant(b) - marquant(a)));
+      // durée : TMDB laisse parfois passer des films trop longs ; on vérifie la vraie durée de chaque film (gardée en mémoire)
+      if (!R.tv && R.C.duree && R.C.duree.length) {
+        const mx = Math.max(...R.C.duree.map(Number)), rt = S.rt || (S.rt = lsGet('sf_rt', {}));
+        const manque = neufs.filter(m => rt[m.id] == null && !(S.films[m.id] && S.films[m.id].duree)).map(m => m.id);
+        for (let i = 0; i < manque.length; i += 20) await Promise.all(manque.slice(i, i + 20).map(id => TMDB('/movie/' + id).then(d => { rt[id] = d.runtime || 0; }).catch(() => {})));
+        if (manque.length) lsSet('sf_rt', rt);
+        if (S.critRes !== R) return;
+        neufs = neufs.filter(m => { const d = (S.films[m.id] && S.films[m.id].duree) || rt[m.id]; return !d || d <= mx; });
+      }
       R.liste = R.liste.concat(neufs);
       if (!neufs.length && brutVide) break;
     }
@@ -2992,7 +3040,7 @@ async function ecranSoiree(id) {
     h += '<div class="tv-podium' + (deja ? ' deja' : '') + '"><div class="pod-affs">' + fin.map((c, i) => { const g = S.films[c.tmdb_id] || {};
       return '<div class="pod' + (i === 0 ? ' p1' : '') + '" style="animation-delay:' + dl(i) + 's">' + poster(g.affiche, i === 0 ? 'w500' : 'w342') +
         '<div class="pod-t"><b>' + (i === 0 ? 'Le film du soir' : (c.rang || i + 1) + (c.rang === 1 ? 'er' : 'e')) + (c.points != null ? ' · ' + c.points + ' pts' : '') + '</b><span>' + esc(g.titre || '') + '</span><small>' + esc(profil(c.profil_id).nom.replace(/_test$/, '')) + '</small></div></div>'; }).join('') + '</div>' +
-      '<div class="pod-info" style="animation-delay:' + (dl(0) + 1) + 's"><h2>' + esc(f.titre) + '</h2><p>' + (r.impose ? 'imposé par ' : 'proposé par ') + esc(profil(s.gagnant_profil).nom.replace(/_test$/, '')) + (departageTxt(r) ? ' · ' + departageTxt(r) : '') + '</p>' +
+      '<div class="pod-info" style="animation-delay:' + (dl(0) + 1) + 's"><h2>' + esc(f.titre) + '</h2><p>' + (r.impose ? 'imposé par ' : 'proposé par ') + esc(nomsProposeurs(D, s.gagnant_tmdb, s.gagnant_profil)) + (departageTxt(r) ? ' · ' + departageTxt(r) : '') + '</p>' +
       '<div class="pod-ou">' + badgeStatut(f) + (statut(f).provs || []).slice(0, 3).map(logo).join('') + '</div>' +
       (f.video ? '<button class="btn red tv-tile" data-act="ba-gagnant">▶ Bande-annonce</button>' : '') +
       '<button class="btn tv-tile" data-act="rev-rejouer">↻ Rejouer la révélation</button></div></div>';
@@ -4248,6 +4296,7 @@ const ACT = {
   filtre: el => { S.filtre = el.dataset.k; drawListe(); },
   'vue-liste': el => { S.vueListe = el.dataset.k; renderListe(); },
   'type-l': el => { S.typeL = el.dataset.k; if (S.typeL === 'films' && ['encours', 'episodes'].includes(S.filtreL)) S.filtreL = 'tout'; if (S.vueListe === 'liste' && S.liste) { app.innerHTML = ''; drawListe(); } else { S.vueListe = 'liste'; renderListe(); } },
+  'duree-l': el => { const k = +el.dataset.k; S.dureeL = S.dureeL === k ? 0 : k; document.querySelectorAll('.duree-l button').forEach(b => b.classList.toggle('on', +b.dataset.k === S.dureeL)); drawListe(); },
   'filtre-l': el => { S.filtreL = el.dataset.k; if (S.vueListe !== 'liste') { S.vueListe = 'liste'; renderListe(); } else { document.querySelectorAll('.chips button').forEach(b => b.classList.toggle('on', b === el)); drawListe(); } },
   film: el => openFilm(el.dataset.id),
   liste: el => basculerListe(el.dataset.id),
@@ -4288,6 +4337,7 @@ const ACT = {
   'ajout-invite': () => { const i = $('#inv'); const n = i.value.trim(); if (!n) return; S.nouvelle.invites.push(n); i.value = ''; majProposeur(); },
   'suppr-invite': el => { S.nouvelle.invites.splice(+el.dataset.k, 1); majProposeur(); },
   'creer-soiree': creerSoiree,
+  'voir-soiree': () => closeModal(),
   'soiree-vue': modalSoireeVue,
   'vue-choisir': el => vueChoisir(el.dataset.id),
   'vue-jour': el => { const d = $('#vue-date'); d.hidden = el.dataset.k === 'jsp'; d.value = el.dataset.k === 'jsp' ? '' : isoJour(new Date(Date.now() - (el.dataset.k === 'hier' ? 864e5 : 0))); document.querySelectorAll('[data-act="vue-jour"]').forEach(b => b.classList.toggle('on', b === el)); },
@@ -4439,6 +4489,7 @@ const ACT = {
   'fe-nav': el => carrouselAller(+el.dataset.k),
   'fe-ba': el => { const f = el.dataset.tv ? S.series[+el.dataset.id] : S.films[+el.dataset.id]; if (f) lancerBA([f]); },
   'ba-lancer': () => { const D = S.ecranD; const l = (D.s.etat === 'propositions' ? D.props : candidatsDe(D)).map(p => S.films[p.tmdb_id]).filter(Boolean); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } lancerBA(l); },
+  'tv-lancer': el => { try { if (!window.SoireeTV.lancer(el.dataset.p, el.dataset.u)) toast('Appli introuvable sur le projecteur'); } catch (e) { toast('Impossible de lancer l\'appli'); } },
   'tv-depouiller': () => { const D = S.ecranD; if (D) depouiller(D.s.id, true); },
   'rev-rejouer': () => { S.revRejouer = true; S.ecranSig = ''; ecranMaj(); },
   notifs: () => modalNotifs(),
