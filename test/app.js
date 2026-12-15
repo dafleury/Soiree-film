@@ -550,7 +550,9 @@ const switchListe = () => cinematheque() + '<div class="crit-type type-l">' + [[
   '<div class="filters chips">' + FILTRES_L.filter(([k]) => !(S.typeL === 'films' && (k === 'encours' || k === 'episodes'))).map(([k, l]) => '<button class="' + (S.vueListe === 'liste' && S.filtreL === k ? 'on' : '') + '" data-act="filtre-l" data-k="' + k + '">' + l + '</button>').join('') +
   '<button class="' + (S.vueListe === 'recos' ? 'on' : '') + '" data-act="vue-liste" data-k="recos">' + ico('pouce') + ' Pour toi</button>' +
   '<button class="' + (S.vueListe === 'selections' ? 'on' : '') + '" data-act="vue-liste" data-k="selections">Sélections</button>' +
-  '<button class="' + (S.vueListe === 'artistes' ? 'on' : '') + '" data-act="vue-liste" data-k="artistes">Artistes</button></div>';
+  '<button class="' + (S.vueListe === 'artistes' ? 'on' : '') + '" data-act="vue-liste" data-k="artistes">Artistes</button></div>' +
+  // durée : seulement pour les films (les séries n'ont pas de durée fiable)
+  (S.typeL === 'films' && S.vueListe === 'liste' ? '<div class="filters chips-f duree-l">' + [[90, '≤ 1 h 30'], [105, '≤ 1 h 45'], [120, '≤ 2 h']].map(([k, l]) => '<button class="' + (S.dureeL === k ? 'on' : '') + '" data-act="duree-l" data-k="' + k + '">' + l + '</button>').join('') + '</div>' : '');
 
 async function renderListe() {
   if (S.vueListe === 'selections') return renderSelections();
@@ -583,7 +585,8 @@ function drawListe() {
   };
   const q = norm(S.lq || '');
   const typ = S.typeL === 'films' ? F.films : S.typeL === 'series' ? F.series : F.tout;
-  const l = items.filter(typ).filter(F[S.filtreL] || F.tout).filter(x => !q || norm(x.f.titre).includes(q));
+  const dMax = S.typeL === 'films' && S.dureeL ? S.dureeL : 0;
+  const l = items.filter(typ).filter(F[S.filtreL] || F.tout).filter(x => !q || norm(x.f.titre).includes(q)).filter(x => !dMax || (x.f.duree && x.f.duree <= dMax));
   if ($('#lgrid') && $('#lq')) { $('#lgrid').innerHTML = grilleListe(l, items.length); return; }
   app.innerHTML = switchListe() + '<input type="search" id="lq" class="lq" placeholder="Chercher dans ma cinémathèque" value="' + esc(S.lq || '') + '" autocomplete="off"><div id="lgrid">' + grilleListe(l, items.length) + '</div>';
   $('#lq').addEventListener('input', e => { S.lq = e.target.value; drawListe(); });
@@ -2871,7 +2874,16 @@ async function critPlus(debut) {
       if (R.filtre && debut) { const n = Math.min(Math.max(...R.total), maxP) * 20; el.innerHTML = '<div class="loader">Je passe en revue ' + Math.min(R.page * 20, n) + ' films sur ' + n + '… ' + (R.liste.length + rep.reduce((t, r) => t + (r.results || []).length, 0)) + ' primés trouvés</div>'; }
       const deja = new Set(R.liste.map(m => m.id));
       if (R.tv) rep.forEach(r => { r.results = (r.results || []).map(m => ({ ...m, media_type: 'tv', title: m.name, release_date: m.first_air_date })); });
-      const neufs = dedupe(rep.flatMap(r => r.results || [])).filter(m => !deja.has(m.id) && !(R.exclus && R.exclus.has(m.id))).sort((a, b) => ((vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0)) || (marquant(b) - marquant(a)));
+      let neufs = dedupe(rep.flatMap(r => r.results || [])).filter(m => !deja.has(m.id) && !(R.exclus && R.exclus.has(m.id))).sort((a, b) => ((vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0)) || (marquant(b) - marquant(a)));
+      // durée : TMDB laisse parfois passer des films trop longs ; on vérifie la vraie durée de chaque film (gardée en mémoire)
+      if (!R.tv && R.C.duree && R.C.duree.length) {
+        const mx = Math.max(...R.C.duree.map(Number)), rt = S.rt || (S.rt = lsGet('sf_rt', {}));
+        const manque = neufs.filter(m => rt[m.id] == null && !(S.films[m.id] && S.films[m.id].duree)).map(m => m.id);
+        for (let i = 0; i < manque.length; i += 20) await Promise.all(manque.slice(i, i + 20).map(id => TMDB('/movie/' + id).then(d => { rt[id] = d.runtime || 0; }).catch(() => {})));
+        if (manque.length) lsSet('sf_rt', rt);
+        if (S.critRes !== R) return;
+        neufs = neufs.filter(m => { const d = (S.films[m.id] && S.films[m.id].duree) || rt[m.id]; return !d || d <= mx; });
+      }
       R.liste = R.liste.concat(neufs);
       if (!neufs.length && brutVide) break;
     }
@@ -4284,6 +4296,7 @@ const ACT = {
   filtre: el => { S.filtre = el.dataset.k; drawListe(); },
   'vue-liste': el => { S.vueListe = el.dataset.k; renderListe(); },
   'type-l': el => { S.typeL = el.dataset.k; if (S.typeL === 'films' && ['encours', 'episodes'].includes(S.filtreL)) S.filtreL = 'tout'; if (S.vueListe === 'liste' && S.liste) { app.innerHTML = ''; drawListe(); } else { S.vueListe = 'liste'; renderListe(); } },
+  'duree-l': el => { const k = +el.dataset.k; S.dureeL = S.dureeL === k ? 0 : k; document.querySelectorAll('.duree-l button').forEach(b => b.classList.toggle('on', +b.dataset.k === S.dureeL)); drawListe(); },
   'filtre-l': el => { S.filtreL = el.dataset.k; if (S.vueListe !== 'liste') { S.vueListe = 'liste'; renderListe(); } else { document.querySelectorAll('.chips button').forEach(b => b.classList.toggle('on', b === el)); drawListe(); } },
   film: el => openFilm(el.dataset.id),
   liste: el => basculerListe(el.dataset.id),
