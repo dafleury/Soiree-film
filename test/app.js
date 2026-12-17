@@ -1174,6 +1174,29 @@ async function studioListe(type) {
     (grp[1].length ? '<div class="sec"><h3 class="titre-grp">Ailleurs <span class="cnt">' + grp[1].length + '</span></h3>' + grille(grp[1]) + '</div>' : '') +
     (grp[2].length ? '<details class="sec"><summary class="titre-grp">Voir les ' + grp[2].length + ' autres, pas dispo en ce moment</summary>' + grille(grp[2], ' gris') + '</details>' : '');
 }
+// Notes de la critique (AlloCiné presse et spectateurs, SensCritique) via l'API libre « What's on? » ;
+// gardées une semaine sur le téléphone pour rester sous la limite gratuite. Rien ne s'affiche si l'API ne répond pas.
+async function critiques(id) {
+  const C = lsGet('sf_crit', {}), c = C[id], semaine = 7 * 864e5;
+  let d = c && Date.now() - c.t < semaine ? c.d : null;
+  if (!d) {
+    try {
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 25000);
+      const r = await fetch('https://whatson-api.onrender.com/movie/' + id, { signal: ctl.signal }); clearTimeout(to);
+      if (!r.ok) throw 0;
+      const j = await r.json(), a = j.allocine || {}, sc = j.senscritique || {};
+      d = { p: a.critics_rating, pn: a.critics_rating_count, s: a.users_rating, sc: sc.users_rating, u: a.url || '' };
+      C[id] = { t: Date.now(), d }; lsSet('sf_crit', C);
+    } catch (e) { if (c) d = c.d; else return; }
+  }
+  const el = $('#critiques'); if (!el || !d) return;
+  const n = (x, sur) => x ? String(Math.round(x * 10) / 10).replace('.', ',') + '/' + sur : '';
+  const m = String(d.u).match(/cfilm=(\d+)/);
+  const bouts = [d.p ? 'Presse ' + n(d.p, 5) + (d.pn ? ' (' + d.pn + ')' : '') : '', d.s ? 'Spectateurs ' + n(d.s, 5) : ''].filter(Boolean);
+  const txt = (bouts.length ? 'AlloCiné : ' + bouts.join(' · ') : '') + (d.sc ? (bouts.length ? ' · ' : '') + 'SensCritique ' + n(d.sc, 10) : '');
+  if (!txt) return;
+  el.innerHTML = esc(txt) + (m && d.p ? ' · <a href="https://www.allocine.fr/film/fichefilm-' + m[1] + '/critiques/presse/" target="_blank" rel="noopener">critiques presse</a>' : '');
+}
 async function openFilm(id) {
   if (PARAMS.get('tv')) return ficheEcran(id, false);
   S.actionsOuvert = false;
@@ -1188,7 +1211,7 @@ async function openFilm(id) {
     setSheet('<div class="hero">' + poster(f.affiche, 'w342') + '<div><h2' + titreTaille(f.titre) + '>' + esc(f.titre) + '</h2>' +
       (f.titre_original && f.titre_original !== f.titre ? '<div class="small muted">' + esc(f.titre_original) + '</div>' : '') +
       '<div class="small muted" style="margin-top:6px">' + [annee(f), duree(f.duree), f.genres, CERTIF[f.certif]].filter(Boolean).map(esc).join(' · ') + '</div>' +
-      '<div class="small" id="realis"></div><div class="small" id="avec"></div><div class="small" id="studios"></div><div class="small" id="recomp"></div><div class="small" id="wiki"></div>' +
+      '<div class="small" id="realis"></div><div class="small" id="avec"></div><div class="small" id="studios"></div><div class="small" id="recomp"></div><div class="small" id="critiques"></div><div class="small" id="wiki"></div>' +
       '<div class="badges">' + badgeStatut(f) + '</div></div></div>' +
       avisBoutons('film', f.tmdb_id, mien ? (mien.vu ? 'vu' : 'envie') : null, mien && mien.avis, mien && mien.revoir) +
       bandeAnnonce(f.video) +
@@ -1202,6 +1225,7 @@ async function openFilm(id) {
         '<span class="n">' + esc(fmtJour(p.soiree.cree_le)) + '<br><span class="small muted">proposé par ' + esc(profil(p.profil_id).nom) + ' · ' + p.points + ' pts</span></span><b>' + rangTxt(p.rang) + '</b></div>').join('') + '</div>' : '') +
       '<div class="sec" id="nos-notes" hidden></div><div class="sec" id="soirees-film" hidden></div><div class="sec" id="histo"></div>');
     nosNotesHtml('f' + f.tmdb_id).catch(() => {});
+    critiques(f.tmdb_id);
     recompenses([f.tmdb_id]).then(r => { const el = $('#recomp'), x = r[f.tmdb_id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {});
     TMDB('/movie/' + f.tmdb_id).then(d => studiosHtml(d.production_companies, f.tmdb_id, false)).catch(() => {});
     TMDB('/movie/' + f.tmdb_id + '/credits').then(c => {
