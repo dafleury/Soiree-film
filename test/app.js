@@ -1176,7 +1176,7 @@ async function studioListe(type) {
 }
 // Notes de la critique (AlloCiné presse et spectateurs, SensCritique) via l'API libre « What's on? » ;
 // gardées une semaine sur le téléphone pour rester sous la limite gratuite. Rien ne s'affiche si l'API ne répond pas.
-async function critiques(id) {
+async function critiques(id, cible = '#critiques') {
   const C = lsGet('sf_crit', {}), c = C[id], semaine = 7 * 864e5;
   let d = c && Date.now() - c.t < semaine ? c.d : null;
   if (!d) {
@@ -1189,7 +1189,7 @@ async function critiques(id) {
       C[id] = { t: Date.now(), d }; lsSet('sf_crit', C);
     } catch (e) { if (c) d = c.d; else return; }
   }
-  const el = $('#critiques'); if (!el || !d) return;
+  const el = $(cible); if (!el || !d) return;
   const n = (x, sur) => x ? String(Math.round(x * 10) / 10).replace('.', ',') + '/' + sur : '';
   const m = String(d.u).match(/cfilm=(\d+)/);
   const bouts = [d.p ? 'Presse ' + n(d.p, 5) + (d.pn ? ' (' + d.pn + ')' : '') : '', d.s ? 'Spectateurs ' + n(d.s, 5) : ''].filter(Boolean);
@@ -1208,11 +1208,12 @@ async function openFilm(id) {
     S.ficheFilm = mien || null;
     const on = !!mien;
     const props = propositionsDe(f.tmdb_id);
-    setSheet('<div class="hero">' + poster(f.affiche, 'w342') + '<div><h2' + titreTaille(f.titre) + '>' + esc(f.titre) + '</h2>' +
+    const rc = S.retourCmp && S.modalOpen ? S.retourCmp : null; if (!rc) S.retourCmp = null;
+    setSheet((rc ? '<button class="lien retour-fiche" data-act="retour-cmp">‹ Comparer les deux films</button>' : '') + '<div class="hero">' + poster(f.affiche, 'w342') + '<div><h2' + titreTaille(f.titre) + '>' + esc(f.titre) + '</h2>' +
       (f.titre_original && f.titre_original !== f.titre ? '<div class="small muted">' + esc(f.titre_original) + '</div>' : '') +
       '<div class="small muted" style="margin-top:6px">' + [annee(f), duree(f.duree), f.genres, CERTIF[f.certif]].filter(Boolean).map(esc).join(' · ') + '</div>' +
       '<div class="small" id="realis"></div><div class="small" id="avec"></div><div class="small" id="studios"></div><div class="small" id="recomp"></div><div class="small" id="critiques"></div><div class="small" id="wiki"></div>' +
-      '<div class="badges">' + badgeStatut(f) + '</div></div></div>' +
+      '<div class="badges">' + badgeStatut(f) + '</div></div></div>' + '<div id="choix-soiree"></div>' +
       avisBoutons('film', f.tmdb_id, mien ? (mien.vu ? 'vu' : 'envie') : null, mien && mien.avis, mien && mien.revoir) +
       bandeAnnonce(f.video) +
       actionsBoutons([...(mien && mien.vu ? [] : [['pour-soiree', 'soiree', 'Soirée', f.tmdb_id]]), ['soiree-vue-film', 'groupe', 'Vu ensemble', f.tmdb_id], ['idee', 'proposer', 'Proposer à…', f.tmdb_id, ' data-type="film"'], ['choix-selection', 'selection', 'Sélection', f.tmdb_id]]) +
@@ -1226,6 +1227,7 @@ async function openFilm(id) {
       '<div class="sec" id="nos-notes" hidden></div><div class="sec" id="soirees-film" hidden></div><div class="sec" id="histo"></div>');
     nosNotesHtml('f' + f.tmdb_id).catch(() => {});
     critiques(f.tmdb_id);
+    if (!rc) boutonChoisir(f.tmdb_id).catch(() => {});
     recompenses([f.tmdb_id]).then(r => { const el = $('#recomp'), x = r[f.tmdb_id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {});
     TMDB('/movie/' + f.tmdb_id).then(d => studiosHtml(d.production_companies, f.tmdb_id, false)).catch(() => {});
     TMDB('/movie/' + f.tmdb_id + '/credits').then(c => {
@@ -2054,6 +2056,10 @@ async function modalProposer(pid, remplace) {
     drawPropositions();
     if (!p.invite) { S.prop.recos = await calcRecos(pid).catch(() => []); drawPropositions(); }
   } catch (e) { erreur(e); }
+}
+function ligneProp(f, pid, extra = '') {
+  return '<button class="hist" data-act="choisir-prop" data-id="' + f.tmdb_id + '" data-p="' + pid + '">' + poster(f.affiche, 'w92') +
+    '<span><b>' + esc(f.titre) + '</b><span class="small muted"> · ' + esc(duree(f.duree)) + '</span><span class="badges">' + badgeStatut(f) + extra + badgeProp(f.tmdb_id) + '</span></span></button>';
 }
 function filtreProp(f) {
   if (!f) return false;
@@ -4052,6 +4058,45 @@ async function pourSoiree(id) {
       (ouvertes.length ? '' : '<p class="small muted">Aucune soirée en cours où tu peux proposer un film.</p>'));
   } catch (e) { erreur(e); }
 }
+// Fiche d'un film : choisir directement pour une soirée où l'on doit proposer
+async function boutonChoisir(id) {
+  if (!S.me || PARAMS.get('tv')) return;
+  const r = await DB.sel('participants', 'profil_id=eq.' + S.me.id + '&select=soiree_id,soirees(*)');
+  const ouvertes = r.map(x => x.soirees).filter(s => s && s.etat === 'propositions' && (TEST || !s.test) && (s.formule !== 'trois_films' || s.proposeur_id === S.me.id));
+  const el = $('#choix-soiree'); if (!el || !ouvertes.length) return;
+  el.innerHTML = '<div class="stack" style="margin:12px 0">' + ouvertes.map(s => '<button class="btn red block" data-act="choisir-fiche" data-s="' + s.id + '" data-id="' + id + '">Choisir pour la soirée ' +
+    esc(s.date_prevue ? 'du ' + fmtQuand(s.date_prevue) : 'en cours') + '</button>').join('') + '</div>';
+}
+async function choisirFiche(sid, id) {
+  id = +id;
+  try {
+    const D = await chargerSoiree(sid);
+    const tires = D.tirages.map(t => t.proposition_id);
+    const anc = D.s.formule !== 'trois_films' && D.props.find(p => p.profil_id === S.me.id && !tires.includes(p.id));
+    if (anc && anc.tmdb_id === id) return toast('C\'est déjà ton film pour cette soirée');
+    if (anc) return comparer(sid, anc.tmdb_id, id);
+    await choisirProp(id, S.me.id, D);
+  } catch (e) { erreur(e); }
+}
+// « Lequel tu gardes ? » : le film déjà choisi (a) et le nouveau (b), côte à côte
+async function comparer(sid, a, b) {
+  S.retourCmp = null;
+  try {
+    const [fa, fb] = await Promise.all([getFilm(+a), getFilm(+b)]);
+    const col = (f, k, lbl) => '<div style="text-align:center"><div class="small muted" style="margin-bottom:6px">' + lbl + '</div>' +
+      '<button class="affc" data-act="cmp-fiche" data-s="' + sid + '" data-a="' + a + '" data-b="' + b + '" data-id="' + f.tmdb_id + '" aria-label="' + esc(f.titre) + '">' + affiche(f.affiche, 'w342', f.titre, '') + '</button>' +
+      '<div style="margin-top:6px"><b>' + esc(f.titre) + '</b></div><div class="small">' + [duree(f.duree), statut(f).label].filter(Boolean).map(esc).join(' · ') + '</div><div class="small muted" id="cmp-crit-' + k + '"></div>' +
+      '<button class="btn block" style="margin-top:8px" data-act="cmp-garder" data-s="' + sid + '" data-a="' + a + '" data-id="' + f.tmdb_id + '">Garder celui-ci</button></div>';
+    const html = '<h2>Lequel tu gardes ?</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px">' + col(fa, 'a', 'Ton choix actuel') + col(fb, 'b', 'Le nouveau') + '</div>';
+    if (S.modalOpen) setSheet(html); else openModal(html);
+    critiques(fa.tmdb_id, '#cmp-crit-a'); critiques(fb.tmdb_id, '#cmp-crit-b');
+  } catch (e) { erreur(e); }
+}
+async function garderCmp(sid, a, id) {
+  S.retourCmp = null; S.apresFermeture = null;
+  if (+id === +a) { closeModal(); return toast('Tu gardes ' + ((S.films[+a] || {}).titre || 'ton film')); }
+  try { const D = await chargerSoiree(sid); await choisirProp(+id, S.me.id, D); } catch (e) { erreur(e); }
+}
 async function proposerDirect(soireeId, tmdbId) {
   try { const D = await chargerSoiree(soireeId); await choisirProp(tmdbId, S.me.id, D); } catch (e) { erreur(e); }
 }
@@ -4463,6 +4508,10 @@ const ACT = {
   'ouvrir-idee': el => openIdee(el.dataset.id),
   'idee-rep': el => repondreIdee(el.dataset.id, el.dataset.k),
   'pour-soiree': el => pourSoiree(el.dataset.id),
+  'choisir-fiche': el => choisirFiche(el.dataset.s, el.dataset.id),
+  'cmp-fiche': el => { const c = { s: el.dataset.s, a: el.dataset.a, b: el.dataset.b }; S.retourCmp = c; openFilm(el.dataset.id); S.apresFermeture = () => comparer(c.s, c.a, c.b); },
+  'retour-cmp': () => { const c = S.retourCmp; S.retourCmp = null; S.apresFermeture = null; if (c) comparer(c.s, c.a, c.b); },
+  'cmp-garder': el => garderCmp(el.dataset.s, el.dataset.a, el.dataset.id),
   'proposer-direct': el => proposerDirect(el.dataset.id, el.dataset.p),
   'soiree-avec-film': el => { closeModal(); setTimeout(() => modalNouvelleSoiree(el.dataset.id), 60); },
   'sortie-cine-film': el => { closeModal(); setTimeout(() => modalSortieCine(el.dataset.id), 60); },
