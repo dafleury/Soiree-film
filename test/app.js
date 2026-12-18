@@ -3080,8 +3080,8 @@ async function ecranSoiree(id) {
         '</div>'; }).join('') + '</div>' +
       '<div class="pod-info" style="animation-delay:' + (dl(0) + 1.1 + vts[0].length) + 's"><h2>' + esc(f.titre) + '</h2><p>' + (r.impose ? 'imposé par ' : 'proposé par ') + esc(nomsProposeurs(D, s.gagnant_tmdb, s.gagnant_profil)) + (departageTxt(r) ? ' · ' + departageTxt(r) : '') + '</p>' +
       '<div class="pod-ou">' + badgeStatut(f) + (statut(f).provs || []).slice(0, 3).map(logo).join('') + '</div>' +
-      (f.video ? '<button class="btn red tv-tile" data-act="ba-gagnant">▶ Bande-annonce</button>' : '') +
-      '<button class="btn tv-tile" data-act="rev-rejouer">↻ Rejouer la révélation</button></div></div>';
+      '<div class="row">' + (f.video ? '<button class="btn red tv-tile" data-act="ba-gagnant">▶ Bande-annonce</button>' : '') +
+      '<button class="btn tv-tile" data-act="rev-rejouer">↻ Rejouer la révélation</button></div></div></div>';
   } else if (s.etat === 'reserve') {
     const dernier = D.tirages[D.tirages.length - 1], f = dernier && !dernier.lancee_le ? S.films[dernier.tmdb_id] : null;
     h += f ? '<div class="winner tv-win" style="margin-top:20px">' + poster(f.affiche, 'w500') + '<div><div class="small" style="letter-spacing:3px;text-transform:uppercase">Tiré au sort</div><h2>' + esc(f.titre) + '</h2></div></div>'
