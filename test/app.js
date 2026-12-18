@@ -3066,11 +3066,19 @@ async function ecranSoiree(id) {
     let deja = S.revAttendu !== s.id; S.revAttendu = null;
     if (S.revRejouer) { deja = false; S.revRejouer = false; }
     const fin = (r.final && r.final.length ? r.final : [{ id: null, points: null, rang: 1, tmdb_id: s.gagnant_tmdb, profil_id: s.gagnant_profil }]).slice(0, 5);
-    const n = fin.length, pas = 1.4, dl = i => (n - 1 - i) * pas + .4;   // le dernier d'abord, le gagnant en dernier
+    // les votes de chaque film (dernier tour), affichés un par un sous l'affiche, une seconde d'écart
+    const tourF = Math.max(0, ...D.votes.map(v => v.tour || 0));
+    const votesDe = c => c.id ? D.votes.filter(v => v.proposition_id === c.id && (v.tour || 0) === tourF && v.points > 0).sort((a, b) => b.points - a.points) : [];
+    const vts = fin.map(votesDe), maxV = Math.max(0, ...vts.map(v => v.length));
+    const n = fin.length, depart = [];   // le dernier d'abord, le gagnant en dernier ; chaque film laisse le temps à ses votes
+    for (let i = n - 1, t = .4; i >= 0; i--) { depart[i] = t; t += 1.4 + vts[i].length; }
+    const dl = i => depart[i];
     h += '<div class="tv-podium' + (deja ? ' deja' : '') + '"><div class="pod-affs">' + fin.map((c, i) => { const g = S.films[c.tmdb_id] || {};
       return '<div class="pod' + (i === 0 ? ' p1' : '') + '" style="animation-delay:' + dl(i) + 's">' + poster(g.affiche, i === 0 ? 'w500' : 'w342') +
-        '<div class="pod-t"><b>' + (i === 0 ? 'Le film du soir' : (c.rang || i + 1) + (c.rang === 1 ? 'er' : 'e')) + (c.points != null ? ' · ' + c.points + ' pts' : '') + '</b><span>' + esc(g.titre || '') + '</span><small>' + esc(profil(c.profil_id).nom.replace(/_test$/, '')) + '</small></div></div>'; }).join('') + '</div>' +
-      '<div class="pod-info" style="animation-delay:' + (dl(0) + 1) + 's"><h2>' + esc(f.titre) + '</h2><p>' + (r.impose ? 'imposé par ' : 'proposé par ') + esc(nomsProposeurs(D, s.gagnant_tmdb, s.gagnant_profil)) + (departageTxt(r) ? ' · ' + departageTxt(r) : '') + '</p>' +
+        '<div class="pod-t"><b>' + (i === 0 ? 'Le film du soir' : (c.rang || i + 1) + (c.rang === 1 ? 'er' : 'e')) + (c.points != null ? ' · ' + c.points + ' pts' : '') + '</b><span>' + esc(g.titre || '') + '</span><small>' + esc(profil(c.profil_id).nom.replace(/_test$/, '')) + '</small></div>' +
+        (maxV ? '<div class="pod-v" style="min-height:' + (maxV * 2.7) + 'vh">' + vts[i].map((v, k) => '<div style="animation-delay:' + (dl(i) + 1.1 + k) + 's">' + av(profil(v.votant_id)) + '<span>' + esc(profil(v.votant_id).nom.replace(/_test$/, '')) + '</span><b>' + v.points + '</b></div>').join('') + '</div>' : '') +
+        '</div>'; }).join('') + '</div>' +
+      '<div class="pod-info" style="animation-delay:' + (dl(0) + 1.1 + vts[0].length) + 's"><h2>' + esc(f.titre) + '</h2><p>' + (r.impose ? 'imposé par ' : 'proposé par ') + esc(nomsProposeurs(D, s.gagnant_tmdb, s.gagnant_profil)) + (departageTxt(r) ? ' · ' + departageTxt(r) : '') + '</p>' +
       '<div class="pod-ou">' + badgeStatut(f) + (statut(f).provs || []).slice(0, 3).map(logo).join('') + '</div>' +
       (f.video ? '<button class="btn red tv-tile" data-act="ba-gagnant">▶ Bande-annonce</button>' : '') +
       '<button class="btn tv-tile" data-act="rev-rejouer">↻ Rejouer la révélation</button></div></div>';
@@ -3271,7 +3279,8 @@ document.addEventListener('keydown', ev => {
   if (cur && /^(INPUT|TEXTAREA|SELECT)$/.test(cur.tagName) && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) return;
   const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
   if (enTv) {
-    const tiles = [...document.querySelectorAll('.tv-tile')].filter(t => t.offsetParent);
+    // seules les tuiles où l'on peut agir comptent (une affiche « ? » incognito ne doit pas bloquer la descente vers les boutons)
+    const tiles = [...document.querySelectorAll('.tv-tile')].filter(t => t.offsetParent && (estNatif(t) || t.hasAttribute('data-act') || t.hasAttribute('tabindex')));
     // Vidéoclub : au bout de la ligne, on charge la suite et on continue vers la droite
     const ligne = cur && cur.closest && cur.closest('.tv-ligne');
     if (ligne && ev.key === 'ArrowRight' && cur === ligne.lastElementChild) {
