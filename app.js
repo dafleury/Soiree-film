@@ -261,7 +261,7 @@ function openModal(html) {
 }
 function setSheet(html) { const s = $('#modal .sheet'); if (s) s.innerHTML = '<button class="icon-btn close" data-act="fermer" aria-label="Fermer">✕</button>' + html; }
 function closeModal(fromPop) {
-  modalEl.innerHTML = '';
+  modalEl.innerHTML = ''; S.ficheOuverte = null;
   const fa = S.focusAvant; S.focusAvant = null;
   if (fa && fa.isConnected && document.documentElement.classList.contains('apptv')) setTimeout(() => { try { fa.focus({ preventScroll: true }); } catch (e) { /* rien */ } }, 50);
   const f = S.apresFermeture; S.apresFermeture = null; S.retourFilm = null;
@@ -1198,6 +1198,7 @@ async function critiques(id, cible = '#critiques') {
   el.innerHTML = esc(txt) + (m && d.p ? ' · <a href="https://www.allocine.fr/film/fichefilm-' + m[1] + '/critiques/presse/" target="_blank" rel="noopener">critiques presse</a>' : '');
 }
 async function openFilm(id) {
+  S.ficheOuverte = 'f' + id;
   if (PARAMS.get('tv')) return ficheEcran(id, false);
   S.actionsOuvert = false;
   if (!S.modalOpen) openModal('<div class="loader">Chargement…</div>');
@@ -3875,6 +3876,7 @@ async function renderSeriesListe() {
   } catch (e) { app.innerHTML = switchListe() + '<div class="err">' + esc(e.message) + '</div>'; }
 }
 async function openSerie(id, versGroupe) {
+  S.ficheOuverte = 's' + id;
   if (PARAMS.get('tv')) return ficheEcran(id, true);
   S.actionsOuvert = false;
   if (!S.modalOpen) openModal('<div class="loader">Chargement…</div>');
@@ -4673,11 +4675,23 @@ const ACT = {
   abo: () => {}, pref: () => {}
 };
 
+// toute affiche de film ou de série ouvre sa fiche (sauf la fiche déjà ouverte)
+function afficheVersFiche(t) {
+  const img = t.closest && t.closest('.aff') && t.closest('.aff').querySelector('img'); if (!img) return;
+  const m = (img.getAttribute('src') || '').match(/\/t\/p\/[^/]+(\/.+)$/); if (!m) return;
+  const path = decodeURIComponent(m[1]);
+  const f = Object.values(S.films || {}).find(x => x && x.affiche === path), sr = !f && Object.values(S.series || {}).find(x => x && x.affiche === path);
+  const id = f ? f.tmdb_id : sr ? sr.tmdb_id : null; if (!id) return;
+  if (S.modalOpen && S.ficheOuverte === (f ? 'f' : 's') + id) return;
+  S.ficheOuverte = (f ? 'f' : 's') + id;
+  f ? openFilm(id) : openSerie(id);
+}
 document.addEventListener('click', ev => {
   const tabBtn = ev.target.closest('#tabs button');
   if (tabBtn) { go(tabBtn.dataset.tab); return; }
   const el = ev.target.closest('[data-act]');
-  if (!el || !ACT[el.dataset.act]) return;
+  if (!el) { afficheVersFiche(ev.target); return; }
+  if (!ACT[el.dataset.act]) return;
   if (el.tagName === 'INPUT') return;
   ACT[el.dataset.act](el, ev);
 });
