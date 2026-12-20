@@ -49,10 +49,21 @@ async function envoyer() {
   const cond = notifs.filter(n => n.si_etat && /[?&]s=([0-9a-f-]{36})/.test(n.url || ''));
   const soirees = cond.length ? await sel('soirees', 'id=in.(' + [...new Set(cond.map(n => n.url.match(/[?&]s=([0-9a-f-]{36})/)[1]))].join(',') + ')&select=id,etat') : [];
   let ok = 0;
+  // les nouveautés (dispos, séries, suivis) partent en une seule notification par personne ; le détail reste dans la cloche
+  const GROUPES = ['dispo', 'series', 'suivis'];
+  const aPousser = [], lots = {};
   for (const n of notifs) {
     if (n.si_etat) { const m = (n.url || '').match(/[?&]s=([0-9a-f-]{36})/); const so = m && soirees.find(x => x.id === m[1]); if (!so || so.etat !== n.si_etat) continue; }
     const prefs = (profils.find(p => p.id === n.profil_id) || {}).prefs || {};
     if (prefs[n.type] === false) continue;
+    if (GROUPES.includes(n.type)) (lots[n.profil_id] = lots[n.profil_id] || []).push(n); else aPousser.push(n);
+  }
+  for (const [pid, l] of Object.entries(lots)) {
+    if (l.length === 1) { aPousser.push(l[0]); continue; }
+    const noms = l.map(n => n.titre.replace(/ est disponible$/, '').replace(/ : .*$/, ''));
+    aPousser.push({ id: 'lot' + l[0].id, profil_id: pid, titre: l.length + ' nouveautés pour toi', corps: [...new Set(noms)].slice(0, 4).join(', ') + (new Set(noms).size > 4 ? '…' : ''), url: '?cloche=1' });
+  }
+  for (const n of aPousser) {
     for (const s of subs.filter(x => x.profil_id === n.profil_id)) {
       try {
         await webpush.sendNotification(s.abonnement, JSON.stringify({ titre: n.titre, corps: n.corps, url: n.url, tag: 'n' + n.id }), { TTL: 86400 });
@@ -105,9 +116,8 @@ async function quotidien() {
       if (resume) await ins('historique_offres', [{ tmdb_id: f.tmdb_id, resume, avant: anc, apres: nouv }]);
       await upd('films', 'tmdb_id=eq.' + f.tmdb_id, { offres: nouv, offres_maj: new Date().toISOString() });
       const avant = ouVoir(anc, abos), apres = ouVoir(nouv, abos);
-      if (!avant && apres) liste.filter(l => l.tmdb_id === f.tmdb_id).forEach(l => aEnvoyer.push(!l.vu || l.revoir
-        ? { profil_id: l.profil_id, type: 'dispo', titre: f.titre + ' est disponible', corps: 'Le film de ta liste est maintenant sur ' + apres + '.', url: '?f=' + f.tmdb_id }
-        : { profil_id: l.profil_id, type: 'dispo', titre: 'Un film que tu as aimé est sur ' + apres, corps: f.titre + ' : l\'occasion de le revoir ou de le faire découvrir ?', url: '?f=' + f.tmdb_id }));
+      if (!avant && apres) liste.filter(l => l.tmdb_id === f.tmdb_id && (!l.vu || l.revoir)).forEach(l => aEnvoyer.push(
+        { profil_id: l.profil_id, type: 'dispo', titre: f.titre + ' est disponible', corps: 'Le film de ta liste est maintenant sur ' + apres + '.', url: '?f=' + f.tmdb_id }));
     } catch (e) { console.log(e.message); }
   }
   // Personnes suivies
@@ -145,7 +155,7 @@ async function quotidien() {
   const auj = new Date().toISOString().slice(0, 10);
   const ep = e => e ? { id: e.id, s: e.season_number, e: e.episode_number, nom: e.name, date: e.air_date } : null;
   const dejaS = new Set();
-  const envoyerS = (ids, id, titre, corps) => ids.forEach(m => { const k = m + '|' + id + '|' + titre; if (dejaS.has(k)) return; dejaS.add(k); aEnvoyer.push({ profil_id: m, type: 'soirees', titre, corps, url: '?t=' + id }); });
+  const envoyerS = (ids, id, titre, corps) => ids.forEach(m => { const k = m + '|' + id + '|' + titre; if (dejaS.has(k)) return; dejaS.add(k); aEnvoyer.push({ profil_id: m, type: 'series', titre, corps, url: '?t=' + id }); });
   for (const id of [...new Set(groupes.map(g => g.tmdb_id).concat(lsS.filter(l => l.statut !== 'abandon').map(l => l.tmdb_id)))]) {
     try {
       const [anc] = await sel('series', 'tmdb_id=eq.' + id);

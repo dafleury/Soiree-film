@@ -346,10 +346,10 @@ async function startApp() {
   stripTest(); imagesParDefaut();
   await chargerMesIds();
   const s = PARAMS.get('s');
-  const f = PARAMS.get('f'), t = PARAMS.get('t'), c = PARAMS.get('c'), iid = PARAMS.get('i');
-  if (s || f || t || c || iid) { history.replaceState(null, '', location.pathname); ['s', 'f', 't', 'c', 'i'].forEach(k => PARAMS.delete(k)); }
+  const f = PARAMS.get('f'), t = PARAMS.get('t'), c = PARAMS.get('c'), iid = PARAMS.get('i'), cl = PARAMS.get('cloche');
+  if (s || f || t || c || iid || cl) { history.replaceState(null, '', location.pathname); ['s', 'f', 't', 'c', 'i', 'cloche'].forEach(k => PARAMS.delete(k)); }
   if (s) { S.proposerDirect = s; openSoiree(s); }
-  else { go(S.tab === 'soiree' ? 'accueil' : S.tab); if (f) openFilm(f); if (t) openSerie(t); if (c) openSortie(c); if (iid) openIdee(iid); }
+  else { go(S.tab === 'soiree' ? 'accueil' : S.tab); if (f) openFilm(f); if (t) openSerie(t); if (c) openSortie(c); if (iid) openIdee(iid); if (cl) chargerNotifs().then(modalNotifs).catch(() => {}); }
   veille(); verifierAbonnementPush();
   clearInterval(S.timers.veille);
   S.timers.veille = setInterval(veille, 20000);
@@ -2231,7 +2231,7 @@ async function depouiller(id, ecran) {
       const final = Logic.classementFinal(next.id, tours).map(c => { const p = D.props.find(x => x.id === c.id); return { ...c, tmdb_id: p.tmdb_id, profil_id: p.profil_id }; });
       const g = D.props.find(x => x.id === next.id);
       const r = await DB.upd('soirees', filtre, { etat: 'resultat', resultat: { tours, final, tirage: next.tirage, critere: next.critere || null }, gagnant_tmdb: g.tmdb_id, gagnant_profil: g.profil_id });
-      if (r && r.length) await notifier(D.parts, 'Le film du soir', (S.films[g.tmdb_id] || {}).titre + ', proposé par ' + profil(g.profil_id).nom + ' !', lienSoiree(s.id));
+      if (r && r.length && !PARAMS.get('tv') && s.mode_vote !== 'appareil') await notifier(D.parts, 'Le film du soir', (S.films[g.tmdb_id] || {}).titre + ', proposé par ' + profil(g.profil_id).nom + ' !', lienSoiree(s.id));
       await getFilm(g.tmdb_id, true).catch(() => {});
     }
     maj();
@@ -2245,7 +2245,7 @@ async function tirer() {
   const p = restantes[Math.floor(Math.random() * restantes.length)];
   try {
     await DB.ins('tirages', [{ soiree_id: D.s.id, proposition_id: p.id, tmdb_id: p.tmdb_id, profil_id: p.profil_id }]);
-    await notifier(D.parts, 'Film tiré au sort', 'Ce soir : ' + (S.films[p.tmdb_id] || {}).titre + ' (proposé par ' + profil(p.profil_id).nom + ').', lienSoiree(D.s.id));
+    if (!PARAMS.get('tv') && D.s.mode_vote !== 'appareil') await notifier(D.parts, 'Film tiré au sort', 'Ce soir : ' + (S.films[p.tmdb_id] || {}).titre + ' (proposé par ' + profil(p.profil_id).nom + ').', lienSoiree(D.s.id));
     majSoiree(true);
   } catch (e) { erreur(e); }
 }
@@ -3380,15 +3380,15 @@ async function exporterDonnees() {
 }
 async function renderReglages() {
   const ps = S.profils.filter(p => p.actif && !p.invite && (TEST || !p.test));
-  const prefs = Object.assign({ dispo: true, soirees: true, suivis: true }, S.me.prefs || {});
+  const prefs = Object.assign({ dispo: true, soirees: true, suivis: true, series: true }, S.me.prefs || {});
   const pushOk = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   app.innerHTML = '<h1>Réglages</h1>' +
     '<div class="sec"><h3>Notifications sur ce téléphone</h3>' +
     (pushOk ? '<div id="push-zone"><div class="loader">…</div></div>' : '<p class="muted">Ce navigateur ne gère pas les notifications. Installe l\'appli sur l\'écran d\'accueil depuis Chrome.</p>') +
     '<div class="stack" style="margin-top:10px">' +
-    [['dispo', 'Un film de ma liste devient dispo (abonnement ou gratuit)'], ['soirees', 'Soirées : invitations, votes, résultats, notes'], ['suivis', 'Nouveau film dispo d\'une personne que je suis']].map(([k, l]) =>
+    [['dispo', 'Un film de ma liste devient dispo (abonnement ou gratuit)'], ['soirees', 'Soirées : invitations, votes, notes'], ['series', 'Séries : nouveaux épisodes et saisons'], ['suivis', 'Nouveau film dispo d\'une personne que je suis']].map(([k, l]) =>
       '<label class="opt"><input type="checkbox" data-act="pref" value="' + k + '"' + (prefs[k] ? ' checked' : '') + '>' + l + '</label>').join('') + '</div>' +
-    '<p class="small muted">Les notifications partent toutes les 10 minutes environ ; la vérification des disponibilités a lieu chaque matin.</p></div>' +
+    '<p class="small muted">Les notifications partent toutes les 10 minutes environ. Les disponibilités et les séries arrivent en une seule notification le matin.</p></div>' +
     '<div class="sec"><h3>Offres payantes à afficher</h3><div class="stack">' +
     [['location', 'Location'], ['achat', 'Achat']].map(([k, l]) => '<label class="opt"><input type="checkbox" data-act="pref" value="' + k + '"' + (payants()[k] ? ' checked' : '') + '>' + l + '</label>').join('') +
     '</div><p class="small muted">Ce qui n\'est pas coché n\'apparaît ni sur les fiches ni dans « Toute la VOD ».</p></div>' +
@@ -3458,7 +3458,7 @@ async function pushOff() {
   } catch (e) { erreur(e); }
 }
 async function majPref(el) {
-  const prefs = Object.assign({ dispo: true, soirees: true, suivis: true }, S.me.prefs || {}, { [el.value]: el.checked });
+  const prefs = Object.assign({ dispo: true, soirees: true, suivis: true, series: true }, S.me.prefs || {}, { [el.value]: el.checked });
   try { await DB.upd('profils', 'id=eq.' + S.me.id, { prefs }); S.me.prefs = prefs; toast('Préférence enregistrée'); } catch (e) { erreur(e); }
 }
 async function majAbo(el) {
@@ -3952,7 +3952,7 @@ async function sauverGroupe() {
     else {
       await DB.ins('series_groupes', [{ tmdb_id: G.tmdb, membres: G.membres, saison, episode, cree_par: S.me.id, test: TEST }]);
       const s = S.series[G.tmdb];
-      await notifier(G.membres, 'Série à suivre ensemble', S.me.nom + ' ajoute ' + (s && s.titre) + ' à vos séries : vous serez prévenus des nouveaux épisodes.', '?t=' + G.tmdb);
+      await notifier(G.membres, 'Série à suivre ensemble', S.me.nom + ' ajoute ' + (s && s.titre) + ' à vos séries : vous serez prévenus des nouveaux épisodes.', '?t=' + G.tmdb, 'series');
     }
     await DB.ups('liste_series', G.membres.map(pid => ({ profil_id: pid, tmdb_id: G.tmdb, statut: 'en_cours' })), 'profil_id,tmdb_id');
     closeModal(); toast('Enregistré ✓');
