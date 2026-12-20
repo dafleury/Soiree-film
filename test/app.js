@@ -3959,7 +3959,7 @@ async function sauverGroupe() {
 
 /* ---------- Sorties cinéma ---------- */
 // Séances près de chez nous, à la demande (relais Supabase vers API Cinéma, réponses gardées 6 h) :
-// sur la fiche d'un film en salle, un bouton ; par cinéma, les 7 prochains jours ; toucher une séance prépare l'invitation
+// sur la fiche d'un film en salle, un bouton ; par cinéma, les 15 prochains jours ; toucher une séance prépare l'invitation
 const heureLocale = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 async function seancesProches(tmdb, debut, fin) {
   const r = await DB.req('POST', 'rpc/seances_proches', { p_tmdb: tmdb || null, p_debut: debut, p_fin: fin });
@@ -3969,17 +3969,20 @@ async function seancesProches(tmdb, debut, fin) {
 async function seancesHtml(id) {
   const el = $('#seances'), f = S.films[id]; if (!el || !f) return;
   const st = statut(f), s = f.sortie ? new Date(f.sortie) : null;
-  if (st.code !== 'salle' || (s && s - Date.now() > 7 * 864e5)) return;
+  if (st.code !== 'salle' || (s && s - Date.now() > 15 * 864e5)) return;
   el.hidden = false;
-  el.innerHTML = '<h3>Au cinéma près de chez nous</h3><button class="btn ghost block" data-act="voir-seances" data-id="' + id + '">Voir les séances (7 prochains jours)</button>';
+  el.innerHTML = '<h3>Au cinéma près de chez nous</h3><button class="btn ghost block" data-act="voir-seances" data-id="' + id + '">Voir les séances (15 prochains jours)</button>';
 }
 async function afficherSeances(id) {
   const el = $('#seances'); if (!el) return;
   el.innerHTML = '<h3>Séances près de chez nous</h3><div class="loader">…</div>';
   try {
-    const l = await seancesProches(id, heureLocale(new Date()), heureLocale(new Date(Date.now() + 7 * 864e5)));
+    // deux demandes d'une semaine chacune : le service renvoie au plus 50 séances par demande
+    const t0 = Date.now(), j = n => heureLocale(new Date(t0 + n * 864e5));
+    const [a, b] = await Promise.all([seancesProches(id, j(0), j(7)), seancesProches(id, j(7), j(15))]);
+    const l = a.concat(b).filter((x, i, t) => t.findIndex(y => y.startsAt === x.startsAt && (y.cinema || {}).name === (x.cinema || {}).name) === i);
     if (!$('#seances')) return;
-    if (!l.length) { el.innerHTML = '<h3>Séances près de chez nous</h3><p class="muted">Aucune séance cette semaine dans un rayon de 10 km.</p>'; return; }
+    if (!l.length) { el.innerHTML = '<h3>Séances près de chez nous</h3><p class="muted">Aucune séance dans les 15 prochains jours dans un rayon de 10 km.</p>'; return; }
     // par cinéma (avec sa ville quand le nom ne la donne pas), puis une ligne par jour avec les horaires
     const nomC = x => { const c = x.cinema || {}, n = c.name || 'Cinéma'; return c.city && !norm(n).includes(norm(c.city)) ? n + ' · ' + c.city : n; };
     const parC = {}; l.sort((a, b) => a.startsAt.localeCompare(b.startsAt)).forEach(x => { const c = nomC(x); (parC[c] = parC[c] || []).push(x); });
