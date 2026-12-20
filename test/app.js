@@ -4063,7 +4063,7 @@ async function creerSortie() {
   try {
     const seance = quand ? new Date(quand).toISOString() : null;
     const [so] = await DB.ins('sorties', [{ tmdb_id: c.tmdb, cinema: salle, seance, cree_par: S.me.id, test: TEST }]);
-    await DB.ins('sorties_participants', [{ sortie_id: so.id, profil_id: S.me.id, reponse: 'oui' }].concat(invites.map(id => ({ sortie_id: so.id, profil_id: id }))));
+    await DB.ins('sorties_participants', [{ sortie_id: so.id, profil_id: S.me.id, reponse: 'oui' }].concat(invites.map(id => ({ sortie_id: so.id, profil_id: id, reponse: 'invite' }))));
     const reg = await DB.sel('reglages', 'cle=eq.cinemas');
     const cines = [salle].concat(((reg[0] && reg[0].valeur) || []).filter(x => x !== salle)).slice(0, 8);
     await DB.ups('reglages', [{ cle: 'cinemas', valeur: cines }], 'cle');
