@@ -3068,7 +3068,7 @@ async function ecranSoiree(id) {
     // l'animation ne se joue qu'au moment même de la révélation (l'écran affichait le vote juste avant), ou sur demande
     let deja = S.revAttendu !== s.id; S.revAttendu = null;
     if (S.revRejouer) { deja = false; S.revRejouer = false; }
-    const fin = (r.final && r.final.length ? r.final : [{ id: null, points: null, rang: 1, tmdb_id: s.gagnant_tmdb, profil_id: s.gagnant_profil }]).slice(0, 5);
+    const fin = (r.final && r.final.length ? r.final : [{ id: null, points: null, rang: 1, tmdb_id: s.gagnant_tmdb, profil_id: s.gagnant_profil }]);
     // les votes de chaque film (dernier tour), affichés un par un sous l'affiche, une seconde d'écart
     const tourF = Math.max(0, ...D.votes.map(v => v.tour || 0));
     const votesDe = c => c.id ? D.votes.filter(v => v.proposition_id === c.id && (v.tour || 0) === tourF && v.points > 0).sort((a, b) => b.points - a.points) : [];
@@ -3076,7 +3076,8 @@ async function ecranSoiree(id) {
     const n = fin.length, depart = [];   // le dernier d'abord, le gagnant en dernier ; chaque film laisse le temps à ses votes
     for (let i = n - 1, t = .4; i >= 0; i--) { depart[i] = t; t += 1.4 + vts[i].length; }
     const dl = i => depart[i];
-    h += '<div class="tv-podium' + (deja ? ' deja' : '') + '"><div class="pod-affs">' + fin.map((c, i) => { const g = S.films[c.tmdb_id] || {};
+    const largeur = Math.min(19, (165 - 2.4 * (n - 1)) / (n + .47));   // tous les films tiennent sur la largeur
+    h += '<div class="tv-podium' + (deja ? ' deja' : '') + '"><div class="pod-affs" style="--w:' + largeur.toFixed(2) + 'vh">' + fin.map((c, i) => { const g = S.films[c.tmdb_id] || {};
       return '<div class="pod' + (i === 0 ? ' p1' : '') + '" style="animation-delay:' + dl(i) + 's">' + poster(g.affiche, i === 0 ? 'w500' : 'w342') +
         '<div class="pod-t"><b>' + (i === 0 ? 'Le film du soir' : (c.rang || i + 1) + (c.rang === 1 ? 'er' : 'e')) + (c.points != null ? ' · ' + c.points + ' pts' : '') + '</b><span>' + esc(g.titre || '') + '</span><small>' + esc(profil(c.profil_id).nom.replace(/_test$/, '')) + '</small></div>' +
         (maxV ? '<div class="pod-v" style="min-height:' + (maxV * 2.7) + 'vh">' + vts[i].map((v, k) => '<div style="animation-delay:' + (dl(i) + 1.1 + k) + 's">' + av(profil(v.votant_id)) + '<span>' + esc(profil(v.votant_id).nom.replace(/_test$/, '')) + '</span><b>' + v.points + '</b></div>').join('') + '</div>' : '') +
