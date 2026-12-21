@@ -323,19 +323,20 @@ function csvTspdt(fichier) {
   console.log(fichier, '→', out.length, 'films');
   return out;
 }
-const csv1000 = csvTspdt('scripts/tspdt1000.csv'), csv21 = csvTspdt('scripts/tspdt21.csv');
+const csv1000 = csvTspdt('scripts/tspdt1000.csv'), csv21 = csvTspdt('scripts/tspdt21.csv'), csvPoll = csvTspdt('scripts/tspdtpoll.csv');
 const t1000 = csv1000.length ? csv1000 : await tspdt(['https://www.theyshootpictures.com/gf1000_all1000films_table.php']);
 const t21 = csv21.length ? csv21 : await tspdt(['https://www.theyshootpictures.com/21stcentury_allfilms_table.php']);
 const garder = id => (avant.listes || []).find(l => l.id === id);
 
 const SOURCES = [
-  { id: 'ss', nom: 'Sight and Sound : les 100 plus grands films (2022)', court: 'Sight and Sound', type: 'classement', classe: true, films: lignes(SS2022, true) },
-  { id: 'tspdt', nom: 'TSPDT : les 1 000 plus grands films', court: 'TSPDT', type: 'classement', classe: true, films: t1000 },
-  { id: 'tspdt21', nom: 'TSPDT : les films les plus acclamés du XXIe siècle', court: 'TSPDT XXIe', type: 'classement', classe: true, films: t21 },
-  { id: 'scorsese39', nom: 'Scorsese : 39 films étrangers essentiels', court: 'Scorsese', type: 'cineaste', films: lignes(SCORSESE39) },
-  { id: 'scorsese85', nom: 'Scorsese : 85 films pour les jeunes cinéastes', court: 'Scorsese', type: 'cineaste', films: lignes(SCORSESE85) },
-  { id: 'tarantino', nom: 'Tarantino : ses 12 films de chevet (Sight and Sound)', court: 'Tarantino', type: 'cineaste', films: lignes(TARANTINO) },
-  { id: 'tarantino21', nom: 'Tarantino : son top 10 du XXIe siècle', court: 'Tarantino', type: 'cineaste', films: lignes(TARANTINO21, true) }
+  { id: 'ss', desc: "La revue du British Film Institute demande tous les dix ans, depuis 1952, leur top 10 aux critiques du monde entier. En 2022, 1 639 critiques ont voté et Jeanne Dielman de Chantal Akerman est passé premier, devant Vertigo et Citizen Kane. Prochaine édition en 2032.", nom: 'Sight and Sound : les 100 plus grands films (2022)', court: 'Sight and Sound', type: 'classement', classe: true, films: lignes(SS2022, true) },
+  { id: 'tspdt', desc: "They Shoot Pictures, Don't They? est un site tenu par Bill Georgaris. Chaque année, il additionne des milliers de classements de critiques et de cinéastes (plus de 16 000 listes) pour en tirer les 1 000 films les plus cités. Citizen Kane reste en tête.", nom: 'TSPDT : les 1 000 plus grands films', court: 'TSPDT', type: 'classement', classe: true, films: t1000 },
+  { id: 'tspdt21', desc: "Même méthode que les 1 000 plus grands films de TSPDT, limitée aux films sortis depuis 2000, en ajoutant les bilans de fin d'année des critiques (plus de 7 000 listes). In the Mood for Love est premier.", nom: 'TSPDT : les films les plus acclamés du XXIe siècle', court: 'TSPDT XXIe', type: 'classement', classe: true, films: t21 },
+  { id: 'tspdtpoll', desc: "Sondage organisé en 2026 par TSPDT auprès de ses lecteurs : 1 289 passionnés ont envoyé leur liste. C'est le goût des cinéphiles plutôt que celui des critiques. 2001 : l'Odyssée de l'espace arrive en tête.", nom: 'TSPDT : sondage 2026 des cinéphiles (250 films)', court: 'Sondage TSPDT', type: 'classement', classe: true, films: csvPoll },
+  { id: 'scorsese39', desc: "Après l'avoir rencontré, Martin Scorsese a fait envoyer à un jeune cinéaste, Colin Levy, une liste de 39 films étrangers à voir absolument, du cinéma muet allemand à Herzog en passant par le néoréalisme italien et la Nouvelle Vague.", nom: 'Scorsese : 39 films étrangers essentiels', court: 'Scorsese', type: 'cineaste', films: lignes(SCORSESE39) },
+  { id: 'scorsese85', desc: "Une liste plus large de films que Martin Scorsese conseille à tout apprenti cinéaste, surtout du cinéma américain classique : films noirs, westerns, comédies musicales.", nom: 'Scorsese : 85 films pour les jeunes cinéastes', court: 'Scorsese', type: 'cineaste', films: lignes(SCORSESE85) },
+  { id: 'tarantino', desc: "Les 12 films que Quentin Tarantino a choisis pour le sondage des cinéastes de Sight and Sound en 2012 : du western spaghetti au film de série B des années 70.", nom: 'Tarantino : ses 12 films de chevet (Sight and Sound)', court: 'Tarantino', type: 'cineaste', films: lignes(TARANTINO) },
+  { id: 'tarantino21', desc: "Le top 10 des films du XXIe siècle selon Quentin Tarantino, avec La Chute du faucon noir en numéro 1.", nom: 'Tarantino : son top 10 du XXIe siècle', court: 'Tarantino', type: 'cineaste', films: lignes(TARANTINO21, true) }
 ];
 
 const listes = [], echecs = [];
@@ -348,7 +349,7 @@ for (const s of SOURCES) {
     if (id === undefined) { try { id = await trouver(t, a); } catch (e) { console.log(t, e.message); id = undefined; } if (id !== undefined) cache[k] = id; }
     if (id) films.push(r ? [id, r] : [id]); else echecs.push(s.id + ' : ' + t + ' (' + a + ')');
   }
-  listes.push({ id: s.id, nom: s.nom, court: s.court, type: s.type, classe: !!s.classe, films });
+  listes.push({ id: s.id, nom: s.nom, court: s.court, desc: s.desc, type: s.type, classe: !!s.classe, films });
   console.log(s.id, films.length + '/' + s.films.length);
 }
 fs.writeFileSync(SORTIE, JSON.stringify({ maj: new Date().toISOString().slice(0, 10), listes, echecs }));

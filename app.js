@@ -2646,7 +2646,7 @@ async function pagePlateforme(pid) {
 }
 
 /* ---------- Classements et listes de cinéastes (listes.json, construit par le robot) ---------- */
-const GROUPES_L = { ss: ['ss'], tspdt: ['tspdt'], tspdt21: ['tspdt21'], scorsese: ['scorsese39', 'scorsese85'], tarantino: ['tarantino', 'tarantino21'] };
+const GROUPES_L = { ss: ['ss'], tspdt: ['tspdt'], tspdt21: ['tspdt21'], tspdtpoll: ['tspdtpoll'], scorsese: ['scorsese39', 'scorsese85'], tarantino: ['tarantino', 'tarantino21'] };
 async function chargerListes() {
   if (S.listesF) return S.listesF;
   try {
@@ -2686,7 +2686,7 @@ const CRIT = {
   epoque: [['old', 'Avant 1970'], ['70', '1970-1990'], ['90', '1990-2010'], ['new', 'Depuis 2010']],
   note: [['bien', 'Bien noté']],
   recomp: [['prime', 'Primé'], ['oscar', 'Oscar'], ['cannes', 'Palme d\'or'], ['cesar', 'César'], ['venber', 'Lion d\'or · Ours d\'or']],
-  classe: [['ss', 'Sight and Sound 100'], ['tspdt', 'TSPDT 1000'], ['tspdt21', 'TSPDT XXIe siècle'], ['scorsese', 'Liste de Scorsese'], ['tarantino', 'Liste de Tarantino']]
+  classe: [['ss', 'Sight and Sound 100'], ['tspdt', 'TSPDT 1000'], ['tspdt21', 'TSPDT XXIe siècle'], ['tspdtpoll', 'Sondage TSPDT 2026'], ['scorsese', 'Liste de Scorsese'], ['tarantino', 'Liste de Tarantino']]
 };
 // familles de critères : une ligne de familles, la famille ouverte montre ses pastilles en dessous
 const FAMILLES = [['genre', 'Genre'], ['dispo', 'Disponibilité'], ['recomp', 'Récompenses'], ['classe', 'Classements'], ['duree', 'Durée'], ['age', 'Âge'], ['epoque', 'Époque'], ['note', 'Note']];
@@ -2804,6 +2804,8 @@ async function rechercheCriteres(pf) {
     const { ids, rang } = filmsDesListes(rl);
     S.critRes.filtre = S.critRes.filtre ? new Set([...ids].filter(id => S.critRes.filtre.has(id))) : ids;
     S.critRes.rang = rang; S.critRes.classes = true;
+    // un mot sur l'origine de chaque liste cochée
+    S.critRes.intro = '<div class="liste-intro">' + rl.flatMap(g => (GROUPES_L[g] || []).map(listeId).filter(Boolean)).filter(l => l.desc).map(l => '<p><b>' + esc(l.nom) + '</b> · ' + esc(l.desc) + '</p>').join('') + '</div>';
   }
   critPlus(true);
 }
@@ -3039,7 +3041,7 @@ async function critPlus(debut) {
     if (debut && !R.parDate && !R.direct && ['c', 'pl'].includes(R.pf)) S.montres = { pf: R.pf, ids: new Set(lot.map(m => (R.tv ? 'tv' : '') + m.id)) };
     const melanger = !R.parDate && !R.direct && R.pf !== 'p' && R.liste.length > CRIT_LOT ? '<div class="melanger"><button class="lien' + (R.pf === 't' ? ' tv-tile' : '') + '" data-act="crit-melanger">⟳ Mélanger</button></div>' : '';
     if (debut && R.pf === 't' && S.focusPremier) setTimeout(() => { S.focusPremier = false; const f = document.querySelector('#crit-res-t .poster'); if (f) f.focus(); }, 50);
-    if (debut) el.innerHTML = R.vus ? melanger + '<div class="grid' + (R.pf === 't' ? ' tv-ligne' : '') + '">' + html + '</div>' : '<p class="muted">Aucun film ne coche toutes ces cases.</p>' + diag;
+    if (debut) el.innerHTML = (R.intro || '') + (R.vus ? melanger + '<div class="grid' + (R.pf === 't' ? ' tv-ligne' : '') + '">' + html + '</div>' : '<p class="muted">Aucun film ne coche toutes ces cases.</p>' + diag);
     else { const g = el.querySelector('.grid'); if (g) g.insertAdjacentHTML('beforeend', html); }
     const old = el.querySelector('.crit-plus'); if (old) old.remove();
     if (encore && R.vus) el.insertAdjacentHTML('beforeend', '<button class="btn ghost block crit-plus' + (R.pf === 't' ? ' tv-tile' : '') + '" data-act="crit-plus" style="margin-top:14px">Voir plus</button>');
