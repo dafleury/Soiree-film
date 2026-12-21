@@ -2702,7 +2702,7 @@ function critChips(pf) {
   const types = pf === 'p' ? '' : '<div class="crit-type"><button class="' + tt + (tv ? '' : 'on') + '" data-act="crit-type" data-pf="' + pf + '" data-k="movie">Films</button><button class="' + tt + (tv ? 'on' : '') + '" data-act="crit-type" data-pf="' + pf + '" data-k="tv">Séries</button></div>';
   return types + '<div class="filters crit-l crit-fams">' + fams.map(([g, t]) => '<button class="' + tt + (nb(g) ? 'on ' : '') + (ouv === g ? 'ouvert' : '') + '" data-act="crit-fam" data-pf="' + pf + '" data-g="' + g + '">' + t + (nb(g) ? ' · ' + nb(g) : '') + ' <span class="fl">' + (ouv === g ? '▴' : '▾') + '</span></button>').join('') +
     '<button class="' + tt + 'crit-jv' + (C.jv ? ' on' : '') + '" data-act="crit-jv" data-pf="' + pf + '">' + (C.jv ? '✓ ' : '') + 'Jamais vu' + (pf === 'pl' || ecran ? ' par les présents' : '') + '</button></div>' +
-    (ouv ? '<div class="filters crit-l crit-sous">' + liste(ouv).map(([k, t]) => '<button class="' + tt + (on(ouv, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + ouv + '" data-k="' + k + '">' + t + '</button>').join('') + '</div>' : '');
+    (ouv ? '<div class="filters crit-l crit-sous">' + (ouv === 'classe' ? liste(ouv).filter(([k]) => (GROUPES_L[k] || []).some(id => S.listesF && listeId(id))) : liste(ouv)).map(([k, t]) => '<button class="' + tt + (on(ouv, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + ouv + '" data-k="' + k + '">' + t + '</button>').join('') + '</div>' : '');
 }
 function critPanel(pf) {
   const C = S.crit[pf], on = (g, k) => g === 'genre' ? C.genres.includes(+k) : (C[g] || []).includes(String(k));
