@@ -350,7 +350,7 @@ async function startApp() {
   if (s || f || t || c || iid || cl) { history.replaceState(null, '', location.pathname); ['s', 'f', 't', 'c', 'i', 'cloche'].forEach(k => PARAMS.delete(k)); }
   if (s) { S.proposerDirect = s; openSoiree(s); }
   else { go(S.tab === 'soiree' ? 'accueil' : S.tab); if (f) openFilm(f); if (t) openSerie(t); if (c) openSortie(c); if (iid) openIdee(iid); if (cl) chargerNotifs().then(modalNotifs).catch(() => {}); }
-  veille(); verifierAbonnementPush(); rattraperVus().catch(e => console.warn(e));
+  veille(); verifierAbonnementPush(); rattraperVus().catch(e => console.warn(e)); chargerListes().catch(() => {});
   clearInterval(S.timers.veille);
   S.timers.veille = setInterval(veille, 20000);
 }
@@ -1094,12 +1094,13 @@ async function ficheEcran(id, tv) {
       (f.video ? '<button class="btn red tv-tile fe-ba" data-act="fe-ba" data-id="' + f.tmdb_id + '" data-tv="' + (tv ? 1 : '') + '">▶ Bande-annonce</button>' : '<span class="fe-sansba">Pas de bande-annonce</span>') + '</div><div class="fe-info"><div class="fe-tt"><h2>' + esc(f.titre) + '</h2></div>' +
       '<p class="fe-resume">' + esc(resume.length > 420 ? resume.slice(0, 400).replace(/\s+\S*$/, '') + '…' : resume) + '</p>' +
       '<div class="fe-petit"><div class="fe-meta">' + esc(meta) + '</div>' +
-      '<div class="fe-gens" id="fe-gens"></div><div class="fe-recomp" id="recomp"></div>' + ou + '</div>' +
+      '<div class="fe-gens" id="fe-gens"></div><div class="fe-recomp" id="recomp"></div><div class="fe-recomp" id="classe-f"></div>' + ou + '</div>' +
       '<div class="fe-btns">' +
       '<span class="fe-aide">‹ › film voisin · Retour pour fermer</span></div></div></div>');
     const b = document.querySelector('#modal [data-act=fe-ba]') || document.querySelector('#modal [data-act=fermer]'); if (b) b.focus({ preventScroll: true });
     const sh = document.querySelector('#modal .sheet'); if (sh) sh.scrollTop = 0;
     recompenses([f.tmdb_id], !!tv).then(r => { const el = $('#recomp'), x = r[f.tmdb_id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {});
+    if (!tv) afficherClassements(f.tmdb_id);
     TMDB((tv ? '/tv/' : '/movie/') + f.tmdb_id + '/credits').then(c => {
       const r = dedupe((c.crew || []).filter(x => x.job === 'Director')).slice(0, 2).map(x => x.name), a = (c.cast || []).slice().sort((x, y) => (x.order || 0) - (y.order || 0)).slice(0, 3).map(x => x.name);
       const el = $('#fe-gens'); if (el) el.textContent = [r.length && !tv ? 'De ' + r.join(' et ') : '', a.length ? 'Avec ' + a.join(', ') : ''].filter(Boolean).join(' · ');
@@ -1213,7 +1214,7 @@ async function openFilm(id) {
     setSheet((rc ? '<button class="lien retour-fiche" data-act="retour-cmp">‹ Comparer les deux films</button>' : '') + '<div class="hero">' + poster(f.affiche, 'w342') + '<div><h2' + titreTaille(f.titre) + '>' + esc(f.titre) + '</h2>' +
       (f.titre_original && f.titre_original !== f.titre ? '<div class="small muted">' + esc(f.titre_original) + '</div>' : '') +
       '<div class="small muted" style="margin-top:6px">' + [annee(f), duree(f.duree), f.genres, CERTIF[f.certif]].filter(Boolean).map(esc).join(' · ') + '</div>' +
-      '<div class="small" id="realis"></div><div class="small" id="avec"></div><div class="small" id="studios"></div><div class="small" id="recomp"></div><div class="small" id="critiques"></div><div class="small" id="wiki"></div>' +
+      '<div class="small" id="realis"></div><div class="small" id="avec"></div><div class="small" id="studios"></div><div class="small" id="recomp"></div><div class="small" id="classe-f"></div><div class="small" id="critiques"></div><div class="small" id="wiki"></div>' +
       '<div class="badges">' + badgeStatut(f) + '</div></div></div>' + '<div id="choix-soiree"></div>' +
       avisBoutons('film', f.tmdb_id, mien ? (mien.vu ? 'vu' : 'envie') : null, mien && mien.avis, mien && mien.revoir) +
       bandeAnnonce(f.video) +
@@ -1232,6 +1233,7 @@ async function openFilm(id) {
     critiques(f.tmdb_id);
     if (!rc) boutonChoisir(f.tmdb_id).catch(() => {});
     recompenses([f.tmdb_id]).then(r => { const el = $('#recomp'), x = r[f.tmdb_id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {});
+    afficherClassements(f.tmdb_id);
     TMDB('/movie/' + f.tmdb_id).then(d => studiosHtml(d.production_companies, f.tmdb_id, false)).catch(() => {});
     TMDB('/movie/' + f.tmdb_id + '/credits').then(c => {
       const r = dedupe((c.crew || []).filter(x => x.job === 'Director'));
@@ -2438,7 +2440,7 @@ async function renderStats() {
       '</div>';
     app.innerHTML = '<div class="row titre-ret"><h1>Statistiques</h1></div>' +
       '<p class="small muted">' + avecRes.length + (avecRes.length > 1 ? ' soirées' : ' soirée') + ' avec un film choisi, dont ' + votees.length + ' avec vote.</p>' + nosSoirees +
-      '<div id="nos-gouts"><div class="loader">…</div></div>' +
+      '<div id="nos-gouts"><div class="loader">…</div></div><div id="st-classe"></div>' +
       '<div class="sec"><h3>Par personne</h3><div class="scroll"><table class="tab"><thead><tr><th>Qui</th><th>Victoires</th><th>Réussite</th><th>Note donnée</th><th>Ses films notés</th></tr></thead><tbody>' +
       lignes.map(([id, x]) => '<tr><td>' + av(profil(id)) + ' ' + esc(profil(id).nom) + '</td><td>' + x.wins + '</td><td>' + (x.props ? Math.round(100 * x.wins / x.props) + ' %' : '–') +
         '</td><td>' + m(x.notesDonnees) + '</td><td>' + m(x.notesRecues) + '</td></tr>').join('') + '</tbody></table></div>' +
@@ -2457,7 +2459,23 @@ async function renderStats() {
         '<div class="barre"><span>' + esc(n) + '</span><i style="width:' + Math.round(100 * c / maxPlat) + '%"></i><b>' + c + '</b></div>').join('') + '<p class="small muted">D\'après la disponibilité actuelle des films.</p></div>' : '') +
       (soirees.length ? '' : '<div class="empty">Pas encore de soirée terminée : les statistiques arriveront avec les premières soirées.</div>');
     nosGouts().catch(e => { const z = $('#nos-gouts'); if (z) z.innerHTML = ''; console.warn(e); });
+    statsClassements().catch(e => console.warn(e));
   } catch (e) { app.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+// Classements : combien de films de chaque liste chacun a vus
+async function statsClassements() {
+  await chargerListes();
+  const L = (S.listesF.listes || []).filter(l => l.films.length); if (!L.length) return;
+  const fam = famille();
+  const vus = await DB.sel('liste', 'vu=eq.true&profil_id=in.(' + fam.map(p => p.id).join(',') + ')&select=profil_id,tmdb_id');
+  const z = $('#st-classe'); if (!z) return;
+  const par = {}; vus.forEach(v => { (par[v.profil_id] = par[v.profil_id] || new Set()).add(v.tmdb_id); });
+  const tous = new Set(vus.map(v => v.tmdb_id));
+  const cell = (set, l) => { const n = l.films.filter(([id]) => set && set.has(id)).length; return '<td' + (n ? '' : ' class="muted"') + '>' + n + '</td>'; };
+  z.innerHTML = '<div class="sec"><h3>Classements</h3><div class="scroll"><table class="tab"><thead><tr><th>Qui</th>' + L.map(l => '<th>' + esc(l.court) + (l.id === 'scorsese85' ? ' 85' : l.id === 'scorsese39' ? ' 39' : l.id === 'tarantino21' ? ' XXIe' : '') + '<br><span class="small muted">' + l.films.length + '</span></th>').join('') + '</tr></thead><tbody>' +
+    fam.map(p => '<tr><td>' + av(p) + ' ' + esc(p.nom.replace(/_test$/, '')) + '</td>' + L.map(l => cell(par[p.id], l)).join('') + '</tr>').join('') +
+    '<tr><td><b>Ensemble</b></td>' + L.map(l => cell(tous, l)).join('') + '</tr></tbody></table></div>' +
+    '<p class="small muted">Films vus de chaque liste. Recherche › Classements pour piocher dedans.</p></div>';
 }
 async function nosGouts() {
   const { M } = await notesFamille(true), z = $('#nos-gouts'); if (!z) return;
@@ -2627,6 +2645,36 @@ async function pagePlateforme(pid) {
   vuePlateforme(selPlat(String(pid).split(',').map(Number)), $('#platv'), false);
 }
 
+/* ---------- Classements et listes de cinéastes (listes.json, construit par le robot) ---------- */
+const GROUPES_L = { ss: ['ss'], tspdt: ['tspdt'], tspdt21: ['tspdt21'], scorsese: ['scorsese39', 'scorsese85'], tarantino: ['tarantino', 'tarantino21'] };
+async function chargerListes() {
+  if (S.listesF) return S.listesF;
+  try {
+    const r = await fetch((TEST ? '../' : '') + 'listes.json?j=' + isoJour(new Date()));
+    S.listesF = r.ok ? await r.json() : { listes: [] };
+  } catch (e) { S.listesF = { listes: [] }; }
+  S.parListe = {};
+  (S.listesF.listes || []).forEach(l => l.films.forEach(([id, r]) => { (S.parListe[id] = S.parListe[id] || []).push({ l, r }); }));
+  return S.listesF;
+}
+const listeId = id => (S.listesF.listes || []).find(l => l.id === id);
+// ids des films des groupes cochés, avec le meilleur rang quand la liste est classée
+function filmsDesListes(groupes) {
+  const ids = new Set(), rang = {};
+  groupes.forEach(g => (GROUPES_L[g] || []).forEach(lid => { const l = listeId(lid); if (!l) return; l.films.forEach(([id, r]) => { ids.add(id); if (l.classe && r && (!rang[id] || r < rang[id])) rang[id] = r; }); }));
+  return { ids, rang };
+}
+function classementsHtml(id) {
+  const e = (S.parListe || {})[id]; if (!e || !e.length) return '';
+  const vus = new Set(), parts = [];
+  e.slice().sort((a, b) => (a.l.type === 'classement' ? 0 : 1) - (b.l.type === 'classement' ? 0 : 1)).forEach(({ l, r }) => {
+    const t = l.classe && r ? l.court + ' n°' + r : 'liste de ' + l.court;
+    if (!vus.has(t) && !vus.has('liste de ' + l.court)) { vus.add(t); parts.push(t); }
+  });
+  return '<div class="recomp sans"><span>' + parts.map(esc).join(' · ') + '</span></div>';
+}
+function afficherClassements(id) { chargerListes().then(() => { const el = $('#classe-f'); if (el) el.innerHTML = classementsHtml(+id); }).catch(() => {}); }
+
 /* ---------- Recherche par critères ---------- */
 const GENRES_FR = [[35, 'Comédie'], [18, 'Drame'], [28, 'Action'], [12, 'Aventure'], [16, 'Animation'], [10751, 'Familial'], [80, 'Policier'], [53, 'Thriller'], [878, 'SF'], [14, 'Fantastique'], [27, 'Horreur'], [10749, 'Romance'], [9648, 'Mystère'], [36, 'Histoire'], [10752, 'Guerre'], [37, 'Western'], [10402, 'Musique'], [99, 'Documentaire']];
 const GENRES_TV = [[35, 'Comédie'], [18, 'Drame'], [10759, 'Action & aventure'], [80, 'Policier'], [9648, 'Mystère'], [10765, 'SF & fantastique'], [16, 'Animation'], [10751, 'Familial'], [10768, 'Guerre & politique'], [37, 'Western'], [99, 'Documentaire'], [10764, 'Téléréalité']];
@@ -2637,10 +2685,11 @@ const CRIT = {
   dispo: [['abo', 'Nos abonnements'], ['gratuit', 'Gratuit'], ['vod', 'Toute la VOD'], ['cine', 'Au cinéma']],
   epoque: [['old', 'Avant 1970'], ['70', '1970-1990'], ['90', '1990-2010'], ['new', 'Depuis 2010']],
   note: [['bien', 'Bien noté']],
-  recomp: [['prime', 'Primé'], ['oscar', 'Oscar'], ['cannes', 'Palme d\'or'], ['cesar', 'César'], ['venber', 'Lion d\'or · Ours d\'or']]
+  recomp: [['prime', 'Primé'], ['oscar', 'Oscar'], ['cannes', 'Palme d\'or'], ['cesar', 'César'], ['venber', 'Lion d\'or · Ours d\'or']],
+  classe: [['ss', 'Sight and Sound 100'], ['tspdt', 'TSPDT 1000'], ['tspdt21', 'TSPDT XXIe siècle'], ['scorsese', 'Liste de Scorsese'], ['tarantino', 'Liste de Tarantino']]
 };
 // familles de critères : une ligne de familles, la famille ouverte montre ses pastilles en dessous
-const FAMILLES = [['genre', 'Genre'], ['dispo', 'Disponibilité'], ['recomp', 'Récompenses'], ['duree', 'Durée'], ['age', 'Âge'], ['epoque', 'Époque'], ['note', 'Note']];
+const FAMILLES = [['genre', 'Genre'], ['dispo', 'Disponibilité'], ['recomp', 'Récompenses'], ['classe', 'Classements'], ['duree', 'Durée'], ['age', 'Âge'], ['epoque', 'Époque'], ['note', 'Note']];
 function critChips(pf) {
   const C = S.crit[pf], on = (g, k) => g === 'genre' ? C.genres.includes(+k) : (C[g] || []).includes(String(k));
   const nb = g => g === 'genre' ? C.genres.length : (C[g] || []).length;
@@ -2648,7 +2697,7 @@ function critChips(pf) {
   const ouv = S.critOuv[pf];
   const tv = estSerieC(C);
   const ecran = pf === 't', tt = ecran ? 'tv-tile ' : '';
-  const fams = (ecran ? [['plats', 'Plateformes']] : []).concat(FAMILLES.filter(([g]) => !((pf === 'pl' || ecran) && g === 'dispo') && !(tv && ['duree', 'age'].includes(g))));
+  const fams = (ecran ? [['plats', 'Plateformes']] : []).concat(FAMILLES.filter(([g]) => !((pf === 'pl' || ecran) && g === 'dispo') && !(tv && ['duree', 'age', 'classe'].includes(g)) && !(g === 'classe' && S.listesF && !(S.listesF.listes || []).length)));
   const liste = g => g === 'recomp' && tv ? [['prime', 'Primée'], ['emmy', 'Emmy'], ['globe', 'Golden Globe'], ['autres', 'BAFTA TV · Séries Mania · Emmy international…']] : g === 'plats' ? groupesAbos().map(x => [x.ids.join(','), x.nom]).concat([['gratuit', 'Gratuit'], ['loc', 'Location']]) : g === 'genre' ? (tv ? GENRES_TV : GENRES_FR) : g === 'dispo' && tv ? CRIT.dispo.filter(([k]) => k !== 'cine') : CRIT[g];
   const types = pf === 'p' ? '' : '<div class="crit-type"><button class="' + tt + (tv ? '' : 'on') + '" data-act="crit-type" data-pf="' + pf + '" data-k="movie">Films</button><button class="' + tt + (tv ? 'on' : '') + '" data-act="crit-type" data-pf="' + pf + '" data-k="tv">Séries</button></div>';
   return types + '<div class="filters crit-l crit-fams">' + fams.map(([g, t]) => '<button class="' + tt + (nb(g) ? 'on ' : '') + (ouv === g ? 'ouvert' : '') + '" data-act="crit-fam" data-pf="' + pf + '" data-g="' + g + '">' + t + (nb(g) ? ' · ' + nb(g) : '') + ' <span class="fl">' + (ouv === g ? '▴' : '▾') + '</span></button>').join('') +
@@ -2695,7 +2744,7 @@ async function rechercheCriteres(pf) {
   if (tvS) { const hors = [10762, 10763, 10764, 10766, 10767].filter(g => !C.genres.includes(g)); if (hors.length) p.without_genres = hors.join(','); }
   // disponibilités et époques cochées ensemble : une requête par combinaison, résultats fusionnés
   if (pf === 'pl') {
-    const actif = C.genres.length || C.duree.length || C.age.length || C.epoque.length || C.note.length || (C.recomp || []).length || estSerieC(C);
+    const actif = C.genres.length || C.duree.length || C.age.length || C.epoque.length || C.note.length || (C.recomp || []).length || (C.classe || []).length || estSerieC(C);
     const r = $('#plat-rangs'); if (r) r.hidden = !!actif;
     if (!actif) { el.innerHTML = ''; S.critRes = null; return; }
   }
@@ -2718,8 +2767,8 @@ async function rechercheCriteres(pf) {
     if (pl.f) q[dk + '.lte'] = pl.f;
     combis.push(q);
   }));
-  const rc = C.recomp || [];
-  const sig = (tvS ? 'tv' : '') + JSON.stringify(combis) + rc.join() + (C.jv ? 'jv' + [...(S.qui || [])].join() : ''); S.critSig = sig;
+  const rc = C.recomp || [], rl = tvS ? [] : (C.classe || []);
+  const sig = (tvS ? 'tv' : '') + JSON.stringify(combis) + rc.join() + '|' + rl.join() + (C.jv ? 'jv' + [...(S.qui || [])].join() : ''); S.critSig = sig;
   // « Jamais vu » : par moi dans Chercher, par les présents sur la page d'une plateforme et le grand écran
   let exclus = null, vusS = null;
   if (tvS) {
@@ -2748,6 +2797,13 @@ async function rechercheCriteres(pf) {
     // récompenses : liste des films primés (Wikidata), puis tri parmi les 400 plus populaires des autres critères
     try { S.critRes.filtre = tvS ? await seriesPrimes(rc) : await filmsPrimes(rc); } catch (e) { el.innerHTML = '<div class="err">Liste des ' + (tvS ? 'séries primées' : 'films primés') + ' indisponible pour le moment.</div>'; return; }
     if (S.critSig !== sig) return;
+  }
+  if (rl.length) {
+    // classements : les films des listes cochées (croisés avec les récompenses si besoin), rangés par leur rang
+    await chargerListes(); if (S.critSig !== sig) return;
+    const { ids, rang } = filmsDesListes(rl);
+    S.critRes.filtre = S.critRes.filtre ? new Set([...ids].filter(id => S.critRes.filtre.has(id))) : ids;
+    S.critRes.rang = rang; S.critRes.classes = true;
   }
   critPlus(true);
 }
@@ -2818,7 +2874,7 @@ async function primesDirect(R, el, debut) {
   const k = id => (R.tv ? 'tv' : '') + id;
   const ids = [...R.filtre], manque = ids.filter(id => !S.primD[k(id)] || Date.now() - S.primD[k(id)].t > 864e5);
   let fait = 0;
-  const msg = () => { if (debut && S.critRes === R) el.innerHTML = '<div class="loader">Je vérifie ' + ids.length + (R.tv ? ' séries primées… ' : ' films primés… ') + (ids.length - manque.length + fait) + ' / ' + ids.length + '</div>'; };
+  const msg = () => { if (debut && S.critRes === R) el.innerHTML = '<div class="loader">Je vérifie ' + ids.length + (R.tv ? ' séries primées… ' : R.classes ? ' films classés… ' : ' films primés… ') + (ids.length - manque.length + fait) + ' / ' + ids.length + '</div>'; };
   msg();
   for (let i = 0; i < manque.length; i += 20) {
     await Promise.all(manque.slice(i, i + 20).map(id => TMDB((R.tv ? '/tv/' : '/movie/') + id, { append_to_response: R.tv ? 'watch/providers' : 'watch/providers,release_dates' }).then(m => {
@@ -2852,7 +2908,7 @@ async function primesDirect(R, el, debut) {
     (!C.note.length || (m.vote_average >= 7 && m.vote_count >= (R.tv ? 500 : 300))) &&
     (!plages.length || plages.some(pl => (!pl.d || (m.release_date || '') >= pl.d) && (!pl.f || (m.release_date || '9') <= pl.f))) &&
     dispos.some(d => okDispo(o, d, m))
-  ).map(x => x.m).sort((a, b) => ((vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0)) || ((b.popularity || 0) - (a.popularity || 0)));
+  ).map(x => x.m).sort((a, b) => ((vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0)) || (R.rang ? (R.rang[a.id] || 1e5) - (R.rang[b.id] || 1e5) : 0) || ((b.popularity || 0) - (a.popularity || 0)));
 }
 // les plus populaires d'abord, par lots de 24 ; « Voir plus » en bas
 const CRIT_LOT = 24;
@@ -2977,7 +3033,7 @@ async function critPlus(debut) {
       ? tuileEcran({ ...m, badge: String(m.release_date || '').slice(0, 4) })
       : R.pf === 'p'
       ? '<div class="poster"><button class="affc" data-act="choisir-prop" data-id="' + m.id + '" data-p="' + esc(S.prop.pid) + '" aria-label="' + esc(m.title) + '">' + affiche(m.poster_path, 'w342', m.title) + '</button></div>'
-      : tuile(Object.assign({}, m, { badge: String(m.release_date || '').slice(0, 4) }))).join('');
+      : tuile(Object.assign({}, m, { badge: R.rang && R.rang[m.id] ? 'n°' + R.rang[m.id] : String(m.release_date || '').slice(0, 4) }))).join('');
     const encore = R.liste.length > R.vus || R.total.some(t => t > R.page);
     const diag = R.filtre && S.primes ? '<p class="small muted">Liste Wikidata : ' + Object.entries(S.primes.par).map(([k, l]) => k + ' ' + l.length).join(' · ') + ' — ' + R.filtre.size + ' films primés pour ces cases, ' + R.liste.length + ' disponibles avec tes autres critères. <button class="lien" data-act="primes-raz">Recharger la liste</button></p>' : '';
     if (debut && !R.parDate && !R.direct && ['c', 'pl'].includes(R.pf)) S.montres = { pf: R.pf, ids: new Set(lot.map(m => (R.tv ? 'tv' : '') + m.id)) };
@@ -4535,7 +4591,7 @@ const ACT = {
   // depuis une fiche film : la croix ferme tout, une petite flèche ramène au film
   'personne-fiche': el => { S.retourFilm = { f: el.dataset.f, tv: !!el.dataset.tv, avant: S.apresFermeture }; openPerson(el.dataset.id); },
   'crit-type': el => { const pf = el.dataset.pf, C = S.crit[pf], tv = el.dataset.k === 'tv'; if (estSerieC(C) === tv) return;
-    C.type = tv ? 'tv' : 'movie'; C.genres = []; C.recomp = []; C.duree = []; C.age = []; C.dispo = (C.dispo || []).filter(k => k !== 'cine'); if (!C.dispo.length && pf !== 'pl') C.dispo = ['abo', 'gratuit'];
+    C.type = tv ? 'tv' : 'movie'; C.genres = []; C.recomp = []; C.classe = []; C.duree = []; C.age = []; C.dispo = (C.dispo || []).filter(k => k !== 'cine'); if (!C.dispo.length && pf !== 'pl') C.dispo = ['abo', 'gratuit'];
     S.critOuv = S.critOuv || {}; if (tv && ['duree', 'age'].includes(S.critOuv[pf])) S.critOuv[pf] = null;
     const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); rechercheCriteres(pf); },
   'crit-jv': el => { const pf = el.dataset.pf, C = S.crit[pf]; C.jv = !C.jv; const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); else $('#crit-' + pf).innerHTML = critPanel(pf); if (pf === 't') { const b = $('#crit-ch-t [data-act=crit-jv]'); if (b) b.focus(); } rechercheCriteres(pf); },
