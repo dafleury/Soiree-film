@@ -96,8 +96,13 @@ function diffOffres(a, b) {
 }
 function pickVideo(d) {
   const v = ((d.videos && d.videos.results) || []).filter(x => x.site === 'YouTube');
-  // de préférence la VOST (version originale sous-titrée en français), sinon la VF, sinon la VO
-  const sc = x => (x.type === 'Trailer' ? 4 : x.type === 'Teaser' ? 2 : 0) + (/vost/i.test(x.name || '') ? 6 : x.iso_639_1 === 'fr' ? 3 : 0) + (x.official ? 1 : 0);
+  // de préférence la VOST (version originale sous-titrée en français), sinon la VF, sinon la VO ;
+  // à langue égale, la meilleure image (la résolution compte moins que la langue)
+  const an = +String(d.release_date || d.first_air_date || '').slice(0, 4), ancien = an && an < 2000;
+  const sc = x => (x.type === 'Trailer' ? 4 : x.type === 'Teaser' ? 2 : 0) + (/vost/i.test(x.name || '') ? 6 : x.iso_639_1 === 'fr' ? 3 : 0) + (x.official ? 1 : 0) +
+    ((x.size || 0) >= 1080 ? 1.5 : (x.size || 0) >= 720 ? 0.75 : x.size && x.size < 480 ? -2 : 0) +
+    // films anciens : les bandes-annonces de ressortie ou de restauration ont une bien meilleure image ; à défaut, la plus récente
+    (ancien ? (/4k|restaur|remaster|ressortie|re-?release|anniversa/i.test(x.name || '') ? 1.5 : 0) + Math.max(0, (+String(x.published_at || '').slice(0, 4) || 2000) - 2000) * 0.02 : 0);
   v.sort((a, b) => sc(b) - sc(a));
   return v[0] ? v[0].key : null;
 }
@@ -3315,6 +3320,8 @@ function dessinerBA() {
     B.minuteur = setTimeout(() => { if (S.ba !== B) return; if (f.video) { B.phase = 'video'; dessinerBA(); } else baAller(1); }, f.video ? 4500 : 10000);
     return;
   }
+  // dévoilement : une bande-annonce dure au plus 2 minutes, puis on passe au film suivant
+  if (B.seq && f.video) { B.fin = Date.now() + 120000; B.minuteur = setTimeout(() => { if (S.ba === B && B.phase === 'video') baAller(1); }, 120000); }
   el.innerHTML = (f.video ? '<iframe src="https://www.youtube-nocookie.com/embed/' + enc(f.video) + '?autoplay=1&rel=0&hl=fr&cc_load_policy=0' + (B.seq ? '&enablejsapi=1&origin=' + enc(location.origin) : '') + '"' + (B.seq ? ' onload="baEcoute(this)"' : '') + ' allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Bande-annonce"></iframe>'
     : '<div class="ba-vide">' + poster(f.affiche, 'w342') + '<p>Pas de bande-annonce pour ce film.</p></div>') +
     '<button class="tv-tile ba-x" data-act="ba-fermer" aria-label="Fermer">' + ico('croix') + '</button>' +
@@ -3341,7 +3348,14 @@ window.addEventListener('message', ev => {
 });
 function baPause() {
   const B = S.ba, fr = $('#ba-player iframe'); if (!B || !fr) return;
-  fr.contentWindow.postMessage(JSON.stringify({ event: 'command', func: B.etat === 1 ? 'pauseVideo' : 'playVideo', args: [] }), '*');
+  const pause = B.etat === 1;
+  fr.contentWindow.postMessage(JSON.stringify({ event: 'command', func: pause ? 'pauseVideo' : 'playVideo', args: [] }), '*');
+  // la limite de 2 minutes s'arrête pendant la pause
+  if (B.seq && B.fin) {
+    clearTimeout(B.minuteur);
+    if (pause) B.reste = Math.max(0, B.fin - Date.now());
+    else { const r = B.reste || 0; B.fin = Date.now() + r; B.minuteur = setTimeout(() => { if (S.ba === B && B.phase === 'video') baAller(1); }, r); }
+  }
 }
 function fermerBA() { if (S.ba) clearTimeout(S.ba.minuteur); S.ba = null; const el = $('#ba-player'); if (el) el.remove(); S.ecranSig = ''; const fb = document.querySelector('#modal .fiche-ecran [data-act=fe-ba]'); if (fb) { fb.focus(); return; } if (S.tab === 'tv') ecranMaj(); }
 document.addEventListener('keydown', ev => {
