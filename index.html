@@ -444,6 +444,12 @@ header h1{min-width:0;font-size:17px!important}
 .affc .lecture svg{width:18px!important;height:18px!important;fill:var(--ink)}
 #ba-player .ba-x{position:absolute;top:12px;right:12px;width:34px;height:34px;min-height:0;padding:0;border-radius:50%;background:rgba(20,20,20,.55);color:#F0E9DC;border:1px solid rgba(240,233,220,.5);display:grid;place-items:center;z-index:2}
 #ba-player .ba-x svg{width:16px;height:16px}
+#ba-player .ba-intro{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2vh;text-align:center;padding:4vh 10vw}
+#ba-player .ba-n{font-family:var(--disp,inherit);font-size:3.2vh;letter-spacing:.3em;text-transform:uppercase;color:#e8442b;opacity:0;animation:ba-fondu .8s .2s forwards}
+#ba-player .ba-intro img{height:58vh;width:auto;box-shadow:0 0 8vh rgba(232,68,43,.25);opacity:0;transform:scale(.92);animation:ba-entre 1.4s .9s cubic-bezier(.2,.7,.2,1) forwards}
+#ba-player .ba-intro h2{font-size:6vh;margin:0;opacity:0;animation:ba-fondu .8s 1.9s forwards}
+#ba-player .ba-intro p{max-width:70ch;font-size:2.4vh;line-height:1.5;opacity:0;animation:ba-fondu .8s 2.6s forwards}
+@keyframes ba-fondu{to{opacity:1}}@keyframes ba-entre{to{opacity:1;transform:none}}
 #ba-player .ba-x:focus{outline:2px solid var(--red);transform:none}
 .pres.prog .av{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--red)!important}
 .pres.prog::after{content:'';position:absolute;left:50%;top:-8px;width:26px;height:18px;margin-left:-13px;background:var(--red);clip-path:polygon(0 100%,0 25%,25% 60%,50% 0,75% 60%,100% 25%,100% 100%)}
@@ -839,7 +845,7 @@ body.tv .tv-ligne{grid-auto-columns:32vh}body.tv .tv-ligne{padding-left:calc(50%
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1797804071"></script>
-<script src="app.js?v=1797804071"></script>
+<script src="logic.js?v=1797832865"></script>
+<script src="app.js?v=1797832865"></script>
 </body>
 </html>

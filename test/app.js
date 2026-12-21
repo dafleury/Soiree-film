@@ -1784,7 +1784,14 @@ async function autoAvance(D) {
 const secretCache = s => s.films_secrets && !s.devoile;
 async function devoiler(D) {
   if (D.props.length < 2) { toast('Il faut au moins deux films'); return; }
-  try { await DB.upd('soirees', 'id=eq.' + D.s.id, { devoile: true }); S.ecranSig = null; PARAMS.get('tv') ? ecranSoiree(D.s.id) : majSoiree(true); } catch (e) { erreur(e); }
+  try {
+    await DB.upd('soirees', 'id=eq.' + D.s.id, { devoile: true }); S.ecranSig = null;
+    if (!PARAMS.get('tv')) { majSoiree(true); return; }
+    await ecranSoiree(D.s.id);
+    const l = propsUniques(D.props).map(p => S.films[p.tmdb_id]).filter(Boolean);
+    for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
+    lancerBA(l, true);
+  } catch (e) { erreur(e); }
 }
 async function ouvrirVote(D) {
   const s = D.s;
@@ -3143,15 +3150,23 @@ async function ecranChercher() {
   rechercheCriteres('t');
 }
 // Lecteur de bandes-annonces : ordre au hasard, sans dire qui a proposé
-function lancerBA(liste) {
-  S.ba = { liste, i: 0 };
+// seq : dévoilement sur grand écran — pour chaque film, l'affiche seule puis la bande-annonce, enchaînées automatiquement
+function lancerBA(liste, seq) {
+  S.ba = { liste, i: 0, seq: !!seq, phase: seq ? 'intro' : 'video' };
   document.body.insertAdjacentHTML('beforeend', '<div id="ba-player"></div>');
   dessinerBA();
 }
 function dessinerBA() {
   const B = S.ba, el = $('#ba-player'); if (!B || !el) return;
   const f = B.liste[B.i];
-  el.innerHTML = (f.video ? '<iframe src="https://www.youtube-nocookie.com/embed/' + enc(f.video) + '?autoplay=1&rel=0&hl=fr&cc_load_policy=0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Bande-annonce"></iframe>'
+  clearTimeout(B.minuteur);
+  if (B.seq && B.phase === 'intro') {
+    el.innerHTML = '<div class="ba-intro"><div class="ba-n">Film ' + (B.i + 1) + ' sur ' + B.liste.length + '</div>' + poster(f.affiche, 'w500') + '<h2>' + esc(f.titre) + '</h2>' +
+      (!f.video && f.resume ? '<p>' + esc(f.resume) + '</p>' : '') + '</div>';
+    B.minuteur = setTimeout(() => { if (S.ba !== B) return; if (f.video) { B.phase = 'video'; dessinerBA(); } else baAller(1); }, f.video ? 4500 : 10000);
+    return;
+  }
+  el.innerHTML = (f.video ? '<iframe src="https://www.youtube-nocookie.com/embed/' + enc(f.video) + '?autoplay=1&rel=0&hl=fr&cc_load_policy=0' + (B.seq ? '&enablejsapi=1&origin=' + enc(location.origin) : '') + '"' + (B.seq ? ' onload="baEcoute(this)"' : '') + ' allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Bande-annonce"></iframe>'
     : '<div class="ba-vide">' + poster(f.affiche, 'w342') + '<p>Pas de bande-annonce pour ce film.</p></div>') +
     '<button class="tv-tile ba-x" data-act="ba-fermer" aria-label="Fermer">' + ico('croix') + '</button>' +
     '<div class="ba-bar">' + (B.liste.length > 1 ? '<button class="tv-tile btn" data-act="ba-prec" aria-label="Précédente"' + (B.i ? '' : ' disabled') + '>◀</button>' : '') +
@@ -3164,14 +3179,28 @@ function baAller(d) {
   const i = B.i + d;
   if (i >= B.liste.length) return fermerBA();
   if (i < 0) return;
-  B.i = i; dessinerBA();
+  B.i = i; B.phase = B.seq ? 'intro' : 'video'; dessinerBA();
 }
-function fermerBA() { S.ba = null; const el = $('#ba-player'); if (el) el.remove(); S.ecranSig = ''; const fb = document.querySelector('#modal .fiche-ecran [data-act=fe-ba]'); if (fb) { fb.focus(); return; } if (S.tab === 'tv') ecranMaj(); }
+// lecteur YouTube : on suit son état pour passer au film suivant à la fin de la bande-annonce
+window.baEcoute = fr => { try { fr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*'); } catch (e) {} };
+window.addEventListener('message', ev => {
+  const B = S.ba; if (!B || !B.seq || !/youtube/.test(ev.origin)) return;
+  let d; try { d = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data; } catch (e) { return; }
+  const etat = d && (d.event === 'onStateChange' ? d.info : d.info && d.info.playerState);
+  if (typeof etat === 'number') B.etat = etat;
+  if (etat === 0 && B.phase === 'video') baAller(1);
+});
+function baPause() {
+  const B = S.ba, fr = $('#ba-player iframe'); if (!B || !fr) return;
+  fr.contentWindow.postMessage(JSON.stringify({ event: 'command', func: B.etat === 1 ? 'pauseVideo' : 'playVideo', args: [] }), '*');
+}
+function fermerBA() { if (S.ba) clearTimeout(S.ba.minuteur); S.ba = null; const el = $('#ba-player'); if (el) el.remove(); S.ecranSig = ''; const fb = document.querySelector('#modal .fiche-ecran [data-act=fe-ba]'); if (fb) { fb.focus(); return; } if (S.tab === 'tv') ecranMaj(); }
 document.addEventListener('keydown', ev => {
   if (!S.ba) return;
   if (ev.key === 'ArrowRight') { ev.preventDefault(); ev.stopImmediatePropagation(); baAller(1); }
   else if (ev.key === 'ArrowLeft') { ev.preventDefault(); ev.stopImmediatePropagation(); baAller(-1); }
   else if (ev.key === 'Escape' || ev.key === 'Backspace' || ev.key === 'GoBack') { ev.preventDefault(); ev.stopImmediatePropagation(); fermerBA(); }
+  else if (S.ba.seq && ev.key === 'Enter' && S.ba.phase === 'video') { ev.preventDefault(); ev.stopImmediatePropagation(); baPause(); }
 }, true);
 // Appli Android TV (XGIMI) : navigation aux flèches de la télécommande partout, touche Retour gérée par la page
 const APP_TV = /SoireeFilmsTV/.test(navigator.userAgent);
