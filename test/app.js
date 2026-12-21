@@ -1997,8 +1997,12 @@ function classementHtml(D) {
     const p = D.props.find(x => x.id === c.id);
     if (!p) return '';
     const autres = plusieurs ? tours.filter(t => c.id in t.totaux && t.tour !== c.tour).map(t => 'tour ' + t.tour + ' : ' + t.totaux[c.id] + ' pts').join(' · ') : '';
+    // qui a voté pour ce film (au dernier tour qu'il a joué), visible une fois la soirée terminée
+    const tourC = c.tour || (tours.length ? tours[tours.length - 1].tour : 1);
+    const vs = (D.votes || []).filter(v => v.proposition_id === c.id && (v.tour || 1) === tourC && v.points > 0).sort((a, b) => b.points - a.points);
+    const qui = vs.length ? '<div class="votants"><span class="muted">Votes :</span>' + vs.map(v => '<span>' + av(profil(v.votant_id)) + esc(profil(v.votant_id).nom) + ' <b>' + v.points + '</b></span>').join('') + '</div>' : '';
     return candCard(p, '<span style="text-align:center"><span class="pts ' + (c.rang <= 3 ? 'p' + (4 - c.rang) : '') + '">' + c.points + '</span><span class="small muted">' + rangTxt(c.rang) + '</span></span>') +
-      (autres ? '<div class="small muted" style="margin:-6px 0 0 86px">' + autres + '</div>' : '');
+      qui + (autres ? '<div class="small muted" style="margin:-6px 0 0 86px">' + autres + '</div>' : '');
   }).join('') + '</div><p class="small muted">' + (plusieurs ? 'Dans le rond, les points au dernier tour joué par chaque film.' : 'Points du vote.') + '</p></div>';
 }
 function notesHtml(D, tmdb) {
