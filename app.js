@@ -791,7 +791,8 @@ function renderChercher() {
 async function drawPlats() {
   await loadProviders().catch(() => {});
   const el = $('#plats-ch'); if (!el) return;
-  el.innerHTML = '<h3>Sur nos abonnements</h3>' + plateformesHtml(false);
+  el.innerHTML = '<h3>Sur nos abonnements</h3>' + plateformesHtml(false) +
+    '<h3 style="margin-top:22px">Année par année</h3><button class="btn ghost block" data-act="annee">Les meilleurs films d\'une année</button>';
 }
 async function drawSuivis() {
   const s = await DB.sel('suivis', 'profil_id=eq.' + S.me.id + '&order=cree_le.desc');
@@ -2672,6 +2673,33 @@ function classementsHtml(id) {
     if (!vus.has(t) && !vus.has('liste de ' + l.court)) { vus.add(t); parts.push(t); }
   });
   return '<div class="recomp sans"><span>' + parts.map(esc).join(' · ') + '</span></div>';
+}
+// Année par année : les films d'une année les mieux classés par TSPDT (XXIe siècle à partir de 2000)
+async function detailsFilms(ids) {
+  const c = S.mini || (S.mini = lsGet('sf_mini', {})), manque = ids.filter(id => !c[id]);
+  for (let i = 0; i < manque.length; i += 20) await Promise.all(manque.slice(i, i + 20).map(id => TMDB('/movie/' + id).then(m => { c[id] = { id: m.id, title: m.title, poster_path: m.poster_path, release_date: m.release_date }; }).catch(() => {})));
+  if (manque.length) lsSet('sf_mini', c);
+  return ids.map(id => c[id]).filter(Boolean);
+}
+async function modalAnnee(y) {
+  await chargerListes();
+  const L = id => listeId(id) || { films: [] };
+  const ans = (L('tspdt').films.concat(L('tspdt21').films)).map(f => f[2]).filter(Boolean);
+  if (!ans.length) { toast('Listes indisponibles pour le moment'); return; }
+  const min = Math.min(...ans), max = Math.max(...ans);
+  y = Math.min(max, Math.max(min, +y || S.annee || 1994)); S.annee = y;
+  const prem = y >= 2000 ? ['tspdt21', 'tspdt'] : ['tspdt', 'tspdt21'], vu = new Set(), lignes = [];
+  prem.forEach((lid, k) => L(lid).films.filter(f => f[2] === y).sort((a, b) => a[1] - b[1]).forEach(([id, r]) => { if (vu.has(id)) return; vu.add(id); lignes.push({ id, r, l: k }); }));
+  const html = '<h2>Les meilleurs films de</h2><div class="an-nav"><button class="btn ghost" data-act="annee" data-y="' + (y - 1) + '"' + (y <= min ? ' disabled' : '') + '>‹</button>' +
+    '<input type="number" id="an-y" min="' + min + '" max="' + max + '" value="' + y + '"><button class="btn ghost" data-act="annee" data-y="' + (y + 1) + '"' + (y >= max ? ' disabled' : '') + '>›</button></div>' +
+    '<p class="small muted">' + (lignes.length ? lignes.length + ' film' + (lignes.length > 1 ? 's' : '') + ' de ' + y + ' dans les classements TSPDT' + (y >= 2000 ? ' (XXIe siècle, puis 1 000 plus grands films)' : ' (1 000 plus grands films)') + '.' : 'Aucun film de ' + y + ' dans les classements.') + '</p><div id="an-res"><div class="loader">…</div></div>';
+  if (S.modalOpen && $('#an-res')) setSheet(html); else openModal(html);
+  const inp = $('#an-y'); if (inp) inp.addEventListener('change', () => modalAnnee(inp.value));
+  const ms = await detailsFilms(lignes.slice(0, 40).map(x => x.id));
+  if (S.annee !== y) return;
+  const el = $('#an-res'); if (!el) return;
+  const rang = Object.fromEntries(lignes.map(x => [x.id, x]));
+  el.innerHTML = '<div class="grid">' + ms.map(m => tuile(Object.assign({}, m, { badge: (rang[m.id].l ? 'TSPDT 1000 n°' : (y >= 2000 ? 'XXIe n°' : 'TSPDT n°')) + rang[m.id].r + ((S.etat[m.id] || {}).vu ? ' · vu' : '') }))).join('') + '</div>';
 }
 function afficherClassements(id) { chargerListes().then(() => { const el = $('#classe-f'); if (el) el.innerHTML = classementsHtml(+id); }).catch(() => {}); }
 
@@ -4701,6 +4729,7 @@ const ACT = {
   },
   masquer: el => masquer(el.dataset.mask),
   'histo-famille': () => { S.histoFamille = !S.histoFamille; if (S.modalOpen) { S.rouvrir = 'histo'; closeModal(); } renderSoirees(); },
+  annee: el => modalAnnee(el.dataset.y),
   'tout-idees': () => { if (S.listes) openModal(S.listes.idees); },
   'tout-histo': () => { if (S.listes) openModal(S.listes.histo); },
   'annuler-soiree': () => majEtat('id=eq.' + S.soireeId, { etat: 'annulee' }),

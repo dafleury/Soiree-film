@@ -347,7 +347,7 @@ for (const s of SOURCES) {
     const k = cle(t, a);
     let id = cache[k];
     if (id === undefined) { try { id = await trouver(t, a); } catch (e) { console.log(t, e.message); id = undefined; } if (id !== undefined) cache[k] = id; }
-    if (id) films.push(r ? [id, r] : [id]); else echecs.push(s.id + ' : ' + t + ' (' + a + ')');
+    if (id) films.push([id, r || 0, a]); else echecs.push(s.id + ' : ' + t + ' (' + a + ')');
   }
   listes.push({ id: s.id, nom: s.nom, court: s.court, desc: s.desc, type: s.type, classe: !!s.classe, films });
   console.log(s.id, films.length + '/' + s.films.length);
