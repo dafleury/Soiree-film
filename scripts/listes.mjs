@@ -311,10 +311,21 @@ const avant = fs.existsSync(SORTIE) ? JSON.parse(fs.readFileSync(SORTIE, 'utf8')
 const cache = fs.existsSync(CACHE) ? JSON.parse(fs.readFileSync(CACHE, 'utf8')) : {};
 const cle = (t, a) => t.toLowerCase() + '|' + a;
 
-const [t1000, t21] = await Promise.all([
-  tspdt(['https://www.theyshootpictures.com/gf1000_all1000films_table.php', 'https://theyshootpictures.com/gf1000_all1000films_table.php']),
-  tspdt(['https://www.theyshootpictures.com/21stcentury_films_tspdt_table.php', 'https://www.theyshootpictures.com/21stcentury_table.php', 'https://www.theyshootpictures.com/21stcentury_all1000films_table.php'])
-]);
+// TSPDT : export CSV du tableau (Pos, 2025, Title, Director, Year, Country, Mins) déposé dans scripts/, sinon le site
+function csvTspdt(fichier) {
+  if (!fs.existsSync(fichier)) return [];
+  const out = [];
+  for (const l of fs.readFileSync(fichier, 'utf8').split(/\r?\n/).slice(1)) {
+    const c = [...l.matchAll(/"((?:[^"]|"")*)"/g)].map(m => m[1].replace(/""/g, '"'));
+    if (c.length < 5 || !/^\d+$/.test(c[0])) continue;
+    out.push([+c[0], c[2].replace(/\s*\[TV\]\s*$/, ''), +String(c[4]).slice(0, 4)]);
+  }
+  console.log(fichier, '→', out.length, 'films');
+  return out;
+}
+const csv1000 = csvTspdt('scripts/tspdt1000.csv'), csv21 = csvTspdt('scripts/tspdt21.csv');
+const t1000 = csv1000.length ? csv1000 : await tspdt(['https://www.theyshootpictures.com/gf1000_all1000films_table.php']);
+const t21 = csv21.length ? csv21 : await tspdt(['https://www.theyshootpictures.com/21stcentury_allfilms_table.php']);
 const garder = id => (avant.listes || []).find(l => l.id === id);
 
 const SOURCES = [
