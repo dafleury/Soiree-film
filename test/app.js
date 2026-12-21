@@ -2679,12 +2679,20 @@ function afficherClassements(id) { chargerListes().then(() => { const el = $('#c
 const GENRES_FR = [[35, 'Comédie'], [18, 'Drame'], [28, 'Action'], [12, 'Aventure'], [16, 'Animation'], [10751, 'Familial'], [80, 'Policier'], [53, 'Thriller'], [878, 'SF'], [14, 'Fantastique'], [27, 'Horreur'], [10749, 'Romance'], [9648, 'Mystère'], [36, 'Histoire'], [10752, 'Guerre'], [37, 'Western'], [10402, 'Musique'], [99, 'Documentaire']];
 const GENRES_TV = [[35, 'Comédie'], [18, 'Drame'], [10759, 'Action & aventure'], [80, 'Policier'], [9648, 'Mystère'], [10765, 'SF & fantastique'], [16, 'Animation'], [10751, 'Familial'], [10768, 'Guerre & politique'], [37, 'Western'], [99, 'Documentaire'], [10764, 'Téléréalité']];
 const estSerieC = C => C && C.type === 'tv';
+// note minimale du public (TMDB) d'après les cases cochées ; « Aimé par la famille » est un filtre à part
+const noteSeuil = C => Math.max(0, ...(C.note || []).map(k => ({ bien: 7, tres: 8, top: 8.5 })[k] || 0));
+async function aimesFamille(tv) {
+  const ids = famille().map(p => p.id); if (!ids.length) return new Set();
+  const [l, n] = await Promise.all([DB.sel(tv ? 'liste_series' : 'liste', 'avis=eq.aime&profil_id=in.(' + ids.join(',') + ')&select=tmdb_id'),
+    tv ? Promise.resolve([]) : DB.sel('notes', 'etoiles=gte.4&profil_id=in.(' + ids.join(',') + ')&select=tmdb_id')]);
+  return new Set(l.concat(n).map(x => x.tmdb_id));
+}
 const CRIT = {
   duree: [[90, '≤ 1 h 30'], [105, '≤ 1 h 45'], [120, '≤ 2 h']],
   age: [['U', 'Tout public'], ['10', '-10 ans'], ['12', '-12 ans']],
   dispo: [['abo', 'Nos abonnements'], ['gratuit', 'Gratuit'], ['vod', 'Toute la VOD'], ['cine', 'Au cinéma']],
   epoque: [['old', 'Avant 1970'], ['70', '1970-1990'], ['90', '1990-2010'], ['new', 'Depuis 2010']],
-  note: [['bien', 'Bien noté']],
+  note: [['bien', 'Bien noté (7+)'], ['tres', 'Très bien noté (8+)'], ['top', 'Exceptionnel (8,5+)'], ['famille', 'Aimé par la famille']],
   recomp: [['prime', 'Primé'], ['oscar', 'Oscar'], ['cannes', 'Palme d\'or'], ['cesar', 'César'], ['venber', 'Lion d\'or · Ours d\'or']],
   classe: [['ss', 'Sight and Sound 100'], ['tspdt', 'TSPDT 1000'], ['tspdt21', 'TSPDT XXIe siècle'], ['tspdtpoll', 'Sondage TSPDT 2026'], ['scorsese', 'Liste de Scorsese'], ['tarantino', 'Liste de Tarantino']]
 };
@@ -2740,7 +2748,7 @@ async function rechercheCriteres(pf) {
   if (C.genres.length) p.with_genres = C.genres.join('|');
   if (C.duree.length) p['with_runtime.lte'] = Math.max(...C.duree.map(Number));
   if (C.age.length) { p.certification_country = 'FR'; p['certification.lte'] = CRIT.age.map(x => x[0]).filter(x => C.age.includes(x)).pop(); }
-  if (C.note.length) { p['vote_average.gte'] = 7; p['vote_count.gte'] = tvS ? 500 : 300; }
+  const sN = noteSeuil(C); if (sN) { p['vote_average.gte'] = sN; p['vote_count.gte'] = tvS ? 500 : 300; }
   if (tvS) { const hors = [10762, 10763, 10764, 10766, 10767].filter(g => !C.genres.includes(g)); if (hors.length) p.without_genres = hors.join(','); }
   // disponibilités et époques cochées ensemble : une requête par combinaison, résultats fusionnés
   if (pf === 'pl') {
@@ -2768,7 +2776,7 @@ async function rechercheCriteres(pf) {
     combis.push(q);
   }));
   const rc = C.recomp || [], rl = tvS ? [] : (C.classe || []);
-  const sig = (tvS ? 'tv' : '') + JSON.stringify(combis) + rc.join() + '|' + rl.join() + (C.jv ? 'jv' + [...(S.qui || [])].join() : ''); S.critSig = sig;
+  const sig = (tvS ? 'tv' : '') + JSON.stringify(combis) + rc.join() + '|' + rl.join() + '|' + (C.note || []).join() + (C.jv ? 'jv' + [...(S.qui || [])].join() : ''); S.critSig = sig;
   // « Jamais vu » : par moi dans Chercher, par les présents sur la page d'une plateforme et le grand écran
   let exclus = null, vusS = null;
   if (tvS) {
@@ -2806,6 +2814,11 @@ async function rechercheCriteres(pf) {
     S.critRes.rang = rang; S.critRes.classes = true;
     // un mot sur l'origine de chaque liste cochée
     S.critRes.intro = '<div class="liste-intro">' + rl.flatMap(g => (GROUPES_L[g] || []).map(listeId).filter(Boolean)).filter(l => l.desc).map(l => '<p><b>' + esc(l.nom) + '</b> · ' + esc(l.desc) + '</p>').join('') + '</div>';
+  }
+  if ((C.note || []).includes('famille')) {
+    // aimés par la famille : « aimé » dans une liste ou 4 étoiles et plus après une soirée
+    const ids = await aimesFamille(tvS); if (S.critSig !== sig) return;
+    S.critRes.filtre = S.critRes.filtre ? new Set([...ids].filter(id => S.critRes.filtre.has(id))) : ids; S.critRes.aimes = true;
   }
   critPlus(true);
 }
@@ -2876,7 +2889,7 @@ async function primesDirect(R, el, debut) {
   const k = id => (R.tv ? 'tv' : '') + id;
   const ids = [...R.filtre], manque = ids.filter(id => !S.primD[k(id)] || Date.now() - S.primD[k(id)].t > 864e5);
   let fait = 0;
-  const msg = () => { if (debut && S.critRes === R) el.innerHTML = '<div class="loader">Je vérifie ' + ids.length + (R.tv ? ' séries primées… ' : R.classes ? ' films classés… ' : ' films primés… ') + (ids.length - manque.length + fait) + ' / ' + ids.length + '</div>'; };
+  const msg = () => { if (debut && S.critRes === R) el.innerHTML = '<div class="loader">Je vérifie ' + ids.length + (R.tv ? ' séries primées… ' : R.classes ? ' films classés… ' : R.aimes ? ' films aimés… ' : ' films primés… ') + (ids.length - manque.length + fait) + ' / ' + ids.length + '</div>'; };
   msg();
   for (let i = 0; i < manque.length; i += 20) {
     await Promise.all(manque.slice(i, i + 20).map(id => TMDB((R.tv ? '/tv/' : '/movie/') + id, { append_to_response: R.tv ? 'watch/providers' : 'watch/providers,release_dates' }).then(m => {
@@ -2907,7 +2920,7 @@ async function primesDirect(R, el, debut) {
     (!C.genres.length || C.genres.some(g => m.g.includes(+g))) &&
     (!C.duree.length || (m.runtime && m.runtime <= Math.max(...C.duree.map(Number)))) &&
     (!ageMax || (m.cert && ages.indexOf(m.cert) > -1 && ages.indexOf(m.cert) <= ages.indexOf(ageMax))) &&
-    (!C.note.length || (m.vote_average >= 7 && m.vote_count >= (R.tv ? 500 : 300))) &&
+    (!noteSeuil(C) || (m.vote_average >= noteSeuil(C) && m.vote_count >= (R.tv ? 500 : 300))) &&
     (!plages.length || plages.some(pl => (!pl.d || (m.release_date || '') >= pl.d) && (!pl.f || (m.release_date || '9') <= pl.f))) &&
     dispos.some(d => okDispo(o, d, m))
   ).map(x => x.m).sort((a, b) => ((vus(a.id) ? 1 : 0) - (vus(b.id) ? 1 : 0)) || (R.rang ? (R.rang[a.id] || 1e5) - (R.rang[b.id] || 1e5) : 0) || ((b.popularity || 0) - (a.popularity || 0)));
