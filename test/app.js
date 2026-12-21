@@ -3320,8 +3320,6 @@ function dessinerBA() {
     B.minuteur = setTimeout(() => { if (S.ba !== B) return; if (f.video) { B.phase = 'video'; dessinerBA(); } else baAller(1); }, f.video ? 4500 : 10000);
     return;
   }
-  // dévoilement : une bande-annonce dure au plus 2 minutes, puis on passe au film suivant
-  if (B.seq && f.video) { B.fin = Date.now() + 120000; B.minuteur = setTimeout(() => { if (S.ba === B && B.phase === 'video') baAller(1); }, 120000); }
   el.innerHTML = (f.video ? '<iframe src="https://www.youtube-nocookie.com/embed/' + enc(f.video) + '?autoplay=1&rel=0&hl=fr&cc_load_policy=0' + (B.seq ? '&enablejsapi=1&origin=' + enc(location.origin) : '') + '"' + (B.seq ? ' onload="baEcoute(this)"' : '') + ' allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Bande-annonce"></iframe>'
     : '<div class="ba-vide">' + poster(f.affiche, 'w342') + '<p>Pas de bande-annonce pour ce film.</p></div>') +
     '<button class="tv-tile ba-x" data-act="ba-fermer" aria-label="Fermer">' + ico('croix') + '</button>' +
@@ -3348,14 +3346,7 @@ window.addEventListener('message', ev => {
 });
 function baPause() {
   const B = S.ba, fr = $('#ba-player iframe'); if (!B || !fr) return;
-  const pause = B.etat === 1;
-  fr.contentWindow.postMessage(JSON.stringify({ event: 'command', func: pause ? 'pauseVideo' : 'playVideo', args: [] }), '*');
-  // la limite de 2 minutes s'arrête pendant la pause
-  if (B.seq && B.fin) {
-    clearTimeout(B.minuteur);
-    if (pause) B.reste = Math.max(0, B.fin - Date.now());
-    else { const r = B.reste || 0; B.fin = Date.now() + r; B.minuteur = setTimeout(() => { if (S.ba === B && B.phase === 'video') baAller(1); }, r); }
-  }
+  fr.contentWindow.postMessage(JSON.stringify({ event: 'command', func: B.etat === 1 ? 'pauseVideo' : 'playVideo', args: [] }), '*');
 }
 function fermerBA() { if (S.ba) clearTimeout(S.ba.minuteur); S.ba = null; const el = $('#ba-player'); if (el) el.remove(); S.ecranSig = ''; const fb = document.querySelector('#modal .fiche-ecran [data-act=fe-ba]'); if (fb) { fb.focus(); return; } if (S.tab === 'tv') ecranMaj(); }
 document.addEventListener('keydown', ev => {
