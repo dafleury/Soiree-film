@@ -350,7 +350,7 @@ async function startApp() {
   if (s || f || t || c || iid || cl) { history.replaceState(null, '', location.pathname); ['s', 'f', 't', 'c', 'i', 'cloche'].forEach(k => PARAMS.delete(k)); }
   if (s) { S.proposerDirect = s; openSoiree(s); }
   else { go(S.tab === 'soiree' ? 'accueil' : S.tab); if (f) openFilm(f); if (t) openSerie(t); if (c) openSortie(c); if (iid) openIdee(iid); if (cl) chargerNotifs().then(modalNotifs).catch(() => {}); }
-  veille(); verifierAbonnementPush();
+  veille(); verifierAbonnementPush(); rattraperVus().catch(e => console.warn(e));
   clearInterval(S.timers.veille);
   S.timers.veille = setInterval(veille, 20000);
 }
@@ -1265,6 +1265,26 @@ async function basculerAvec(pid) {
     document.querySelectorAll('[data-act="avec"]').forEach(b => b.classList.toggle('on', a.ids.includes(b.dataset.id)));
   } catch (e) { erreur(e); }
 }
+// dès qu'une personne confirme qu'une soirée a eu lieu, le film passe en « vu » pour tous les participants (sauf ceux qui ont dit « pas moi »)
+async function vuPourTous(tmdb, pids, quand) {
+  pids = [...new Set(pids.filter(Boolean))]; if (!tmdb || !pids.length) return;
+  await DB.ups('liste', pids.map(pid => ({ profil_id: pid, tmdb_id: tmdb, vu: true, revoir: false, vu_le: quand || null, vu_avec: pids.filter(x => x !== pid) })), 'profil_id,tmdb_id');
+  if (pids.includes(S.me.id)) { S.etat[tmdb] = Object.assign({}, S.etat[tmdb], { vu: true, revoir: false }); S.mesIds.add(tmdb); }
+}
+// rattrapage, une fois par appareil : les soirées terminées dont des présents n'ont pas le film en « vu »
+async function rattraperVus() {
+  if (store.get('sf_vus_rattrapes' + (TEST ? '_t' : ''))) return;
+  const ss = await DB.sel('soirees', 'etat=eq.terminee&gagnant_tmdb=not.is.null&select=id,gagnant_tmdb,lancee_le,date_film' + TF);
+  if (!ss.length) return;
+  const parts = await DB.sel('participants', 'soiree_id=in.(' + ss.map(x => x.id).join(',') + ')&statut=neq.refuse&select=soiree_id,profil_id');
+  const vus = await DB.sel('liste', 'vu=eq.true&tmdb_id=in.(' + [...new Set(ss.map(x => x.gagnant_tmdb))].join(',') + ')&select=profil_id,tmdb_id');
+  const deja = new Set(vus.map(v => v.profil_id + '|' + v.tmdb_id));
+  for (const so of ss) {
+    const p = parts.filter(x => x.soiree_id === so.id).map(x => x.profil_id);
+    if (p.some(pid => !deja.has(pid + '|' + so.gagnant_tmdb))) { await vuPourTous(so.gagnant_tmdb, p, so.lancee_le || so.date_film); p.forEach(pid => deja.add(pid + '|' + so.gagnant_tmdb)); }
+  }
+  store.set('sf_vus_rattrapes' + (TEST ? '_t' : ''), 1);
+}
 async function marquerVu(id) {
   try {
     await DB.upd('liste', 'profil_id=eq.' + S.me.id + '&tmdb_id=eq.' + id, { vu: true, revoir: false, vu_le: new Date().toISOString() });
@@ -1564,8 +1584,7 @@ async function onLaVu(s, silencieux) {
     if (famille_.length) await DB.upd('participants', 'soiree_id=eq.' + s.id + '&profil_id=in.(' + famille_.join(',') + ')', { statut: 'en_attente' });
     const invites = autres.filter(id => profil(id).invite);
     if (invites.length) await DB.upd('profils', 'id=in.(' + invites.join(',') + ')', { actif: false });
-    await DB.ups('liste', [{ profil_id: S.me.id, tmdb_id: s.gagnant_tmdb, vu: true, revoir: false, vu_le: quand.toISOString(), vu_avec: autres }], 'profil_id,tmdb_id');
-    S.etat[s.gagnant_tmdb] = Object.assign({}, S.etat[s.gagnant_tmdb], { vu: true, revoir: false }); S.mesIds.add(s.gagnant_tmdb);
+    await vuPourTous(s.gagnant_tmdb, [S.me.id].concat(autres), quand.toISOString());
     await notifier(famille_, 'Soirée à confirmer', S.me.nom + ' dit que vous avez regardé ' + f.titre + ' ensemble. Tu confirmes et tu notes ?', lienSoiree(s.id));
     if (!silencieux) { await majSoiree(true); modalNote(Object.assign({}, s, { etat: 'terminee' }), S.me.id, s.gagnant_tmdb); }
   } catch (e) { erreur(e); }
@@ -1638,7 +1657,7 @@ async function enregistrerModifVue() {
     // film changé : les notes déjà données suivent la soirée
     if (v.tmdb !== E.film) await DB.upd('notes', 'soiree_id=eq.' + E.id, { tmdb_id: v.tmdb }).catch(() => {});
     if (v.etoiles) await DB.ups('notes', [{ soiree_id: E.id, profil_id: S.me.id, tmdb_id: v.tmdb, etoiles: v.etoiles }], 'soiree_id,profil_id,tmdb_id');
-    await DB.ups('liste', [{ profil_id: S.me.id, tmdb_id: v.tmdb, vu: true, revoir: false, vu_le: lance ? lance.toISOString() : null, vu_avec: autres }], 'profil_id,tmdb_id');
+    await vuPourTous(v.tmdb, [S.me.id].concat(autres), lance ? lance.toISOString() : null);
     if (plus.length) await notifier(plus, 'Soirée à confirmer', S.me.nom + ' dit que vous avez regardé ' + f.titre + (date ? ' le ' + fmtDate(date) : '') + '. Tu confirmes et tu notes ?', lienSoiree(E.id));
     closeModal(); toast('Soirée modifiée'); majSoiree(true);
   } catch (e) { erreur(e); }
@@ -1664,7 +1683,7 @@ async function creerVue() {
       gagnant_tmdb: v.tmdb, lancee_le: lance ? lance.toISOString() : null, fin_prevue: lance ? new Date(lance.getTime() + (f.duree || 120) * 60e3).toISOString() : null }]);
     await DB.ins('participants', [{ soiree_id: s.id, profil_id: S.me.id, statut: 'confirme' }].concat(autres.map(id => ({ soiree_id: s.id, profil_id: id, statut: 'en_attente' }))));
     if (v.etoiles) await DB.ins('notes', [{ soiree_id: s.id, profil_id: S.me.id, tmdb_id: v.tmdb, etoiles: v.etoiles }]);
-    await DB.ups('liste', [{ profil_id: S.me.id, tmdb_id: v.tmdb, vu: true, revoir: false, vu_le: lance ? lance.toISOString() : null, vu_avec: autres }], 'profil_id,tmdb_id');
+    await vuPourTous(v.tmdb, [S.me.id].concat(autres), lance ? lance.toISOString() : null);
     await notifier(autres, 'Soirée à confirmer', S.me.nom + ' dit que vous avez regardé ' + f.titre + (date ? ' le ' + fmtDate(date) : '') + '. Tu confirmes et tu notes ?', lienSoiree(s.id));
     closeModal(); toast('Soirée enregistrée');
     S.mesIds.add(v.tmdb);
@@ -1693,7 +1712,7 @@ async function confirmerUne(id, oui) {
   if (oui) {
     const parts = await DB.sel('participants', 'soiree_id=eq.' + s.id);
     const avec = parts.filter(p => p.profil_id !== S.me.id && p.statut !== 'refuse').map(p => p.profil_id);
-    await DB.ups('liste', [{ profil_id: S.me.id, tmdb_id: s.gagnant_tmdb, vu: true, revoir: false, vu_le: s.lancee_le, vu_avec: avec }], 'profil_id,tmdb_id');
+    await vuPourTous(s.gagnant_tmdb, [S.me.id].concat(avec), s.lancee_le || s.date_film);
     const n = (S.cfNotes || {})[s.id];
     if (n) await DB.ups('notes', [{ soiree_id: s.id, profil_id: S.me.id, tmdb_id: s.gagnant_tmdb, etoiles: n }], 'soiree_id,profil_id,tmdb_id');
   }
@@ -1716,7 +1735,7 @@ async function confirmer(oui) {
     S.aConfirmer = (S.aConfirmer || []).filter(x => x.id !== s.id); drawBanner();
     if (!oui) { closeModal(); toast('C\'est noté'); return; }
     const avec = parts.filter(p => p.profil_id !== S.me.id && p.statut !== 'refuse').map(p => p.profil_id);
-    await DB.ups('liste', [{ profil_id: S.me.id, tmdb_id: s.gagnant_tmdb, vu: true, revoir: false, vu_le: s.lancee_le, vu_avec: avec }], 'profil_id,tmdb_id');
+    await vuPourTous(s.gagnant_tmdb, [S.me.id].concat(avec), s.lancee_le || s.date_film);
     closeModal();
     setTimeout(() => modalNote(s, S.me.id, s.gagnant_tmdb), 50);
   } catch (e) { erreur(e); }
@@ -2285,7 +2304,7 @@ async function lancerTirage(id) {
   try {
     await DB.upd('tirages', 'id=eq.' + id, { lancee_le: new Date(now).toISOString(), fin_prevue: new Date(fin).toISOString() });
     await notifier(D.parts, 'Alors, ce film ?', S.me.nom + ' dit que vous avez regardé ' + f.titre + '. Note-le dans Soirée films.', lienSoiree(D.s.id));
-    await DB.upd('liste', 'tmdb_id=eq.' + t.tmdb_id + '&profil_id=in.(' + D.parts.join(',') + ')', { vu: true, revoir: false, vu_le: new Date(now).toISOString() });
+    await vuPourTous(t.tmdb_id, D.parts, new Date(now).toISOString());
     if (D.tirages.length >= D.props.length) await DB.upd('soirees', 'id=eq.' + D.s.id, { etat: 'terminee' });
     await majSoiree(true);
     modalNote(D.s, S.me.id, t.tmdb_id);
@@ -4604,7 +4623,7 @@ const ACT = {
       await DB.upd('soirees', 'id=eq.' + D.s.id + '&etat=eq.en_cours', { etat: 'terminee' });
       const invites = D.parts.filter(id => profil(id).invite);
       if (invites.length) await DB.upd('profils', 'id=in.(' + invites.join(',') + ')', { actif: false });
-      for (const pid of D.parts) await DB.upd('liste', 'tmdb_id=eq.' + D.s.gagnant_tmdb + '&profil_id=eq.' + pid, { vu: true, vu_le: D.s.lancee_le || new Date().toISOString(), vu_avec: D.parts.filter(x => x !== pid) });
+      await vuPourTous(D.s.gagnant_tmdb, D.parts, D.s.lancee_le || new Date().toISOString());
       await loadHist();
       toast('Soirée close'); majSoiree(true);
     } catch (e) { erreur(e); }
