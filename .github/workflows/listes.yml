@@ -1,0 +1,25 @@
+# Construit listes.json (classements de la critique et listes de cinéastes reliés à TMDB) — à la main ou chaque 15 janvier
+name: Listes de films
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 15 1 *'
+permissions:
+  contents: write
+jobs:
+  listes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Construire les listes
+        run: node scripts/listes.mjs
+      - name: Enregistrer
+        run: |
+          git config user.name "robot-soiree-films"
+          git config user.email "robot@users.noreply.github.com"
+          git add listes.json scripts/listes-cache.json
+          git diff --cached --quiet || (git commit -m "Listes de films mises à jour" && git push)
