@@ -3320,7 +3320,7 @@ function dessinerBA() {
     B.minuteur = setTimeout(() => { if (S.ba !== B) return; if (f.video) { B.phase = 'video'; dessinerBA(); } else baAller(1); }, f.video ? 4500 : 10000);
     return;
   }
-  el.innerHTML = (f.video ? '<iframe src="https://www.youtube-nocookie.com/embed/' + enc(f.video) + '?autoplay=1&rel=0&hl=fr&cc_load_policy=0' + (B.seq ? '&enablejsapi=1&origin=' + enc(location.origin) : '') + '"' + (B.seq ? ' onload="baEcoute(this)"' : '') + ' allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Bande-annonce"></iframe>'
+  el.innerHTML = (f.video ? '<iframe src="https://www.youtube-nocookie.com/embed/' + enc(f.video) + '?autoplay=1&rel=0&hl=fr&cc_load_policy=0&enablejsapi=1&origin=' + enc(location.origin) + '" onload="baEcoute(this)" allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Bande-annonce"></iframe>'
     : '<div class="ba-vide">' + poster(f.affiche, 'w342') + '<p>Pas de bande-annonce pour ce film.</p></div>') +
     '<button class="tv-tile ba-x" data-act="ba-fermer" aria-label="Fermer">' + ico('croix') + '</button>' +
     '<div class="ba-bar">' + (B.liste.length > 1 ? '<button class="tv-tile btn" data-act="ba-prec" aria-label="Précédente"' + (B.i ? '' : ' disabled') + '>◀</button>' : '') +
@@ -3337,6 +3337,17 @@ function baAller(d) {
 }
 // lecteur YouTube : on suit son état pour passer au film suivant à la fin de la bande-annonce
 window.baEcoute = fr => { try { fr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*'); } catch (e) {} };
+// sous-titres automatiques de YouTube : on les retire dès que la vidéo démarre (les VOST gardent leurs sous-titres incrustés)
+const sansSousTitres = new WeakSet();
+window.addEventListener('message', ev => {
+  if (!/youtube/.test(ev.origin)) return;
+  let d; try { d = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data; } catch (e) { return; }
+  const lecture = d && (d.event === 'onStateChange' ? d.info : d.info && d.info.playerState) === 1;
+  if (lecture && ev.source && !sansSousTitres.has(ev.source)) {
+    sansSousTitres.add(ev.source);
+    ['captions', 'cc'].forEach(m => { try { ev.source.postMessage(JSON.stringify({ event: 'command', func: 'unloadModule', args: [m] }), '*'); } catch (e) {} });
+  }
+});
 window.addEventListener('message', ev => {
   const B = S.ba; if (!B || !B.seq || !/youtube/.test(ev.origin)) return;
   let d; try { d = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data; } catch (e) { return; }
@@ -4639,7 +4650,7 @@ const ACT = {
   liste: el => basculerListe(el.dataset.id),
   vu: el => marquerVu(el.dataset.id),
   avec: el => basculerAvec(el.dataset.id),
-  video: el => { el.outerHTML = '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + enc(el.dataset.k) + '?autoplay=1&rel=0&cc_load_policy=0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Bande-annonce"></iframe></div>'; },
+  video: el => { el.outerHTML = '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + enc(el.dataset.k) + '?autoplay=1&rel=0&hl=fr&cc_load_policy=0&enablejsapi=1&origin=' + enc(location.origin) + '" onload="baEcoute(this)" allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Bande-annonce"></iframe></div>'; },
   sorties: el => { S.sorties.type = el.dataset.k; renderSorties(); },
   plus: el => { el.disabled = true; renderSorties(true); },
   'mode-recherche': el => { S.recherche = { q: '', items: [], mode: el.dataset.k }; renderChercher(); },
