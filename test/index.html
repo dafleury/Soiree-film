@@ -328,6 +328,8 @@ nav.tabs button.centre .pop{position:relative;width:28px;height:28px;margin-top:
 .qui button{display:flex;align-items:center;gap:6px;padding:3px 10px 3px 3px;border:1px solid var(--line);background:var(--bg2);opacity:.45;color:var(--ink)}.qui button.on{opacity:1;border-color:var(--ink)}
 .rangee{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(118px,31%);gap:10px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity}
 .rangee>*{scroll-snap-align:start}
+.rangee.car{grid-auto-columns:minmax(110px,29%)}.car-t{display:flex;flex-direction:column;text-align:left;gap:4px}.car-t .aff{width:calc(100% - 5px);aspect-ratio:2/3}.car-t .t{font-weight:700;font-size:14px;line-height:1.2;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.car-t .m{font-size:12px;color:var(--mute);line-height:1.3}
+.car-tout{justify-content:center;align-items:center;border:2px dashed var(--line);border-radius:var(--r);aspect-ratio:2/3;text-align:center;font-weight:700}.car-tout b{font-size:22px;color:var(--red)}
 body.noir{--bg:#0e0d0c;--bg2:#1a1816;--bg3:#262320;--line:#3b3631;--ink:#F0E9DC;--mute:#b5ab9c;background:#0e0d0c;color:#F0E9DC}
 body.noir .winner{background:var(--red);color:#0e0d0c}
 body.tv .plat-b{width:150px;font-size:18px;padding:10px;border:4px solid transparent}body.tv .plat-b img{width:110px;height:110px}
@@ -845,7 +847,7 @@ body.tv .tv-ligne{grid-auto-columns:32vh}body.tv .tv-ligne{padding-left:calc(50%
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1797832865"></script>
-<script src="app.js?v=1797832865"></script>
+<script src="logic.js?v=1797833300"></script>
+<script src="app.js?v=1797833300"></script>
 </body>
 </html>
