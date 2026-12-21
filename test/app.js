@@ -2003,7 +2003,7 @@ function classementHtml(D) {
     const qui = vs.length ? '<div class="votants"><span class="muted">Votes :</span>' + vs.map(v => '<span>' + av(profil(v.votant_id)) + esc(profil(v.votant_id).nom) + ' <b>' + v.points + '</b></span>').join('') + '</div>' : '';
     return candCard(p, '<span style="text-align:center"><span class="pts ' + (c.rang <= 3 ? 'p' + (4 - c.rang) : '') + '">' + c.points + '</span><span class="small muted">' + rangTxt(c.rang) + '</span></span>') +
       qui + (autres ? '<div class="small muted" style="margin:-6px 0 0 86px">' + autres + '</div>' : '');
-  }).join('') + '</div><p class="small muted">' + (plusieurs ? 'Dans le rond, les points au dernier tour joué par chaque film.' : 'Points du vote.') + '</p></div>';
+  }).join('') + '</div>' + (plusieurs ? '<p class="small muted">Dans le rond, les points au dernier tour joué par chaque film.</p>' : '') + '</div>';
 }
 function notesHtml(D, tmdb) {
   const A = acteurs(D).filter(id => !D.notes.some(n => n.profil_id === id && n.tmdb_id === tmdb));
