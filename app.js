@@ -2737,7 +2737,8 @@ function critChips(pf) {
   const liste = g => g === 'recomp' && tv ? [['prime', 'Primée'], ['emmy', 'Emmy'], ['globe', 'Golden Globe'], ['autres', 'BAFTA TV · Séries Mania · Emmy international…']] : g === 'plats' ? groupesAbos().map(x => [x.ids.join(','), x.nom]).concat([['gratuit', 'Gratuit'], ['loc', 'Location']]) : g === 'genre' ? (tv ? GENRES_TV : GENRES_FR) : g === 'dispo' && tv ? CRIT.dispo.filter(([k]) => k !== 'cine') : CRIT[g];
   const types = pf === 'p' ? '' : '<div class="crit-type"><button class="' + tt + (tv ? '' : 'on') + '" data-act="crit-type" data-pf="' + pf + '" data-k="movie">Films</button><button class="' + tt + (tv ? 'on' : '') + '" data-act="crit-type" data-pf="' + pf + '" data-k="tv">Séries</button></div>';
   return types + '<div class="filters crit-l crit-fams">' + fams.map(([g, t]) => '<button class="' + tt + (nb(g) ? 'on ' : '') + (ouv === g ? 'ouvert' : '') + '" data-act="crit-fam" data-pf="' + pf + '" data-g="' + g + '">' + t + (nb(g) ? ' · ' + nb(g) : '') + ' <span class="fl">' + (ouv === g ? '▴' : '▾') + '</span></button>').join('') +
-    '<button class="' + tt + 'crit-jv' + (C.jv ? ' on' : '') + '" data-act="crit-jv" data-pf="' + pf + '">' + (C.jv ? '✓ ' : '') + 'Jamais vu' + (pf === 'pl' || ecran ? ' par les présents' : '') + '</button></div>' +
+    '<button class="' + tt + 'crit-jv' + (C.jv ? ' on' : '') + '" data-act="crit-jv" data-pf="' + pf + '">' + (C.jv ? '✓ ' : '') + 'Jamais vu' + (pf === 'pl' || ecran ? ' par les présents' : '') + '</button>' +
+    (['c', 'p'].includes(pf) ? '<button class="crit-jv' + (C.env ? ' on' : '') + '" data-act="crit-env" data-pf="' + pf + '">' + (C.env ? '✓ ' : '') + 'Mes envies</button>' : '') + '</div>' +
     (ouv ? '<div class="filters crit-l crit-sous">' + (ouv === 'classe' ? liste(ouv).filter(([k]) => (GROUPES_L[k] || []).some(id => S.listesF && listeId(id))) : liste(ouv)).map(([k, t]) => '<button class="' + tt + (on(ouv, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + ouv + '" data-k="' + k + '">' + t + '</button>').join('') + '</div>' : '');
 }
 function critPanel(pf) {
@@ -2804,7 +2805,7 @@ async function rechercheCriteres(pf) {
     combis.push(q);
   }));
   const rc = C.recomp || [], rl = tvS ? [] : (C.classe || []);
-  const sig = (tvS ? 'tv' : '') + JSON.stringify(combis) + rc.join() + '|' + rl.join() + '|' + (C.note || []).join() + (C.jv ? 'jv' + [...(S.qui || [])].join() : ''); S.critSig = sig;
+  const sig = (tvS ? 'tv' : '') + JSON.stringify(combis) + rc.join() + '|' + rl.join() + '|' + (C.note || []).join() + (C.env ? '|env' : '') + (C.jv ? 'jv' + [...(S.qui || [])].join() : ''); S.critSig = sig;
   // « Jamais vu » : par moi dans Chercher, par les présents sur la page d'une plateforme et le grand écran
   let exclus = null, vusS = null;
   if (tvS) {
@@ -2842,6 +2843,13 @@ async function rechercheCriteres(pf) {
     S.critRes.rang = rang; S.critRes.classes = true;
     // un mot sur l'origine de chaque liste cochée
     S.critRes.intro = '<div class="liste-intro">' + rl.flatMap(g => (GROUPES_L[g] || []).map(listeId).filter(Boolean)).filter(l => l.desc).map(l => '<p><b>' + esc(l.nom) + '</b> · ' + esc(l.desc) + '</p>').join('') + '</div>';
+  }
+  if (C.env && ['c', 'p'].includes(pf)) {
+    // mes envies : les films (ou séries) de ma liste pas encore vus, croisés avec les autres critères
+    let ids;
+    if (tvS) { try { ids = new Set((await DB.sel('liste_series', 'statut=eq.envie&profil_id=eq.' + S.me.id + '&select=tmdb_id')).map(r => r.tmdb_id)); } catch (e) { ids = new Set(); } if (S.critSig !== sig) return; }
+    else ids = new Set([...(S.mesIds || [])].filter(id => !(S.etat[id] || {}).vu));
+    S.critRes.filtre = S.critRes.filtre ? new Set([...ids].filter(id => S.critRes.filtre.has(id))) : ids; S.critRes.envies = true;
   }
   if ((C.note || []).includes('famille')) {
     // aimés par la famille : « aimé » dans une liste ou 4 étoiles et plus après une soirée
@@ -2917,7 +2925,7 @@ async function primesDirect(R, el, debut) {
   const k = id => (R.tv ? 'tv' : '') + id;
   const ids = [...R.filtre], manque = ids.filter(id => !S.primD[k(id)] || Date.now() - S.primD[k(id)].t > 864e5);
   let fait = 0;
-  const msg = () => { if (debut && S.critRes === R) el.innerHTML = '<div class="loader">Je vérifie ' + ids.length + (R.tv ? ' séries primées… ' : R.classes ? ' films classés… ' : R.aimes ? ' films aimés… ' : ' films primés… ') + (ids.length - manque.length + fait) + ' / ' + ids.length + '</div>'; };
+  const msg = () => { if (debut && S.critRes === R) el.innerHTML = '<div class="loader">Je vérifie ' + ids.length + (R.tv ? ' séries primées… ' : R.classes ? ' films classés… ' : R.envies ? ' films de tes envies… ' : R.aimes ? ' films aimés… ' : ' films primés… ') + (ids.length - manque.length + fait) + ' / ' + ids.length + '</div>'; };
   msg();
   for (let i = 0; i < manque.length; i += 20) {
     await Promise.all(manque.slice(i, i + 20).map(id => TMDB((R.tv ? '/tv/' : '/movie/') + id, { append_to_response: R.tv ? 'watch/providers' : 'watch/providers,release_dates' }).then(m => {
@@ -4637,6 +4645,7 @@ const ACT = {
     C.type = tv ? 'tv' : 'movie'; C.genres = []; C.recomp = []; C.classe = []; C.duree = []; C.age = []; C.dispo = (C.dispo || []).filter(k => k !== 'cine'); if (!C.dispo.length && pf !== 'pl') C.dispo = ['abo', 'gratuit'];
     S.critOuv = S.critOuv || {}; if (tv && ['duree', 'age'].includes(S.critOuv[pf])) S.critOuv[pf] = null;
     const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); rechercheCriteres(pf); },
+  'crit-env': el => { const pf = el.dataset.pf, C = S.crit[pf]; C.env = !C.env; const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); else $('#crit-' + pf).innerHTML = critPanel(pf); rechercheCriteres(pf); },
   'crit-jv': el => { const pf = el.dataset.pf, C = S.crit[pf]; C.jv = !C.jv; const ch = $('#crit-ch-' + pf); if (ch) ch.innerHTML = critChips(pf); else $('#crit-' + pf).innerHTML = critPanel(pf); if (pf === 't') { const b = $('#crit-ch-t [data-act=crit-jv]'); if (b) b.focus(); } rechercheCriteres(pf); },
   studio: el => { S.retourFilm = { f: el.dataset.f, tv: !!el.dataset.tv, avant: S.apresFermeture }; openStudio(el.dataset.id, !!el.dataset.r); },
   'studio-type': el => studioListe(el.dataset.k),
