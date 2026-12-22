@@ -3912,13 +3912,12 @@ async function renderAccueil() {
       (enCours.some(x => x.soirees && ACTIFS.includes(x.soirees.etat) && (TEST || !x.soirees.test)) ? '' :
         '<button class="organise" data-act="nouvelle-soiree"><i class="o1"></i><i class="o2">' + ico('popcorn') + '</i><i class="o3">' + ico('ajout') + '</i><b>Organise la prochaine soirée</b><i class="strip"></i></button>') +
 
-      (itemsS.length ? '<div class="sec" id="mes-series"><h3>Mes séries</h3><div class="rangee deux">' + itemsS.map(carteS).join('') + '<button class="car-t car-tout" data-act="tout-series" hidden><span>Voir plus<br><b>' + itemsS.length + '</b></span></button></div></div>' : '') +
+      (itemsS.length ? '<div class="sec" id="mes-series"><h3>Mes séries</h3><div class="rangee ligne">' + itemsS.slice(0, 10).map(carteS).join('') + (itemsS.length > 10 ? '<button class="car-t car-tout" data-act="tout-series"><span>Voir plus<br><b>' + itemsS.length + '</b></span></button>' : '') + '</div></div>' : '') +
       '<div class="sec" id="ce-soir"' + (dispoListe.length ? '' : ' hidden') + '><h3>Mes envies dispo ce soir</h3><div class="rangee">' + dispoListe.map(r => { const f = S.films[r.tmdb_id], p = statut(f).provs[0]; return tuile({ id: f.tmdb_id, title: f.titre, poster_path: f.affiche, badge: ' ', coin: p ? logo(p) : '', ep: r.vu && r.revoir ? { txt: 'À revoir' } : null }); }).join('') + '</div></div>' +
       '<div class="sec" id="series-dec" hidden><h3>Séries à découvrir</h3><div class="rangee"></div></div>' +
       (histoV.length ? '<div class="sec" id="bouge"><h3>Ça a bougé dans ma liste</h3><div class="rangee car">' + histoV.slice(0, 6).map(carteBouge).join('') + (histoV.length > 6 ? '<button class="car-t car-tout" data-act="tout-bouge"><span>Voir plus<br><b>' + histoV.length + '</b></span></button>' : '') + '</div></div>' : '') +
       '<div id="dispo-fam"></div>';
     dispoFamille(dispoListe.length);
-    deuxLignes();
     seriesADecouvrir(new Set(mesS.map(r => r.tmdb_id).concat(mesGroupes.map(g => g.tmdb_id)))).catch(() => {});
     suggestionsDuJour(liste).then(sg => insererSuggestions(sg)).catch(() => {});
     // disponibilités périmées de mes envies : on les rafraîchit, puis on réaffiche si ça change
@@ -3926,16 +3925,6 @@ async function renderAccueil() {
     if (vieux.length && !S.accueilRafraichi) { S.accueilRafraichi = true; Promise.all(vieux.map(r => getFilm(r.tmdb_id, true).catch(() => {}))).then(() => { if (S.tab === 'accueil' && !S.modalOpen) renderAccueil(); }); }
   } catch (e) { app.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
-// Mes séries : on n'en montre que deux lignes, la dernière case devient « Voir plus » quand il y en a davantage
-function deuxLignes() {
-  const g = $('#mes-series .rangee'); if (!g) return;
-  const cases = [...g.children].filter(x => x.dataset.act !== 'tout-series'), plus = g.querySelector('[data-act=tout-series]');
-  cases.forEach(x => { x.hidden = false; }); plus.hidden = true;
-  const cols = getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length || 3, max = 2 * cols;
-  if (cases.length <= max) return;
-  cases.forEach((x, i) => { x.hidden = i >= max - 1; }); plus.hidden = false;
-}
-window.addEventListener('resize', () => { clearTimeout(S.deuxT); S.deuxT = setTimeout(deuxLignes, 150); });
 // Séries à découvrir sur nos abonnements : grosse prime aux nouveautés (saisons diffusées ces derniers mois), mes goûts, et un tirage qui change chaque jour
 async function seriesADecouvrir(miennes) {
   if (!S.abos || !S.abos.length) return;
