@@ -2837,7 +2837,7 @@ async function rechercheCriteres(pf) {
   (tvS ? seriesPrimes(['prime']) : filmsPrimes(['prime'])).catch(() => {});
   // vos goûts comptent dans le classement : les miens dans Chercher, ceux des présents sur une plateforme et au Vidéoclub
   const quiG = ['pl', 't'].includes(pf) ? [...(S.qui && S.qui.size ? S.qui : famille().map(p => p.id))] : [S.me && S.me.id].filter(Boolean);
-  await affinites(quiG, tvS).catch(() => {});
+  await Promise.all([affinites(quiG, tvS).catch(() => {}), tvS ? seriesRecentes().catch(() => {}) : null]);
   if (S.critSig !== sig) return;
   S.critRes = { pf, sig, combis, page: 0, total: combis.map(() => 1), liste: [], vus: 0, parDate: dispos.length === 1 && dispos[0] === 'cine', C, dispos, plages, exclus, tv: tvS, vusS, ep: tvS ? '/discover/tv' : '/discover/movie' };
   el.innerHTML = '<div class="loader">…</div>';
@@ -2943,7 +2943,7 @@ async function primesDirect(R, el, debut) {
       if (R.tv) m = { ...m, title: m.name, release_date: m.first_air_date, runtime: null, media_type: 'tv' };
       const fr = ((m['watch/providers'] || {}).results || {}).FR || {}, pid = a => (a || []).map(x => x.provider_id);
       const rdFR = ((m.release_dates || {}).results || []).find(x => x.iso_3166_1 === 'FR'), cert = rdFR ? ((rdFR.release_dates || []).find(x => x.certification) || {}).certification || '' : '';
-      S.primD[(R.tv ? 'tv' : '') + id] = { t: Date.now(), m: { id: m.id, media_type: m.media_type, title: m.title, poster_path: m.poster_path, release_date: m.release_date, popularity: m.popularity, vote_average: m.vote_average, vote_count: m.vote_count, runtime: m.runtime, g: (m.genres || []).map(x => x.id), cert },
+      S.primD[(R.tv ? 'tv' : '') + id] = { t: Date.now(), m: { id: m.id, media_type: m.media_type, title: m.title, poster_path: m.poster_path, release_date: m.release_date, popularity: m.popularity, vote_average: m.vote_average, vote_count: m.vote_count, runtime: m.runtime, g: (m.genres || []).map(x => x.id), cert, ...(m.last_air_date ? { first_air_date: m.first_air_date, last_air_date: m.last_air_date } : {}) },
         o: { flatrate: pid(fr.flatrate), free: pid(fr.free), ads: pid(fr.ads), rent: pid(fr.rent), buy: pid(fr.buy) } };
     }).catch(() => {})));
     if (S.critRes !== R) return [];
@@ -2977,7 +2977,26 @@ const CRIT_LOT = 24;
 // classement des résultats : note TMDB corrigée par le nombre de votes (un 8 avec 20 votes compte moins qu'un 7,8 avec 5 000), bonus si primé
 const estPrimeL = (id, tv) => tv ? !!(S.primesS && Object.values(S.primesS.par).some(l => l.includes(id))) : !!(S.primes && Object.values(S.primes.par).some(l => l.includes(id)));
 // séries : prime à la nouveauté (une série vieillit plus vite qu'un film, et on est attiré par celles qui viennent de sortir)
-const primeNeuve = m => { if (m.media_type !== 'tv' || !m.first_air_date) return 0; const ans = (Date.now() - Date.parse(m.first_air_date)) / (365 * 864e5); return ans < 1 ? 1 : ans < 3 ? 0.6 : ans < 6 ? 0.25 : 0; };
+// on regarde le dernier épisode diffusé (une nouvelle saison d'une vieille série compte comme une nouveauté), sinon le lancement
+const primeNeuve = m => {
+  if (m.media_type !== 'tv') return 0;
+  const an = iso => iso ? (Date.now() - Date.parse(iso)) / (365 * 864e5) : 99, rec = ((S.airRec || {}).r || {})[m.id];
+  const ans = Math.min(an(m.last_air_date), rec === 6 ? 0.3 : rec === 12 ? 0.8 : 99, an(m.first_air_date));
+  return ans < 0.5 ? 2 : ans < 1 ? 1.2 : ans < 3 ? 0.6 : 0;
+};
+// séries qui ont eu des épisodes ces 6 ou 12 derniers mois (TMDB, filtre air_date), gardées pour la journée
+async function seriesRecentes() {
+  const j = isoJour(new Date());
+  if (S.airRec && S.airRec.j === j) return S.airRec;
+  const c = lsGet('sf_airrec', null); if (c && c.j === j) return (S.airRec = c);
+  const q = n => ({ watch_region: 'FR', 'air_date.gte': isoJour(new Date(Date.now() - n * 864e5)), 'air_date.lte': j, sort_by: 'popularity.desc', 'vote_count.gte': 10, without_genres: '10763,10764,10766,10767' });
+  const [m12, m6] = await Promise.all([365, 182].map(n => Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(pg => TMDB('/discover/tv', Object.assign(q(n), { page: pg })).catch(() => ({}))))));
+  const r = {};
+  m12.forEach(x => (x.results || []).forEach(m => { r[m.id] = 12; }));
+  m6.forEach(x => (x.results || []).forEach(m => { r[m.id] = 6; }));
+  S.airRec = { j, r }; if (Object.keys(r).length) lsSet('sf_airrec', S.airRec);
+  return S.airRec;
+}
 // goûts des présents : profil de genres par personne (étoiles relatives à chacun, avis, statuts des séries), combiné pour le groupe, et recommandations TMDB tirées des titres aimés de chacun
 async function affinites(qui, tv) {
   const cle = (tv ? 'tv:' : 'f:') + [...qui].sort().join(',');
@@ -3834,26 +3853,42 @@ async function renderAccueil() {
   app.innerHTML = '<div class="loader">Chargement…</div>';
   try {
     const depuis = new Date(Date.now() - 14 * 864e5).toISOString();
-    const [liste, groupes, enCours, envFam] = await Promise.all([
+    const [liste, groupes, enCours, envFam, mesS] = await Promise.all([
       DB.sel('liste', 'profil_id=eq.' + S.me.id + '&select=*,films(*)&order=ajoute_le.desc'),
       DB.sel('series_groupes', 'actif=eq.true&select=*,series(*)' + TF),
       DB.sel('participants', 'profil_id=eq.' + S.me.id + '&select=soirees(etat,test)'),
-      DB.sel('liste', 'or=(vu.eq.false,revoir.eq.true)&profil_id=neq.' + S.me.id + '&select=tmdb_id').catch(() => [])
+      DB.sel('liste', 'or=(vu.eq.false,revoir.eq.true)&profil_id=neq.' + S.me.id + '&select=tmdb_id').catch(() => []),
+      DB.sel('liste_series', 'profil_id=eq.' + S.me.id + '&select=*,series(*)').catch(() => [])
     ]);
     liste.forEach(r => { if (r.films) S.films[r.tmdb_id] = r.films; });
     S.liste = liste; S.mesIds = new Set(liste.map(r => r.tmdb_id));
     const envies = liste.filter(r => !r.vu || r.revoir);
     const histo0 = envies.length ? await DB.sel('historique_offres', 'tmdb_id=in.(' + envies.map(r => r.tmdb_id).join(',') + ')&date=gte.' + depuis + '&order=date.desc&limit=12') : [];
     // les changements balayés sont masqués pour ce profil, sur cet appareil
-    const masques = new Set(JSON.parse(store.get('sf_bouge_' + S.me.id) || '[]')), histo = histo0, histoV = histo0.filter(h => !masques.has(String(h.id)));
+    const masques = new Set(JSON.parse(store.get('sf_bouge_' + S.me.id) || '[]'));
+    // séries : nouveautés notées par le robot (nouvel épisode, nouvelle saison, arrivée sur une plateforme), selon où j'en suis
+    mesS.forEach(r => { if (r.series) S.series[r.tmdb_id] = r.series; });
+    const stS = Object.fromEntries(mesS.map(r => [r.tmdb_id, r.statut]));
+    groupes.filter(g => (g.membres || []).includes(S.me.id)).forEach(g => { if (stS[g.tmdb_id] !== 'abandon') stS[g.tmdb_id] = 'en_cours'; if (g.series) S.series[g.tmdb_id] = g.series; });
+    const idsS = Object.keys(stS).filter(id => stS[id] !== 'abandon');
+    const hS = idsS.length ? await DB.sel('historique_series', 'tmdb_id=in.(' + idsS.join(',') + ')&date=gte.' + depuis + '&order=date.desc&limit=30').catch(() => []) : [];
+    const pourMoi = h => { const st = stS[h.tmdb_id]; return h.genre === 'episode' ? st === 'en_cours' : h.genre === 'dispo' ? st === 'envie' : ['en_cours', 'vu'].includes(st); };
+    const histoV = histo0.map(h => ({ ...h, k: String(h.id) })).concat(hS.filter(pourMoi).map(h => ({ ...h, k: 's' + h.id, tv: true })))
+      .filter(h => !masques.has(h.k)).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 12);
     if (S.tab !== 'accueil') return;
-    // sur l'accueil : seulement les séries qu'on suit vraiment (pas terminées ou annulées, ni vues ni abandonnées)
-    const mesGroupes = groupes.filter(g => (g.membres || []).includes(S.me.id) && g.series && !['Ended', 'Canceled'].includes(g.series.statut) &&
-      !['vu', 'abandon'].includes(((S.etatS || {})[g.tmdb_id] || {}).statut));
-    mesGroupes.forEach(g => { S.series[g.tmdb_id] = g.series; });
-    // les nouveautés d'abord : séries avec un épisode sorti ces 10 derniers jours (le plus récent en tête)…
-    const nouvEp = g => { const d = (g.series || {}).dernier_ep, auj = isoJour(new Date()); return d && d.date && d.date <= auj && new Date(d.date) > Date.now() - 10 * 864e5 ? d.date : ''; };
-    mesGroupes.sort((a, b) => nouvEp(b).localeCompare(nouvEp(a)));
+    // Mes séries : celles qu'on regarde ensemble, mes séries en cours, et les « à jour » qui ont une nouvelle saison.
+    // Ordre : commencées ces 7 derniers jours (la plus récente en tête), puis nouvel épisode (10 jours), puis les autres par dernière activité.
+    const mesGroupes = groupes.filter(g => (g.membres || []).includes(S.me.id) && g.series && !['vu', 'abandon'].includes(stS[g.tmdb_id] === 'en_cours' ? '' : ((S.etatS || {})[g.tmdb_id] || {}).statut));
+    const enG = new Set(mesGroupes.map(g => g.tmdb_id)), auj = isoJour(new Date());
+    const nouvEp = s => { const d = (s || {}).dernier_ep; return d && d.date && d.date <= auj && new Date(d.date) > Date.now() - 10 * 864e5 ? d.date : ''; };
+    const itemsS = mesGroupes.map(g => ({ g, id: g.tmdb_id, s: g.series, debut: g.cree_le }))
+      .concat(mesS.filter(r => r.series && !enG.has(r.tmdb_id) && (r.statut === 'en_cours' || (r.statut === 'vu' && (etiquetteEp(r.series, r) || {}).neuf)))
+        .map(r => ({ r, id: r.tmdb_id, s: r.series, debut: r.statut === 'en_cours' ? r.maj_le || r.ajoute_le : null, act: r.maj_le || r.ajoute_le })));
+    const recent = x => x.debut && new Date(x.debut) > Date.now() - 7 * 864e5 ? String(x.debut) : '';
+    const cleS = x => recent(x) ? '3' + recent(x) : nouvEp(x.s) || (x.r && (etiquetteEp(x.s, x.r) || {}).neuf) ? '2' + (nouvEp(x.s) || auj) : '1' + String(x.act || x.debut || '');
+    itemsS.sort((a, b) => cleS(b).localeCompare(cleS(a)));
+    const carteS = x => x.g ? '<div class="poster">' + carteGroupe(x.g) + qaBloc('serie', x.id) + '</div>'
+      : tuile({ id: x.id, media_type: 'tv', title: x.s.titre, poster_path: x.s.affiche, ep: etiquetteEp(x.s, x.r) || (recent(x) ? { txt: 'Commencée' } : null), nodate: true });
     // … et, dans mes envies dispo, les films devenus disponibles ces 7 derniers jours avant le tirage du jour
     const recents = {}; histo0.filter(h => new Date(h.date) > Date.now() - 7 * 864e5).forEach(h => { if (!recents[h.tmdb_id] || h.date > recents[h.tmdb_id]) recents[h.tmdb_id] = h.date; });
     const dispos = envies.filter(r => dispo(S.films[r.tmdb_id]));
@@ -3863,18 +3898,35 @@ async function renderAccueil() {
       (enCours.some(x => x.soirees && ACTIFS.includes(x.soirees.etat) && (TEST || !x.soirees.test)) ? '' :
         '<button class="organise" data-act="nouvelle-soiree"><i class="o1"></i><i class="o2">' + ico('popcorn') + '</i><i class="o3">' + ico('ajout') + '</i><b>Organise la prochaine soirée</b><i class="strip"></i></button>') +
 
-      (mesGroupes.length ? '<div class="sec"><h3>Mes séries</h3><div class="rangee">' + mesGroupes.map(g => '<div class="poster">' + carteGroupe(g) + qaBloc('serie', g.tmdb_id) + '</div>').join('') + '</div></div>' : '') +
-      (histoV.length ? '<div class="sec" id="bouge"><h3>Ça a bougé dans ma liste</h3><div class="stack">' + histoV.map(h => { const f = S.films[h.tmdb_id] || {};
-        return '<button class="hist swipe" data-act="film" data-id="' + h.tmdb_id + '" data-sw="bouge" data-k="' + esc(String(h.id)) + '">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b><br><span class="small">' + esc(h.resume) +
+      (itemsS.length ? '<div class="sec"><h3>Mes séries</h3><div class="rangee">' + itemsS.map(carteS).join('') + '</div></div>' : '') +
+      '<div class="sec" id="series-dec" hidden><h3>Séries à découvrir</h3><div class="rangee"></div></div>' +
+      (histoV.length ? '<div class="sec" id="bouge"><h3>Ça a bougé dans ma liste</h3><div class="stack">' + histoV.map(h => { const f = (h.tv ? S.series : S.films)[h.tmdb_id] || {};
+        return '<button class="hist swipe" data-act="' + (h.tv ? 'serie' : 'film') + '" data-id="' + h.tmdb_id + '" data-sw="bouge" data-k="' + esc(h.k) + '">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b>' + (h.tv ? ' <span class="small muted">série</span>' : '') + '<br><span class="small">' + esc(h.resume) +
           '</span><br><span class="small muted">' + esc(new Date(h.date).toLocaleDateString('fr-FR')) + '</span></span></button>'; }).join('') + '</div></div>' : '') +
       '<div class="sec" id="ce-soir"' + (dispoListe.length ? '' : ' hidden') + '><h3>Mes envies dispo ce soir</h3><div class="rangee">' + dispoListe.map(r => { const f = S.films[r.tmdb_id], p = statut(f).provs[0]; return tuile({ id: f.tmdb_id, title: f.titre, poster_path: f.affiche, badge: ' ', coin: p ? logo(p) : '', ep: r.vu && r.revoir ? { txt: 'À revoir' } : null }); }).join('') + '</div></div>' +
       '<div id="dispo-fam"></div>';
     dispoFamille(dispoListe.length);
+    seriesADecouvrir(new Set(mesS.map(r => r.tmdb_id).concat(mesGroupes.map(g => g.tmdb_id)))).catch(() => {});
     suggestionsDuJour(liste).then(sg => insererSuggestions(sg)).catch(() => {});
     // disponibilités périmées de mes envies : on les rafraîchit, puis on réaffiche si ça change
     const vieux = envies.filter(r => { const f = S.films[r.tmdb_id]; return !f || !f.offres_maj || Date.now() - new Date(f.offres_maj) > STALE; }).slice(0, 15);
     if (vieux.length && !S.accueilRafraichi) { S.accueilRafraichi = true; Promise.all(vieux.map(r => getFilm(r.tmdb_id, true).catch(() => {}))).then(() => { if (S.tab === 'accueil' && !S.modalOpen) renderAccueil(); }); }
   } catch (e) { app.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+// Séries à découvrir sur nos abonnements : grosse prime aux nouveautés (saisons diffusées ces derniers mois), mes goûts, et un tirage qui change chaque jour
+async function seriesADecouvrir(miennes) {
+  if (!S.abos || !S.abos.length) return;
+  const base = { watch_region: 'FR', with_watch_providers: S.abos.join('|'), with_watch_monetization_types: 'flatrate|free|ads', 'vote_count.gte': 20, sort_by: 'popularity.desc', without_genres: '10762,10763,10764,10766,10767' };
+  const recents = Object.assign({}, base, { 'air_date.gte': isoJour(new Date(Date.now() - 182 * 864e5)), 'air_date.lte': isoJour(new Date()) });
+  const [, , pages] = await Promise.all([seriesRecentes().catch(() => {}), affinites([S.me.id], true).catch(() => {}),
+    Promise.all([[recents, 1], [recents, 2], [recents, 3], [base, 1], [base, 2]].map(([q, pg]) => TMDB('/discover/tv', Object.assign({}, q, { page: pg })).catch(() => ({}))))]);
+  const l = dedupe(pages.flatMap(r => r.results || [])).filter(m => m.poster_path && !miennes.has(m.id))
+    .map(m => ({ ...m, media_type: 'tv', title: m.name, release_date: m.first_air_date }));
+  const choix = ordreTournant(l, id => miennes.has(id)).slice(0, 10);
+  const z = $('#series-dec'); if (!z || S.tab !== 'accueil' || !choix.length) return;
+  const rec = (S.airRec || {}).r || {};
+  z.querySelector('.rangee').innerHTML = choix.map(m => tuile({ ...m, badge: rec[m.id] === 6 && String(m.first_air_date || '').slice(0, 4) < String(new Date().getFullYear() - 1) ? 'Nouvelle saison' : String(m.first_air_date || '').slice(0, 4) })).join('');
+  z.hidden = false;
 }
 // « Ce soir » : mes envies dispo tournent chaque jour (tirage fixe pour la journée, pondéré),
 // et deux suggestions « Ça pourrait te plaire » s'y glissent.

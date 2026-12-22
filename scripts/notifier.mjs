@@ -154,7 +154,8 @@ async function quotidien() {
   const lsS = await sel('liste_series', 'statut=in.(en_cours,vu,envie,abandon)&select=profil_id,tmdb_id,statut');
   const auj = new Date().toISOString().slice(0, 10);
   const ep = e => e ? { id: e.id, s: e.season_number, e: e.episode_number, nom: e.name, date: e.air_date } : null;
-  const dejaS = new Set();
+  const dejaS = new Set(), histoS = [];
+  const noterS = (id, genre, resume) => histoS.push({ tmdb_id: id, genre, resume });
   const envoyerS = (ids, id, titre, corps) => ids.forEach(m => { const k = m + '|' + id + '|' + titre; if (dejaS.has(k)) return; dejaS.add(k); aEnvoyer.push({ profil_id: m, type: 'series', titre, corps, url: '?t=' + id }); });
   for (const id of [...new Set(groupes.map(g => g.tmdb_id).concat(lsS.filter(l => l.statut !== 'abandon').map(l => l.tmdb_id)))]) {
     try {
@@ -170,16 +171,21 @@ async function quotidien() {
       const ou = ouVoir(offres, abos);
       const nouvelEp = dernier && (!anc.dernier_ep || anc.dernier_ep.id !== dernier.id) && dernier.date && dernier.date <= auj;
       if (nouvelEp) {
+        noterS(id, dernier.e === 1 ? 'saison' : 'episode', dernier.e === 1 ? 'La saison ' + dernier.s + ' commence' + (ou ? ' sur ' + ou : '') : 'Épisode S' + dernier.s + 'E' + dernier.e + ' disponible' + (ou ? ' sur ' + ou : ''));
         envoyerS(enCours, id, d.name + ' : nouvel épisode', (dernier.e === 1 ? 'La saison ' + dernier.s + ' commence' : 'Épisode S' + dernier.s + 'E' + dernier.e + (dernier.nom ? ' « ' + dernier.nom + ' »' : '') + ' disponible') + (ou ? ' sur ' + ou : '') + '.');
         if (dernier.e === 1) envoyerS(aJour, id, d.name + ' : saison ' + dernier.s + ' disponible', 'La nouvelle saison commence' + (ou ? ' sur ' + ou : '') + '.');
       }
+      if (prochain && prochain.e === 1 && (!anc.prochain_ep || anc.prochain_ep.s !== prochain.s)) noterS(id, 'annonce', 'Saison ' + prochain.s + ' annoncée' + (prochain.date ? ' pour le ' + prochain.date.split('-').reverse().join('/') : ''));
       if (prochain && prochain.e === 1 && (!anc.prochain_ep || anc.prochain_ep.s !== prochain.s))
         envoyerS(enCours.concat(aJour), id, d.name + ' : saison ' + prochain.s + ' annoncée', 'Premier épisode prévu le ' + (prochain.date ? prochain.date.split('-').reverse().join('/') : 'bientôt') + '.');
+      if (ou && !ouVoir(anc.offres || {}, abos)) noterS(id, 'dispo', 'Arrive sur ' + ou);
       if (ou && !ouVoir(anc.offres || {}, abos)) envoyerS(st('envie'), id, d.name + ' est disponible', 'Une série que tu as envie de voir est maintenant sur ' + ou + '.');
       await db('POST', 'series?on_conflict=tmdb_id', [{ tmdb_id: id, titre: d.name, statut: d.status, nb_saisons: d.number_of_seasons, nb_episodes: d.number_of_episodes,
         offres, dernier_ep: dernier, prochain_ep: prochain, maj: new Date().toISOString() }], 'return=minimal,resolution=merge-duplicates');
     } catch (e) { console.log(e.message); }
   }
+  // historique des nouveautés pour « Ça a bougé » (table créée par la migration 014 : sans elle, on continue sans)
+  if (histoS.length) try { await ins('historique_series', histoS); } catch (e) { console.log('historique_series :', e.message); }
   if (aEnvoyer.length) await ins('notifications', aEnvoyer);
   console.log(films.length + ' films vérifiés, ' + groupes.length + ' groupes de séries, ' + aEnvoyer.length + ' alertes');
 }
