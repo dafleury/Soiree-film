@@ -3879,14 +3879,20 @@ async function renderAccueil() {
     if (S.tab !== 'accueil') return;
     // Mes séries : celles qu'on regarde ensemble, mes séries en cours, et les « à jour » qui ont une nouvelle saison.
     // Ordre : commencées ces 7 derniers jours (la plus récente en tête), puis nouvel épisode (10 jours), puis les autres par dernière activité.
-    const mesGroupes = groupes.filter(g => (g.membres || []).includes(S.me.id) && g.series && !['vu', 'abandon'].includes(stS[g.tmdb_id] === 'en_cours' ? '' : ((S.etatS || {})[g.tmdb_id] || {}).statut));
+    // Mes séries, dans cet ordre : en cours (ensemble ou seul, et « à jour » avec une nouvelle saison), envies,
+    // puis les terminées (série finie, ou vue par moi), puis les abandonnées. Deux lignes au plus, puis « Voir plus ».
+    const mesGroupes = groupes.filter(g => (g.membres || []).includes(S.me.id) && g.series);
     const enG = new Set(mesGroupes.map(g => g.tmdb_id)), auj = isoJour(new Date());
     const nouvEp = s => { const d = (s || {}).dernier_ep; return d && d.date && d.date <= auj && new Date(d.date) > Date.now() - 10 * 864e5 ? d.date : ''; };
-    const itemsS = mesGroupes.map(g => ({ g, id: g.tmdb_id, s: g.series, debut: g.cree_le }))
-      .concat(mesS.filter(r => r.series && !enG.has(r.tmdb_id) && (r.statut === 'en_cours' || (r.statut === 'vu' && (etiquetteEp(r.series, r) || {}).neuf)))
-        .map(r => ({ r, id: r.tmdb_id, s: r.series, debut: r.statut === 'en_cours' ? r.maj_le || r.ajoute_le : null, act: r.maj_le || r.ajoute_le })));
+    const monR = id => mesS.find(r => r.tmdb_id === id);
+    const itemsS = mesGroupes.map(g => ({ g, id: g.tmdb_id, s: g.series, r: monR(g.tmdb_id), st: ['vu', 'abandon'].includes((monR(g.tmdb_id) || {}).statut) ? monR(g.tmdb_id).statut : 'en_cours', debut: g.cree_le }))
+      .concat(mesS.filter(r => r.series && !enG.has(r.tmdb_id))
+        .map(r => ({ r, id: r.tmdb_id, s: r.series, st: r.statut, debut: r.statut === 'en_cours' ? r.maj_le || r.ajoute_le : null, act: r.maj_le || r.ajoute_le })));
     const recent = x => x.debut && new Date(x.debut) > Date.now() - 7 * 864e5 ? String(x.debut) : '';
-    const cleS = x => recent(x) ? '3' + recent(x) : nouvEp(x.s) || (x.r && (etiquetteEp(x.s, x.r) || {}).neuf) ? '2' + (nouvEp(x.s) || auj) : '1' + String(x.act || x.debut || '');
+    const finie = x => ['Ended', 'Canceled'].includes((x.s || {}).statut);
+    const neuve = x => x.r && (etiquetteEp(x.s, x.r) || {}).neuf;
+    const palier = x => x.st === 'abandon' ? 0 : x.st === 'vu' && !neuve(x) ? 1 : finie(x) && !neuve(x) ? 2 : x.st === 'envie' ? 3 : 4;
+    const cleS = x => palier(x) + (palier(x) < 4 ? String(x.act || x.debut || '') : recent(x) ? '3' + recent(x) : nouvEp(x.s) || neuve(x) ? '2' + (nouvEp(x.s) || auj) : '1' + String(x.act || x.debut || ''));
     itemsS.sort((a, b) => cleS(b).localeCompare(cleS(a)));
     const ligneBouge = h => { const f = (h.tv ? S.series : S.films)[h.tmdb_id] || {};
       return '<button class="hist swipe" data-act="' + (h.tv ? 'serie' : 'film') + '" data-id="' + h.tmdb_id + '" data-sw="bouge" data-k="' + esc(h.k) + '">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b>' + (h.tv ? ' <span class="small muted">série</span>' : '') + '<br><span class="small">' + esc(h.resume) +
@@ -3901,16 +3907,18 @@ async function renderAccueil() {
     const dispos = envies.filter(r => dispo(S.films[r.tmdb_id]));
     const dispoListe = dispos.filter(r => recents[r.tmdb_id]).sort((a, b) => recents[b.tmdb_id].localeCompare(recents[a.tmdb_id]))
       .concat(tourner(dispos.filter(r => !recents[r.tmdb_id]), new Set(envFam.map(x => x.tmdb_id)))).slice(0, 10);
+    S.seriesTout = '<h2>Mes séries</h2><div class="grid">' + itemsS.map(carteS).join('') + '</div>';
     app.innerHTML = '<h1 class="seance">La séance de <span>' + esc(S.me.nom.replace(/_test$/, '')) + '</span></h1>' +
       (enCours.some(x => x.soirees && ACTIFS.includes(x.soirees.etat) && (TEST || !x.soirees.test)) ? '' :
         '<button class="organise" data-act="nouvelle-soiree"><i class="o1"></i><i class="o2">' + ico('popcorn') + '</i><i class="o3">' + ico('ajout') + '</i><b>Organise la prochaine soirée</b><i class="strip"></i></button>') +
 
-      (itemsS.length ? '<div class="sec"><h3>Mes séries</h3><div class="rangee">' + itemsS.map(carteS).join('') + '</div></div>' : '') +
+      (itemsS.length ? '<div class="sec" id="mes-series"><h3>Mes séries</h3><div class="rangee deux">' + itemsS.map(carteS).join('') + '<button class="car-t car-tout" data-act="tout-series" hidden><span>Voir plus<br><b>' + itemsS.length + '</b></span></button></div></div>' : '') +
       '<div class="sec" id="ce-soir"' + (dispoListe.length ? '' : ' hidden') + '><h3>Mes envies dispo ce soir</h3><div class="rangee">' + dispoListe.map(r => { const f = S.films[r.tmdb_id], p = statut(f).provs[0]; return tuile({ id: f.tmdb_id, title: f.titre, poster_path: f.affiche, badge: ' ', coin: p ? logo(p) : '', ep: r.vu && r.revoir ? { txt: 'À revoir' } : null }); }).join('') + '</div></div>' +
       '<div class="sec" id="series-dec" hidden><h3>Séries à découvrir</h3><div class="rangee"></div></div>' +
       (histoV.length ? '<div class="sec" id="bouge"><h3>Ça a bougé dans ma liste</h3><div class="rangee car">' + histoV.slice(0, 6).map(carteBouge).join('') + (histoV.length > 6 ? '<button class="car-t car-tout" data-act="tout-bouge"><span>Voir plus<br><b>' + histoV.length + '</b></span></button>' : '') + '</div></div>' : '') +
       '<div id="dispo-fam"></div>';
     dispoFamille(dispoListe.length);
+    deuxLignes();
     seriesADecouvrir(new Set(mesS.map(r => r.tmdb_id).concat(mesGroupes.map(g => g.tmdb_id)))).catch(() => {});
     suggestionsDuJour(liste).then(sg => insererSuggestions(sg)).catch(() => {});
     // disponibilités périmées de mes envies : on les rafraîchit, puis on réaffiche si ça change
@@ -3918,6 +3926,16 @@ async function renderAccueil() {
     if (vieux.length && !S.accueilRafraichi) { S.accueilRafraichi = true; Promise.all(vieux.map(r => getFilm(r.tmdb_id, true).catch(() => {}))).then(() => { if (S.tab === 'accueil' && !S.modalOpen) renderAccueil(); }); }
   } catch (e) { app.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
+// Mes séries : on n'en montre que deux lignes, la dernière case devient « Voir plus » quand il y en a davantage
+function deuxLignes() {
+  const g = $('#mes-series .rangee'); if (!g) return;
+  const cases = [...g.children].filter(x => x.dataset.act !== 'tout-series'), plus = g.querySelector('[data-act=tout-series]');
+  cases.forEach(x => { x.hidden = false; }); plus.hidden = true;
+  const cols = getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length || 3, max = 2 * cols;
+  if (cases.length <= max) return;
+  cases.forEach((x, i) => { x.hidden = i >= max - 1; }); plus.hidden = false;
+}
+window.addEventListener('resize', () => { clearTimeout(S.deuxT); S.deuxT = setTimeout(deuxLignes, 150); });
 // Séries à découvrir sur nos abonnements : grosse prime aux nouveautés (saisons diffusées ces derniers mois), mes goûts, et un tirage qui change chaque jour
 async function seriesADecouvrir(miennes) {
   if (!S.abos || !S.abos.length) return;
@@ -4819,6 +4837,7 @@ const ACT = {
   masquer: el => masquer(el.dataset.mask),
   'histo-famille': () => { S.histoFamille = !S.histoFamille; if (S.modalOpen) { S.rouvrir = 'histo'; closeModal(); } renderSoirees(); },
   annee: el => modalAnnee(el.dataset.y),
+  'tout-series': () => { if (S.seriesTout) openModal(S.seriesTout); },
   'tout-bouge': () => { if (S.bougeTout) openModal(S.bougeTout); },
   'tout-idees': () => { if (S.listes) openModal(S.listes.idees); },
   'tout-histo': () => { if (S.listes) openModal(S.listes.histo); },
