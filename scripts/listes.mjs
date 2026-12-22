@@ -257,6 +257,312 @@ const TARANTINO21 = `1|Black Hawk Down|2001
 |Shaun of the Dead|2004
 |Midnight in Paris|2011`;
 
+
+// Séries : [rang, titre, année de la première diffusion]
+const BBC21 = `1|The Wire|2002
+2|Mad Men|2007
+3|Breaking Bad|2008
+4|Fleabag|2016
+5|Game of Thrones|2011
+6|I May Destroy You|2020
+7|The Leftovers|2014
+8|The Americans|2013
+9|The Office|2001
+10|Succession|2018
+11|BoJack Horseman|2014
+12|Six Feet Under|2001
+13|Twin Peaks|1990
+14|Atlanta|2016
+15|Chernobyl|2019
+16|The Crown|2016
+17|30 Rock|2006
+18|Deadwood|2004
+19|Lost|2004
+20|The Thick of It|2005
+21|Curb Your Enthusiasm|2000
+22|Black Mirror|2011
+23|Better Call Saul|2015
+24|Veep|2012
+25|Sherlock|2010
+26|Watchmen|2019
+27|Line of Duty|2012
+28|Friday Night Lights|2006
+29|Parks and Recreation|2009
+30|Girls|2012
+31|True Detective|2014
+32|Arrested Development|2003
+33|The Good Wife|2009
+34|The Bridge|2011
+35|Fargo|2014
+36|Downton Abbey|2010
+37|Band of Brothers|2001
+38|The Handmaid's Tale|2017
+39|The Office|2005
+40|Borgen|2010
+41|Schitt's Creek|2015
+42|Peep Show|2003
+43|Money Heist|2017
+44|Community|2009
+45|The Good Fight|2017
+46|Homeland|2011
+47|Grey's Anatomy|2005
+48|Inside No. 9|2014
+49|The Bureau|2015
+50|Halt and Catch Fire|2014
+51|Small Axe|2020
+52|This Is England '86|2010
+53|Call My Agent!|2015
+54|Happy Valley|2014
+55|The Shield|2002
+56|The Big Bang Theory|2007
+57|The Young Pope|2016
+58|Dark|2017
+59|The Underground Railroad|2021
+60|House of Cards|2013
+61|Avatar: The Last Airbender|2005
+62|The Good Place|2016
+63|Pose|2018
+64|Detectorists|2014
+65|Orange Is the New Black|2013
+66|Mare of Easttown|2021
+67|RuPaul's Drag Race|2009
+68|Stranger Things|2016
+69|24|2001
+70|Battlestar Galactica|2004
+71|Enlightened|2011
+72|Gilmore Girls|2000
+73|Planet Earth|2006
+74|Utopia|2013
+75|Babylon Berlin|2017
+76|Rick and Morty|2013
+77|American Crime Story|2016
+78|The Killing|2007
+79|Mindhunter|2017
+80|House|2004
+81|O.J.: Made in America|2016
+82|Big Little Lies|2017
+83|Insecure|2016
+84|Normal People|2020
+85|Narcos|2015
+86|How I Met Your Mother|2005
+87|The Comeback|2005
+88|The OA|2016
+89|Dexter|2006
+90|It's Always Sunny in Philadelphia|2005
+91|Westworld|2016
+92|Show Me a Hero|2015
+93|Treme|2010
+94|Louie|2010
+95|Luther|2010
+96|Catastrophe|2015
+97|Hannibal|2013
+98|Crazy Ex-Girlfriend|2015
+99|Steven Universe|2013
+100|The Queen's Gambit|2020`;
+
+const RS100 = `1|The Sopranos|1999
+2|The Simpsons|1989
+3|Breaking Bad|2008
+4|The Wire|2002
+5|Fleabag|2016
+6|Seinfeld|1989
+7|Mad Men|2007
+8|Cheers|1982
+9|Atlanta|2016
+10|The Mary Tyler Moore Show|1970
+11|Succession|2018
+12|The Twilight Zone|1959
+13|Veep|2012
+14|The Americans|2013
+15|The Larry Sanders Show|1992
+16|Twin Peaks|1990
+17|The Leftovers|2014
+18|Saturday Night Live|1975
+19|I May Destroy You|2020
+20|30 Rock|2006
+21|All in the Family|1971
+22|Star Trek|1966
+23|Watchmen|2019
+24|Freaks and Geeks|1999
+25|M*A*S*H|1972
+26|Sesame Street|1969
+27|Deadwood|2004
+28|Friday Night Lights|2006
+29|Roots|1977
+30|Parks and Recreation|2009
+31|Game of Thrones|2011
+32|Better Call Saul|2015
+33|Monty Python's Flying Circus|1969
+34|The Office|2005
+35|Lost|2004
+36|I Love Lucy|1951
+37|Arrested Development|2003
+38|Hill Street Blues|1981
+39|Curb Your Enthusiasm|2000
+40|The Good Place|2016
+41|BoJack Horseman|2014
+42|Battlestar Galactica|2004
+43|Insecure|2016
+44|Late Night with David Letterman|1982
+45|Columbo|1971
+46|The West Wing|1999
+47|My So-Called Life|1994
+48|The Shield|2002
+49|Friends|1994
+50|Jeopardy!|1984
+51|The X-Files|1993
+52|Barry|2018
+53|The Office|2001
+54|ER|1994
+55|Halt and Catch Fire|2014
+56|Community|2009
+57|Russian Doll|2019
+58|Six Feet Under|2001
+59|Key & Peele|2012
+60|Taxi|1978
+61|The Underground Railroad|2021
+62|The Dick Van Dyke Show|1961
+63|South Park|1997
+64|The Golden Girls|1985
+65|Girls|2012
+66|The Daily Show|1996
+67|NYPD Blue|1993
+68|Fawlty Towers|1975
+69|Chappelle's Show|2003
+70|SCTV|1976
+71|Better Things|2016
+72|Good Times|1974
+73|Buffy the Vampire Slayer|1997
+74|The Honeymooners|1955
+75|Frasier|1993
+76|Justified|2010
+77|The Jeffersons|1975
+78|Sex and the City|1998
+79|Mr. Show with Bob and David|1995
+80|Band of Brothers|2001
+81|It's Always Sunny in Philadelphia|2005
+82|Party Down|2009
+83|I'm Alan Partridge|1997
+84|Fargo|2014
+85|Orange Is the New Black|2013
+86|The Bob Newhart Show|1972
+87|The Kids in the Hall|1988
+88|The Crown|2016
+89|The Carol Burnett Show|1967
+90|The Wonder Years|1988
+91|The Tonight Show Starring Johnny Carson|1962
+92|The Muppet Show|1976
+93|The Rockford Files|1974
+94|NewsRadio|1995
+95|Squid Game|2021
+96|Rick and Morty|2013
+97|The Odd Couple|1970
+98|The Good Fight|2017
+99|Oz|1997
+100|What We Do in the Shadows|2019`;
+
+const WGA101 = `1|The Sopranos|1999
+2|Seinfeld|1989
+3|The Twilight Zone|1959
+4|All in the Family|1971
+5|M*A*S*H|1972
+6|The Mary Tyler Moore Show|1970
+7|Mad Men|2007
+8|Cheers|1982
+9|The Wire|2002
+10|The West Wing|1999
+11|The Simpsons|1989
+12|I Love Lucy|1951
+13|Breaking Bad|2008
+14|The Dick Van Dyke Show|1961
+15|Hill Street Blues|1981
+16|Arrested Development|2003
+17|The Daily Show|1996
+18|Six Feet Under|2001
+19|Taxi|1978
+20|The Larry Sanders Show|1992
+21|30 Rock|2006
+22|Friday Night Lights|2006
+23|Frasier|1993
+24|Friends|1994
+25|Saturday Night Live|1975
+26|The X-Files|1993
+27|Lost|2004
+28|ER|1994
+29|The Cosby Show|1984
+30|Curb Your Enthusiasm|2000
+31|The Honeymooners|1955
+32|Deadwood|2004
+33|Star Trek|1966
+34|Modern Family|2009
+35|Twin Peaks|1990
+36|NYPD Blue|1993
+37|The Carol Burnett Show|1967
+38|Battlestar Galactica|2004
+39|Sex and the City|1998
+40|Game of Thrones|2011
+41|The Bob Newhart Show|1972
+41|Your Show of Shows|1950
+43|Downton Abbey|2010
+43|thirtysomething|1987
+43|Law & Order|1990
+46|Homicide: Life on the Street|1993
+46|St. Elsewhere|1982
+48|Homeland|2011
+49|Buffy the Vampire Slayer|1997
+50|The Colbert Report|2005
+50|The Office|2001
+50|The Good Wife|2009
+53|Northern Exposure|1990
+54|The Wonder Years|1988
+55|L.A. Law|1986
+56|Sesame Street|1969
+57|Columbo|1971
+58|Fawlty Towers|1975
+58|The Rockford Files|1974
+60|Moonlighting|1985
+60|Freaks and Geeks|1999
+62|Roots|1977
+63|South Park|1997
+63|Everybody Loves Raymond|1996
+65|Playhouse 90|1956
+66|Dexter|2006
+66|The Office|2005
+68|My So-Called Life|1994
+69|The Golden Girls|1985
+70|The Andy Griffith Show|1960
+71|24|2001
+71|The Shield|2002
+71|Roseanne|1988
+74|Murphy Brown|1988
+74|House|2004
+76|I, Claudius|1976
+76|Barney Miller|1975
+78|The Odd Couple|1970
+79|Star Trek: The Next Generation|1987
+79|Alfred Hitchcock Presents|1955
+79|Upstairs, Downstairs|1971
+79|Monty Python's Flying Circus|1969
+83|Get Smart|1965
+84|The Defenders|1961
+84|Gunsmoke|1955
+86|Justified|2010
+86|The Phil Silvers Show|1955
+88|Band of Brothers|2001
+89|Rowan & Martin's Laugh-In|1968
+90|The Prisoner|1967
+91|The Muppet Show|1976
+91|Absolutely Fabulous|1992
+93|Boardwalk Empire|2010
+94|Will & Grace|1998
+95|Family Ties|1982
+96|Lonesome Dove|1989
+96|Soap|1977
+98|The Fugitive|1963
+98|Late Night with David Letterman|1982
+98|Louie|2010
+101|Oz|1997`;
+
 const lignes = (txt, classe) => txt.split('\n').map(l => l.split('|')).map(p => classe ? [p[0] ? +p[0] : null, p[1], +p[2]] : [null, p[0], +p[1]]);
 
 // TSPDT : tableaux HTML publiés sur theyshootpictures.com (Pos | rang précédent | Titre | Réalisateur | Année | …)
@@ -295,12 +601,13 @@ async function tmdb(path, params) {
   }
   throw new Error('TMDB 429');
 }
-const anDe = m => +(m.release_date || '0').slice(0, 4);
-async function trouver(titre, an) {
+const anDe = m => +(m.release_date || m.first_air_date || '0').slice(0, 4);
+async function trouver(titre, an, tv) {
   const q = remettre(titre).replace(/\s*\[\d{4}\]\s*$/, '');
   const essais = [{ query: q, year: an }, { query: q, year: an - 1 }, { query: q, year: an + 1 }, { query: q }];
   for (const p of essais) {
-    const r = await tmdb('/search/movie', { ...p, include_adult: 'false' });
+    const q2 = tv ? { query: p.query, ...(p.year ? { first_air_date_year: p.year } : {}) } : p;
+    const r = await tmdb(tv ? '/search/tv' : '/search/movie', { ...q2, include_adult: 'false' });
     const ok = (r.results || []).filter(m => !an || Math.abs(anDe(m) - an) <= 1).sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0));
     if (ok.length) return ok[0].id;
   }
@@ -309,7 +616,7 @@ async function trouver(titre, an) {
 
 const avant = fs.existsSync(SORTIE) ? JSON.parse(fs.readFileSync(SORTIE, 'utf8')) : {};
 const cache = fs.existsSync(CACHE) ? JSON.parse(fs.readFileSync(CACHE, 'utf8')) : {};
-const cle = (t, a) => t.toLowerCase() + '|' + a;
+const cle = (t, a, tv) => (tv ? 'tv:' : '') + t.toLowerCase() + '|' + a;
 
 // TSPDT : export CSV du tableau (Pos, 2025, Title, Director, Year, Country, Mins) déposé dans scripts/, sinon le site
 function csvTspdt(fichier) {
@@ -336,7 +643,10 @@ const SOURCES = [
   { id: 'scorsese39', desc: "Après l'avoir rencontré, Martin Scorsese a fait envoyer à un jeune cinéaste, Colin Levy, une liste de 39 films étrangers à voir absolument, du cinéma muet allemand à Herzog en passant par le néoréalisme italien et la Nouvelle Vague.", nom: 'Scorsese : 39 films étrangers essentiels', court: 'Scorsese', type: 'cineaste', films: lignes(SCORSESE39) },
   { id: 'scorsese85', desc: "Une liste plus large de films que Martin Scorsese conseille à tout apprenti cinéaste, surtout du cinéma américain classique : films noirs, westerns, comédies musicales.", nom: 'Scorsese : 85 films pour les jeunes cinéastes', court: 'Scorsese', type: 'cineaste', films: lignes(SCORSESE85) },
   { id: 'tarantino', desc: "Les 12 films que Quentin Tarantino a choisis pour le sondage des cinéastes de Sight and Sound en 2012 : du western spaghetti au film de série B des années 70.", nom: 'Tarantino : ses 12 films de chevet (Sight and Sound)', court: 'Tarantino', type: 'cineaste', films: lignes(TARANTINO) },
-  { id: 'tarantino21', desc: "Le top 10 des films du XXIe siècle selon Quentin Tarantino, avec La Chute du faucon noir en numéro 1.", nom: 'Tarantino : son top 10 du XXIe siècle', court: 'Tarantino', type: 'cineaste', films: lignes(TARANTINO21, true) }
+  { id: 'tarantino21', desc: "Le top 10 des films du XXIe siècle selon Quentin Tarantino, avec La Chute du faucon noir en numéro 1.", nom: 'Tarantino : son top 10 du XXIe siècle', court: 'Tarantino', type: 'cineaste', films: lignes(TARANTINO21, true) },
+  { id: 'bbc21', tv: true, classe: true, type: 'classement', nom: 'BBC Culture : les 100 meilleures séries du XXIe siècle', court: 'BBC', films: lignes(BBC21, true), desc: "Sondage réalisé en 2021 par BBC Culture auprès de 206 spécialistes de la télévision (critiques, journalistes, universitaires, professionnels) de 43 pays. Seules les séries lancées depuis 2000 comptaient. The Wire arrive en tête, devant Mad Men et Breaking Bad." },
+  { id: 'rs100', tv: true, classe: true, type: 'classement', nom: 'Rolling Stone : les 100 meilleures séries de tous les temps', court: 'Rolling Stone', films: lignes(RS100, true), desc: "Le magazine américain a fait voter en 2022 des acteurs, créateurs, scénaristes et critiques, toutes époques confondues, des débuts de la télévision au streaming. Les Soprano sont premiers, devant Les Simpson et Breaking Bad." },
+  { id: 'wga101', tv: true, classe: true, type: 'classement', nom: 'Les 101 séries les mieux écrites (Writers Guild of America)', court: 'WGA', films: lignes(WGA101, true), desc: "Le syndicat des scénaristes américains a fait voter ses membres en 2013 sur la qualité d'écriture, séries anglophones de toutes époques. Les Soprano sont premiers, devant Seinfeld et La Quatrième Dimension." }
 ];
 
 const listes = [], echecs = [];
@@ -344,12 +654,12 @@ for (const s of SOURCES) {
   if (!s.films.length) { const g = garder(s.id); if (g) { listes.push(g); console.log(s.id, ': source indisponible, liste précédente gardée'); } continue; }
   const films = [];
   for (const [r, t, a] of s.films) {
-    const k = cle(t, a);
+    const k = cle(t, a, s.tv);
     let id = cache[k];
-    if (id === undefined) { try { id = await trouver(t, a); } catch (e) { console.log(t, e.message); id = undefined; } if (id !== undefined) cache[k] = id; }
+    if (id === undefined) { try { id = await trouver(t, a, s.tv); } catch (e) { console.log(t, e.message); id = undefined; } if (id !== undefined) cache[k] = id; }
     if (id) films.push([id, r || 0, a]); else echecs.push(s.id + ' : ' + t + ' (' + a + ')');
   }
-  listes.push({ id: s.id, nom: s.nom, court: s.court, desc: s.desc, type: s.type, classe: !!s.classe, films });
+  listes.push({ id: s.id, nom: s.nom, court: s.court, desc: s.desc, type: s.type, classe: !!s.classe, ...(s.tv ? { tv: true } : {}), films });
   console.log(s.id, films.length + '/' + s.films.length);
 }
 fs.writeFileSync(SORTIE, JSON.stringify({ maj: new Date().toISOString().slice(0, 10), listes, echecs }));
