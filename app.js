@@ -3476,7 +3476,8 @@ if (PARAMS.get('tv')) {
 })();
 function masquerSwipe(t) {
   if (t.dataset.sw === 'bouge') { const c = 'sf_bouge_' + S.me.id, l = JSON.parse(store.get(c) || '[]'); l.push(t.dataset.k); store.set(c, JSON.stringify(l.slice(-300)));
-    setTimeout(() => { const z = $('#bouge'); if (z && !z.querySelector('.swipe')) z.remove(); }, 650); }
+    document.querySelectorAll('#bouge [data-k]').forEach(x => { if (x.dataset.k === t.dataset.k) x.remove(); });
+    setTimeout(() => { const z = $('#bouge'); if (z && !z.querySelector('[data-k]')) z.remove(); }, 650); }
 }
 // Chargements : une petite animation tirée au hasard parmi quatre (spirale, bobine, pop-corn, compte à rebours)
 const ANIMS_CHARGEMENT = [
@@ -3874,7 +3875,7 @@ async function renderAccueil() {
     const hS = idsS.length ? await DB.sel('historique_series', 'tmdb_id=in.(' + idsS.join(',') + ')&date=gte.' + depuis + '&order=date.desc&limit=30').catch(() => []) : [];
     const pourMoi = h => { const st = stS[h.tmdb_id]; return h.genre === 'episode' ? st === 'en_cours' : h.genre === 'dispo' ? st === 'envie' : ['en_cours', 'vu'].includes(st); };
     const histoV = histo0.map(h => ({ ...h, k: String(h.id) })).concat(hS.filter(pourMoi).map(h => ({ ...h, k: 's' + h.id, tv: true })))
-      .filter(h => !masques.has(h.k)).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 12);
+      .filter(h => !masques.has(h.k)).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 40);
     if (S.tab !== 'accueil') return;
     // Mes séries : celles qu'on regarde ensemble, mes séries en cours, et les « à jour » qui ont une nouvelle saison.
     // Ordre : commencées ces 7 derniers jours (la plus récente en tête), puis nouvel épisode (10 jours), puis les autres par dernière activité.
@@ -3887,6 +3888,12 @@ async function renderAccueil() {
     const recent = x => x.debut && new Date(x.debut) > Date.now() - 7 * 864e5 ? String(x.debut) : '';
     const cleS = x => recent(x) ? '3' + recent(x) : nouvEp(x.s) || (x.r && (etiquetteEp(x.s, x.r) || {}).neuf) ? '2' + (nouvEp(x.s) || auj) : '1' + String(x.act || x.debut || '');
     itemsS.sort((a, b) => cleS(b).localeCompare(cleS(a)));
+    const ligneBouge = h => { const f = (h.tv ? S.series : S.films)[h.tmdb_id] || {};
+      return '<button class="hist swipe" data-act="' + (h.tv ? 'serie' : 'film') + '" data-id="' + h.tmdb_id + '" data-sw="bouge" data-k="' + esc(h.k) + '">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b>' + (h.tv ? ' <span class="small muted">série</span>' : '') + '<br><span class="small">' + esc(h.resume) +
+        '</span><br><span class="small muted">' + esc(new Date(h.date).toLocaleDateString('fr-FR')) + '</span></span></button>'; };
+    const carteBouge = h => { const f = (h.tv ? S.series : S.films)[h.tmdb_id] || {};
+      return '<button class="car-t" data-act="' + (h.tv ? 'serie' : 'film') + '" data-id="' + h.tmdb_id + '" data-k="' + esc(h.k) + '">' + poster(f.affiche, 'w185') + '<span class="t">' + esc(f.titre) + '</span><span class="m">' + esc(h.resume) + ' · ' + esc(new Date(h.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })) + '</span></button>'; };
+    S.bougeTout = '<h2>Ça a bougé dans ma liste</h2><div class="stack" id="bouge-tout">' + histoV.map(ligneBouge).join('') + '</div>';
     const carteS = x => x.g ? '<div class="poster">' + carteGroupe(x.g) + qaBloc('serie', x.id) + '</div>'
       : tuile({ id: x.id, media_type: 'tv', title: x.s.titre, poster_path: x.s.affiche, ep: etiquetteEp(x.s, x.r) || (recent(x) ? { txt: 'Commencée' } : null), nodate: true });
     // … et, dans mes envies dispo, les films devenus disponibles ces 7 derniers jours avant le tirage du jour
@@ -3899,11 +3906,9 @@ async function renderAccueil() {
         '<button class="organise" data-act="nouvelle-soiree"><i class="o1"></i><i class="o2">' + ico('popcorn') + '</i><i class="o3">' + ico('ajout') + '</i><b>Organise la prochaine soirée</b><i class="strip"></i></button>') +
 
       (itemsS.length ? '<div class="sec"><h3>Mes séries</h3><div class="rangee">' + itemsS.map(carteS).join('') + '</div></div>' : '') +
-      '<div class="sec" id="series-dec" hidden><h3>Séries à découvrir</h3><div class="rangee"></div></div>' +
-      (histoV.length ? '<div class="sec" id="bouge"><h3>Ça a bougé dans ma liste</h3><div class="stack">' + histoV.map(h => { const f = (h.tv ? S.series : S.films)[h.tmdb_id] || {};
-        return '<button class="hist swipe" data-act="' + (h.tv ? 'serie' : 'film') + '" data-id="' + h.tmdb_id + '" data-sw="bouge" data-k="' + esc(h.k) + '">' + poster(f.affiche, 'w92') + '<span><b>' + esc(f.titre) + '</b>' + (h.tv ? ' <span class="small muted">série</span>' : '') + '<br><span class="small">' + esc(h.resume) +
-          '</span><br><span class="small muted">' + esc(new Date(h.date).toLocaleDateString('fr-FR')) + '</span></span></button>'; }).join('') + '</div></div>' : '') +
       '<div class="sec" id="ce-soir"' + (dispoListe.length ? '' : ' hidden') + '><h3>Mes envies dispo ce soir</h3><div class="rangee">' + dispoListe.map(r => { const f = S.films[r.tmdb_id], p = statut(f).provs[0]; return tuile({ id: f.tmdb_id, title: f.titre, poster_path: f.affiche, badge: ' ', coin: p ? logo(p) : '', ep: r.vu && r.revoir ? { txt: 'À revoir' } : null }); }).join('') + '</div></div>' +
+      '<div class="sec" id="series-dec" hidden><h3>Séries à découvrir</h3><div class="rangee"></div></div>' +
+      (histoV.length ? '<div class="sec" id="bouge"><h3>Ça a bougé dans ma liste</h3><div class="rangee car">' + histoV.slice(0, 6).map(carteBouge).join('') + (histoV.length > 6 ? '<button class="car-t car-tout" data-act="tout-bouge"><span>Voir plus<br><b>' + histoV.length + '</b></span></button>' : '') + '</div></div>' : '') +
       '<div id="dispo-fam"></div>';
     dispoFamille(dispoListe.length);
     seriesADecouvrir(new Set(mesS.map(r => r.tmdb_id).concat(mesGroupes.map(g => g.tmdb_id)))).catch(() => {});
@@ -4814,6 +4819,7 @@ const ACT = {
   masquer: el => masquer(el.dataset.mask),
   'histo-famille': () => { S.histoFamille = !S.histoFamille; if (S.modalOpen) { S.rouvrir = 'histo'; closeModal(); } renderSoirees(); },
   annee: el => modalAnnee(el.dataset.y),
+  'tout-bouge': () => { if (S.bougeTout) openModal(S.bougeTout); },
   'tout-idees': () => { if (S.listes) openModal(S.listes.idees); },
   'tout-histo': () => { if (S.listes) openModal(S.listes.histo); },
   'annuler-soiree': () => majEtat('id=eq.' + S.soireeId, { etat: 'annulee' }),
