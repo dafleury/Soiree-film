@@ -1431,7 +1431,7 @@ async function modalNouvelleSoiree(filmInitial) {
     (S.selections.length ? '<select id="ns-sel" style="margin-top:8px"><option value="">Films à piocher : tous</option>' + S.selections.map(s => '<option value="' + s.id + '">Sélection : ' + esc(s.nom) + '</option>').join('') + '</select>' : '') +
     '<div class="bareme-ch" id="bareme-zone"><span class="small">Vote</span><label><input type="radio" name="bareme" value="2" checked> 2 · 1</label><label><input type="radio" name="bareme" value="3"> 3 · 2 · 1</label></div>' +
     '<label class="incog" id="secret-zone"><input type="checkbox" id="ns-secret"><b>Soirée incognito</b><span>On découvre les films au moment du vote</span></label>' +
-    '<div id="vote-zone" hidden><input type="radio" name="mode" value="telephones" checked><input type="radio" name="revel" value="organisateur" checked></div></details>' +
+    '<div class="bareme-ch" id="vote-zone"><span class="small">On vote</span><label><input type="radio" name="mode" value="telephones" checked> Chacun sur son téléphone</label><label><input type="radio" name="mode" value="appareil"> Sur ce téléphone</label><input type="radio" name="revel" value="organisateur" checked hidden></div></details>' +
     '<p class="small" id="film-initial" style="margin-top:12px"></p>' +
     '<button class="btn red block" data-act="creer-soiree" style="margin-top:14px;min-height:54px">C\'est parti</button>');
   $('#dq').addEventListener('input', e => { clearTimeout(S.timers.dq); const v = e.target.value; S.timers.dq = setTimeout(() => rechercheMini(v, '#dres', 'dict-choisir'), 400); });
@@ -1471,7 +1471,7 @@ function majProposeur() {
   $('#dict-zone').hidden = f !== 'dictature';
   if ($('#secret-zone')) $('#secret-zone').hidden = !['un_chacun', 'trois_films'].includes(f);
   if ($('#bareme-zone')) $('#bareme-zone').hidden = !['un_chacun', 'trois_films'].includes(f);
-  $('#vote-zone').hidden = true;
+  $('#vote-zone').hidden = !['un_chacun', 'trois_films'].includes(f);
   const sel = $('#proposeur'), cur = sel.value;
   sel.innerHTML = participantsChoisis().map(p => '<option value="' + esc(p.key) + '">' + esc(p.nom) + ' choisit les films</option>').join('');
   if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
@@ -1884,6 +1884,7 @@ function texteInvitation(s, filmImpose) {
 function lienInvitation(s) { return 'https://wa.me/?text=' + enc(texteInvitation(s)); }
 // Juste après la création : proposer de prévenir sur WhatsApp (le groupe, ou chacun si son numéro est associé sur ce téléphone)
 function apresCreation(s, ids, filmImpose) {
+  if (s.mode_vote === 'appareil') { S.apresFermeture = () => openSoiree(s.id); return closeModal(); } // tout se passe sur ce téléphone : pas d'invitation à envoyer
   const txt = enc(texteInvitation(s, filmImpose)), C = waContacts();
   const perso = ids.filter(id => id !== S.me.id && C[id] && !profil(id).invite);
   S.apresFermeture = () => openSoiree(s.id);
