@@ -190,5 +190,60 @@ async function quotidien() {
   console.log(films.length + ' films vérifiés, ' + groupes.length + ' groupes de séries, ' + aEnvoyer.length + ' alertes');
 }
 
+/* --- Prix de location / achat (JustWatch : TMDB ne donne pas les prix) --- */
+const JW_Q = `query P($f: TitleFilter!, $country: Country!, $language: Language!, $first: Int!) {
+  popularTitles(country: $country, filter: $f, first: $first) { edges { node { objectType
+    content(country: $country, language: $language) { title originalReleaseYear externalIds { tmdbId } }
+    offers(country: $country, platform: WEB) { monetizationType retailPriceValue standardWebURL package { clearName } } } } } }`;
+const normP = n => String(n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+async function prixJustWatch(f) {
+  const essais = [...new Set([f.titre, f.titre_original].filter(Boolean))];
+  for (const q of essais) {
+    const r = await fetch('https://apis.justwatch.com/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: JW_Q, variables: { f: { searchQuery: q, objectTypes: ['MOVIE'] }, country: 'FR', language: 'fr', first: 6 } }) });
+    const j = await r.json();
+    if (j.errors) throw new Error('JustWatch : ' + j.errors.map(e => e.message).join(' / ').slice(0, 300));
+    const n = ((j.data || {}).popularTitles || { edges: [] }).edges.map(e => e.node).find(n => String(((n.content || {}).externalIds || {}).tmdbId) === String(f.tmdb_id));
+    if (!n) continue;
+    const o = {};
+    (n.offers || []).forEach(x => {
+      const k = x.monetizationType === 'RENT' ? 'rent' : x.monetizationType === 'BUY' ? 'buy' : null;
+      if (!k || !(x.retailPriceValue > 0) || !x.package) return;
+      const c = normP(x.package.clearName), e = o[c] = o[c] || { n: x.package.clearName };
+      if (!e[k] || x.retailPriceValue < e[k]) { e[k] = x.retailPriceValue; if (k === 'rent' || !e.url) e.url = x.standardWebURL; }
+    });
+    return o;
+  }
+  return null;
+}
+async function prix() {
+  const abos = ((await sel('reglages', 'cle=eq.abonnements&select=valeur'))[0] || {}).valeur || [];
+  const envies = await sel('liste', 'vu=eq.false&select=tmdb_id');
+  const soirees = await sel('soirees', 'etat=in.(propositions,vote)&select=id');
+  const props = soirees.length ? await sel('propositions', 'soiree_id=in.(' + soirees.map(s => s.id).join(',') + ')&select=tmdb_id') : [];
+  const ids = [...new Set(envies.concat(props).map(r => r.tmdb_id).filter(Boolean))];
+  if (!ids.length) return;
+  let deja = [];
+  try { deja = await sel('prix', 'select=tmdb_id,maj'); } catch (e) { console.log('Table prix absente (migration 015) : ' + e.message); return; }
+  const frais = new Set(deja.filter(d => Date.now() - Date.parse(d.maj) < 3 * 864e5).map(d => d.tmdb_id));
+  const films = [];
+  for (let i = 0; i < ids.length; i += 150) films.push(...await sel('films', 'tmdb_id=in.(' + ids.slice(i, i + 150).join(',') + ')&select=tmdb_id,titre,titre_original,offres'));
+  const aFaire = films.filter(f => !frais.has(f.tmdb_id) && f.offres && ((f.offres.rent || []).length || (f.offres.buy || []).length)
+    && !(f.offres.flatrate || []).some(p => abos.includes(p.id))).slice(0, 120);
+  let ok = 0, rien = 0;
+  for (const f of aFaire) {
+    try {
+      const o = await prixJustWatch(f);
+      if (!o) { rien++; continue; }
+      await db('POST', 'prix?on_conflict=tmdb_id', [{ tmdb_id: f.tmdb_id, offres: o, maj: new Date().toISOString() }], 'return=minimal,resolution=merge-duplicates');
+      ok++;
+      if (ok <= 3) console.log('Prix ' + f.titre + ' : ' + Object.values(o).map(e => e.n + (e.rent ? ' loc ' + e.rent : '') + (e.buy ? ' achat ' + e.buy : '')).join(', '));
+    } catch (e) { console.log(f.titre + ' → ' + e.message); if (/JustWatch/.test(e.message) && ok === 0) break; }
+    await new Promise(r => setTimeout(r, 400));
+  }
+  console.log('Prix : ' + ok + ' films mis à jour, ' + rien + ' introuvables sur JustWatch, ' + aFaire.length + ' à faire');
+}
+
 if (MODE === 'quotidien') await quotidien();
-await envoyer();
+if (MODE === 'quotidien' || MODE === 'prix') try { await prix(); } catch (e) { console.log('Prix : ' + e.message); }
+if (MODE !== 'prix') await envoyer();

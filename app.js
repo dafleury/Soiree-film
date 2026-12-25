@@ -154,15 +154,33 @@ const duree = m => m ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '
 
 // offres payantes que ce profil accepte (Réglages) : location oui, achat non par défaut
 const payants = () => { const p = Object.assign({ location: true, achat: false }, (S.me && S.me.prefs) || {}); return p; };
+// plateformes de location / achat choisies dans Réglages (aucune cochée = toutes)
+const locPlats = () => ((S.me && S.me.prefs) || {}).loc_plats || [];
+const okLoc = p => !locPlats().length || locPlats().includes(p.id);
+// prix par plateforme (table prix, remplie chaque nuit par le robot depuis JustWatch : TMDB ne donne pas les prix)
+const normP = n => String(n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+function prixOffre(f, p) {
+  const o = (S.prix || {})[f && f.tmdb_id]; if (!o) return null;
+  const k = normP(p.n);
+  return o[k] || Object.entries(o).find(([c]) => c.length > 3 && (c.includes(k) || k.includes(c)))?.[1] || null;
+}
+const prixDe = (f, p, k) => (prixOffre(f, p) || {})[k] || null;
+const euros = v => v.toFixed(2).replace('.', ',') + ' €';
+// mes plateformes préférées d'abord, puis la moins chère
+const parPrix = (f, l, k) => l.map(p => ({ p, v: prixDe(f, p, k), m: okLoc(p) ? 0 : 1 })).sort((a, b) => (a.m - b.m) || ((a.v || 999) - (b.v || 999))).map(x => x.p);
 function statut(f) {
   const o = (f && f.offres) || {};
   const inAbo = (o.flatrate || []).filter(p => S.abos.includes(p.id));
   if (inAbo.length) return { code: 'abo', label: 'Sur nos abonnements', provs: inAbo, rang: 0 };
   const free = dedupe([...(o.free || []), ...(o.ads || [])]);
   if (free.length) return { code: 'gratuit', label: 'Gratuit', provs: free, rang: 1 };
-  if ((o.flatrate || []).length) return { code: 'autre', label: 'Autre plateforme', provs: o.flatrate, rang: 2 };
-  const pay = dedupe([...(payants().location ? o.rent || [] : []), ...(payants().achat ? o.buy || [] : [])]);
-  if (pay.length) return { code: 'payant', label: 'Location / achat', provs: pay, rang: 3 };
+  // pas sur nos abonnements : le plus utile est où le louer (le moins cher d'abord), avant un abonnement qu'on n'a pas
+  const loc = payants().location ? parPrix(f, o.rent || [], 'rent') : [], ach = payants().achat ? parPrix(f, o.buy || [], 'buy') : [];
+  if (loc.length || ach.length) {
+    const k = loc.length ? 'rent' : 'buy', l = loc.length ? loc : ach, min = prixDe(f, l[0], k);
+    return { code: 'payant', label: (k === 'rent' ? 'À louer' : 'À acheter') + (min ? ' dès ' + euros(min) : ''), provs: dedupe(loc.concat(ach)), rang: 2 };
+  }
+  if ((o.flatrate || []).length) return { code: 'autre', label: 'Autre plateforme', provs: o.flatrate, rang: 3 };
   const s = dateLocale(f && f.sortie), now = new Date();
   if (s && s > now) return { code: 'salle', label: 'Sortie le ' + fmtDate(f.sortie), provs: [], rang: 4 };
   if (s && now - s < 150 * 864e5) return { code: 'salle', label: 'Au cinéma', provs: [], rang: 4 };
@@ -296,6 +314,7 @@ async function loadProviders() {
 async function loadBase() {
   S.profils = await DB.sel('profils', 'order=cree_le' + TF);
   const r = await DB.sel('reglages', 'cle=eq.abonnements');
+  S.prix = {}; DB.sel('prix', 'select=tmdb_id,offres').then(l => l.forEach(x => { S.prix[x.tmdb_id] = x.offres; })).catch(() => {});
   if (r.length) S.abos = r[0].valeur || [];
   else {
     await loadProviders();
@@ -913,19 +932,25 @@ async function suivre() {
 /* ---------- Fiche film ---------- */
 function offresHtml(f, compact) {
   const o = f.offres || {};
-  let html = '';
-  CATS.forEach(([k, lab]) => {
-    const ps = o[k] || [];
-    if (!ps.length) return;
-    if ((k === 'rent' && !payants().location) || (k === 'buy' && !payants().achat)) return;
-    if (compact && !['flatrate', 'free', 'ads'].includes(k)) return;
-    html += ps.filter(p => !compact || k !== 'flatrate' || S.abos.includes(p.id)).map(p => {
-      const nous = k === 'flatrate' && S.abos.includes(p.id);
-      const ouvrir = nous || k === 'free' || k === 'ads';
-      return '<div class="offre">' + logo(p) + '<span class="n">' + esc(p.n) + '<br><span class="small muted">' + lab + (nous ? ' · on est abonnés' : '') + '</span></span>' +
-        '<a class="btn ' + (ouvrir ? 'red' : 'ghost') + '" href="' + esc(lienPlateforme(p, f)) + '" target="_blank" rel="noopener">Ouvrir</a></div>';
-    }).join('');
-  });
+  const ligne = (p, lab, k, rouge) => {
+    const e = k ? prixOffre(f, p) : null, v = e && e[k];
+    return '<div class="offre">' + logo(p) + '<span class="n">' + esc(p.n) + '<br><span class="small muted">' + lab + '</span></span>' + (v ? '<b class="prix">' + euros(v) + '</b>' : '') +
+      '<a class="btn ' + (rouge ? 'red' : 'ghost') + '" href="' + esc((e && e.url) || lienPlateforme(p, f)) + '" target="_blank" rel="noopener">Ouvrir</a></div>';
+  };
+  const nous = (o.flatrate || []).filter(p => S.abos.includes(p.id));
+  let html = nous.map(p => ligne(p, 'abonnement · on est abonnés', null, true)).join('') +
+    (o.free || []).map(p => ligne(p, 'gratuit', null, true)).join('') + (o.ads || []).filter(p => !(o.free || []).some(x => x.id === p.id)).map(p => ligne(p, 'gratuit avec pub', null, true)).join('');
+  const loc = payants().location ? parPrix(f, o.rent || [], 'rent') : [], ach = payants().achat ? parPrix(f, o.buy || [], 'buy') : [];
+  // dans une soirée : la location seulement si le film n'est ni sur nos abonnements ni gratuit
+  // mes plateformes de location d'abord (ou toutes si aucune ne propose le film) ; les autres dans « Autres offres »
+  const garde = l => { const m = l.filter(okLoc); return m.length ? m : l; };
+  const locV = garde(loc), achV = garde(ach);
+  if (!compact || !html) html += locV.slice(0, compact ? 3 : 99).map(p => ligne(p, 'location', 'rent')).join('') + achV.slice(0, compact ? 2 : 99).map(p => ligne(p, 'achat', 'buy')).join('');
+  if (!compact) {
+    const autres = (o.flatrate || []).filter(p => !S.abos.includes(p.id)).map(p => ligne(p, 'abonnement')).join('') +
+      loc.filter(p => !locV.includes(p)).map(p => ligne(p, 'location', 'rent')).join('') + ach.filter(p => !achV.includes(p)).map(p => ligne(p, 'achat', 'buy')).join('');
+    if (autres) html += html ? '<details class="autres-offres"><summary class="small">Autres offres</summary>' + autres + '</details>' : autres;
+  }
   return html || '<p class="muted">Aucune offre en streaming en France pour l\'instant.</p>';
 }
 // Récompenses et notes de la critique, lues dans Wikidata (prix reçus P166, nominations P1411, scores P444)
@@ -3613,6 +3638,7 @@ async function renderReglages() {
     '<div class="sec"><h3>Offres payantes à afficher</h3><div class="stack">' +
     [['location', 'Location'], ['achat', 'Achat']].map(([k, l]) => '<label class="opt"><input type="checkbox" data-act="pref" value="' + k + '"' + (payants()[k] ? ' checked' : '') + '>' + l + '</label>').join('') +
     '</div><p class="small muted">Ce qui n\'est pas coché n\'apparaît ni sur les fiches ni dans « Toute la VOD ».</p></div>' +
+    '<div class="sec"><h3>Où louer ou acheter</h3><p class="small muted">Ces plateformes passent en premier, la moins chère en tête. Aucune cochée : toutes.</p><div id="loc-plats" class="stack"><div class="loader">…</div></div></div>' +
     '<div class="sec"><h3>Mes données</h3><p class="small muted">Toute la famille : films, séries, soirées, propositions et notes, en fichiers CSV pour Excel (dans un .zip).</p><button class="btn ghost block" data-act="exporter">Exporter les données</button></div>' +
     '<div class="sec"><h3>Profils</h3><div class="stack">' + ps.map(p => '<div class="offre">' + av(p) + '<span class="n">' + esc(p.nom) + (p.id === S.me.id ? ' <span class="small muted">(toi)</span>' : waContacts()[p.id] ? ' <span class="small muted">· WhatsApp ✓</span>' : '') + '</span>' +
       '<button class="btn ghost" data-act="editer-profil" data-id="' + p.id + '">Modifier</button></div>').join('') + '</div>' +
@@ -3631,6 +3657,12 @@ async function renderReglages() {
     $('#abos').innerHTML = tri.slice(0, 60).map(p => '<label class="opt"><input type="checkbox" data-act="abo" value="' + p.provider_id + '"' + (S.abos.includes(p.provider_id) ? ' checked' : '') + '>' +
       (p.logo_path ? '<img class="logo" src="' + IMG + 'w92' + esc(p.logo_path) + '" alt="">' : '') + esc(p.provider_name) + '</label>').join('');
   } catch (e) { $('#abos').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+  try {
+    const LOC = /apple tv|google play|canal ?vod|orange vod|rakuten|amazon video|universcin|microsoft|youtube|filmo|cinetek|bouygues|sfr|pathe|mubi|chili|blockbuster/i;
+    const pv = (await loadProviders()).filter(p => LOC.test(p.provider_name) && !/channel|kids|amazon channel|apple tv\+|plus$/i.test(p.provider_name)).slice(0, 20);
+    const z = $('#loc-plats'); if (z) z.innerHTML = pv.map(p => '<label class="opt"><input type="checkbox" data-act="locplat" value="' + p.provider_id + '"' + (locPlats().includes(p.provider_id) ? ' checked' : '') + '>' +
+      (p.logo_path ? '<img class="logo" src="' + IMG + 'w92' + esc(p.logo_path) + '" alt="">' : '') + esc(p.provider_name) + '</label>').join('');
+  } catch (e) {}
 }
 // Clé de notification changée : on refait l'abonnement de ce téléphone avec la nouvelle clé, sans rien demander
 async function verifierAbonnementPush() {
@@ -3681,6 +3713,11 @@ async function pushOff() {
 async function majPref(el) {
   const prefs = Object.assign({ dispo: true, soirees: true, suivis: true, series: true }, S.me.prefs || {}, { [el.value]: el.checked });
   try { await DB.upd('profils', 'id=eq.' + S.me.id, { prefs }); S.me.prefs = prefs; toast('Préférence enregistrée'); } catch (e) { erreur(e); }
+}
+async function majLocPlat(el) {
+  const id = +el.value, l = el.checked ? [...new Set([...locPlats(), id])] : locPlats().filter(x => x !== id);
+  const prefs = Object.assign({}, S.me.prefs || {}, { loc_plats: l });
+  try { await DB.upd('profils', 'id=eq.' + S.me.id, { prefs }); S.me.prefs = prefs; toast('Plateformes enregistrées'); } catch (e) { erreur(e); }
 }
 async function majAbo(el) {
   const id = +el.value;
@@ -4970,6 +5007,7 @@ document.addEventListener('click', ev => {
 document.addEventListener('change', ev => {
   const a = ev.target.dataset && ev.target.dataset.act;
   if (a === 'abo') majAbo(ev.target);
+  else if (a === 'locplat') majLocPlat(ev.target);
   else if (a === 'pref') majPref(ev.target);
   else if (ev.target.id === 'img-file') imgFichier(ev.target.files[0]);
   else if ($('#prop-zone')) majProposeur();

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'envoi ou quotidien'
+        description: 'envoi, quotidien ou prix'
         default: 'envoi'
 # un seul passage à la fois (cron-job.org + GitHub) : pas de notification envoyée deux fois
 concurrency:
