@@ -476,11 +476,13 @@ async function veille() {
       const t = await DB.sel('tirages', 'soiree_id=in.(' + tir.join(',') + ')&fin_prevue=not.is.null');
       t.forEach(x => { if (now > new Date(x.fin_prevue).getTime() + 30 * 60e3 && now - new Date(x.lancee_le).getTime() < 7 * 864e5) dues.push({ s: mes.find(m => m.soirees.id === x.soiree_id).soirees, tmdb: x.tmdb_id }); });
     }
-    const todo = dues.filter(d => !S.skipNotes.has(d.s.id + ':' + d.tmdb));
+    // un film déjà proposé à la note (noté ou annulé) n'est plus jamais redemandé sur ce téléphone ; le bouton « Noter » de la soirée reste là
+    const dejaDemande = new Set(JSON.parse(store.get('sf_notes_demandees_' + S.me.id) || '[]'));
+    const todo = dues.filter(d => !S.skipNotes.has(d.s.id + ':' + d.tmdb) && !dejaDemande.has(d.s.id + ':' + d.tmdb));
     if (!todo.length) return;
     const notes = await DB.sel('notes', 'profil_id=eq.' + S.me.id + '&soiree_id=in.(' + [...new Set(todo.map(d => d.s.id))].join(',') + ')');
     const d = todo.find(x => !notes.some(n => n.soiree_id === x.s.id && n.tmdb_id === x.tmdb));
-    if (d) { S.skipNotes.add(d.s.id + ':' + d.tmdb); await filmsEnCache([d.tmdb]); modalNote(d.s, S.me.id, d.tmdb); }
+    if (d) { S.skipNotes.add(d.s.id + ':' + d.tmdb); dejaDemande.add(d.s.id + ':' + d.tmdb); store.set('sf_notes_demandees_' + S.me.id, JSON.stringify([...dejaDemande].slice(-200))); await filmsEnCache([d.tmdb]); modalNote(d.s, S.me.id, d.tmdb); }
   } catch (e) { console.warn(e); }
 }
 
@@ -2359,7 +2361,7 @@ function modalNote(s, pid, tmdb) {
   openModal('<div style="text-align:center"><h2>Alors, ce film ?</h2><p class="muted">' + esc(profil(pid).nom) + ', ta note pour <b>' + esc(f.titre || 'le film') + '</b></p>' +
     '<div class="stars" id="stars">' + [1, 2, 3, 4, 5].map(i => '<button data-act="etoile" data-k="' + i + '" aria-label="' + i + ' étoiles">★</button>').join('') + '</div>' +
     '<button class="btn red block" id="valider-note" data-act="valider-note" disabled>Valider</button>' +
-    '<button class="btn ghost block" style="margin-top:8px" data-act="fermer">Plus tard</button></div>');
+    '<button class="btn ghost block" style="margin-top:8px" data-act="fermer">Annuler</button></div>');
 }
 async function validerNote() {
   const n = S.note;
