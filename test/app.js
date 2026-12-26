@@ -3262,20 +3262,20 @@ async function ecranSoiree(id) {
       (manquent.length ? '<p class="ecran-att">On attend ' + manquent.map(id => av(profil(id)) + ' ' + esc(profil(id).nom)).join(', ') + '</p>' : '') +
       (orgaTV && D.props.length > 1 ? '<button class="btn red tv-tile ecran-ba" data-act="devoiler">Dévoiler les films</button>' : '');
   } else if (s.etat === 'propositions' && s.films_secrets) {
-    h += '<h2 class="ecran-h">Place aux bandes-annonces</h2><div class="ecran-affs">' + D.props.map(p => { const f = S.films[p.tmdb_id] || {}; return '<div class="ecran-aff">' + poster(f.affiche, 'w342') + '<div class="t">' + esc(f.titre) + '</div></div>'; }).join('') + '</div>' +
+    h += '<h2 class="ecran-h">Place aux bandes-annonces</h2><div class="ecran-affs">' + D.props.map(p => { const f = S.films[p.tmdb_id] || {}; return '<div class="ecran-aff">' + poster(f.affiche, 'w342') + '<div class="t">' + esc(f.titre) + '</div>' + (f.duree ? '<div class="d">' + duree(f.duree) + '</div>' : '') + '</div>'; }).join('') + '</div>' +
       '<div class="row" style="gap:16px;margin-top:16px"><button class="btn red tv-tile ecran-ba" data-act="ba-lancer">▶ Voir les bandes-annonces</button>' +
       (orgaTV ? '<button class="btn tv-tile ecran-ba" data-act="ouvrir-vote">Ouvrir le vote</button>' : '') + '</div>';
   } else if (s.etat === 'propositions') {
     const manquent = D.parts.filter(pid => s.formule === 'trois_films' ? pid === s.proposeur_id && D.props.length < 3 : !D.props.some(p => p.profil_id === pid));
     h += '<h2 class="ecran-h">Les films arrivent…</h2><div class="tv-grid">' + D.props.map(p => { const f = S.films[p.tmdb_id] || {};
-      return '<div class="poster tv-tile">' + poster(f.affiche, 'w342') + '<div class="t">' + esc(f.titre) + '</div></div>'; }).join('') + '</div>' +
+      return '<div class="poster tv-tile">' + poster(f.affiche, 'w342') + '<div class="t">' + esc(f.titre) + (f.duree ? ' · ' + duree(f.duree) : '') + '</div></div>'; }).join('') + '</div>' +
       (manquent.length ? '<p class="ecran-att">On attend ' + manquent.map(id => av(profil(id)) + ' ' + esc(profil(id).nom)).join(', ') + '</p>' : '');
   } else if (s.etat === 'vote') {
     const cands = candidatsDe(D), att = Logic.votantsAttendus(s, D.parts, cands);
     const ont = new Set(D.votes.filter(v => v.tour === s.tour).map(v => v.votant_id));
     const nom = id => esc(profil(id).nom.replace(/_test$/, ''));
     h += '<h2 class="ecran-h">' + (s.tour > 1 ? 'Égalité : on revote entre ' + cands.length + ' films' : 'Place aux bandes-annonces') + '</h2>' +
-      '<div class="ecran-cols"><div><div class="ecran-affs">' + cands.map(p => { const f = S.films[p.tmdb_id] || {}; return '<div class="ecran-aff">' + poster(f.affiche, 'w342') + '<div class="t">' + esc(f.titre) + '</div></div>'; }).join('') + '</div>' +
+      '<div class="ecran-cols"><div><div class="ecran-affs">' + cands.map(p => { const f = S.films[p.tmdb_id] || {}; return '<div class="ecran-aff">' + poster(f.affiche, 'w342') + '<div class="t">' + esc(f.titre) + '</div>' + (f.duree ? '<div class="d">' + duree(f.duree) + '</div>' : '') + '</div>'; }).join('') + '</div>' +
       '<button class="btn red tv-tile ecran-ba" data-act="ba-lancer">▶ Voir les bandes-annonces</button></div>' +
       '<div class="ecran-votants"><h3>Qui vote</h3>' + att.map(id => '<div class="' + (ont.has(id) ? 'fait' : '') + '">' + av(profil(id)) + '<span>' + nom(id) + '</span><b>' + (ont.has(id) ? '✓ a voté' : 'attend') + '</b></div>').join('') +
       '<p class="small">Votez sur vos téléphones</p>' + ((S.revAttendu = s.id), '') +
@@ -3372,7 +3372,7 @@ function dessinerBA() {
   const f = B.liste[B.i];
   clearTimeout(B.minuteur);
   if (B.seq && B.phase === 'intro') {
-    el.innerHTML = '<div class="ba-intro"><div class="ba-n">Film ' + (B.i + 1) + ' sur ' + B.liste.length + '</div>' + poster(f.affiche, 'w500') + '<h2>' + esc(f.titre) + '</h2>' +
+    el.innerHTML = '<div class="ba-intro"><div class="ba-n">Film ' + (B.i + 1) + ' sur ' + B.liste.length + '</div>' + poster(f.affiche, 'w500') + '<h2>' + esc(f.titre) + '</h2>' + (f.duree ? '<div class="ba-n">' + duree(f.duree) + '</div>' : '') +
       (!f.video && f.resume ? '<p>' + esc(f.resume) + '</p>' : '') + '</div>';
     B.minuteur = setTimeout(() => { if (S.ba !== B) return; if (f.video) { B.phase = 'video'; dessinerBA(); } else baAller(1); }, f.video ? 4500 : 10000);
     return;
@@ -4961,7 +4961,7 @@ const ACT = {
         if (e.key === 'Enter' || e.key === 'ArrowDown') { const t = document.querySelector('#crit-res-t .tv-tile.poster'); if (t) { e.preventDefault(); e.stopPropagation(); t.focus(); } } }); } },
   'fe-nav': el => carrouselAller(+el.dataset.k),
   'fe-ba': el => { const f = el.dataset.tv ? S.series[+el.dataset.id] : S.films[+el.dataset.id]; if (f) lancerBA([f]); },
-  'ba-lancer': () => { const D = S.ecranD; const l = (D.s.etat === 'propositions' ? D.props : candidatsDe(D)).map(p => S.films[p.tmdb_id]).filter(Boolean); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } lancerBA(l); },
+  'ba-lancer': () => { const D = S.ecranD; const l = (D.s.etat === 'propositions' ? D.props : candidatsDe(D)).map(p => S.films[p.tmdb_id]).filter(Boolean); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } if (l.length) lancerBA(l, true); },
   'tv-lancer': el => { try { if (!window.SoireeTV.lancer(el.dataset.p, el.dataset.u)) toast('Appli introuvable sur le projecteur'); } catch (e) { toast('Impossible de lancer l\'appli'); } },
   'tv-depouiller': () => { const D = S.ecranD; if (D) depouiller(D.s.id, true); },
   'rev-rejouer': () => { S.revRejouer = true; S.ecranSig = ''; ecranMaj(); },
