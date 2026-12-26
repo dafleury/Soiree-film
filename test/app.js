@@ -1648,8 +1648,9 @@ function modalSoireeVue(film) {
     '<div class="sec"><h3>Quel film ?</h3><div id="vue-film"></div><input type="search" id="vq" placeholder="Chercher le film…" autocomplete="off"><div id="vres"></div>' +
     '<div id="vliste" class="stack" style="margin-top:10px"></div></div>' +
     '<div class="sec"><h3>Quand ?</h3><div class="filters"><button data-act="vue-jour" data-k="hier" class="on">Hier</button><button data-act="vue-jour" data-k="auj">Aujourd\'hui</button><button data-act="vue-jour" data-k="jsp">Je ne sais plus</button></div>' +
-    '<input type="date" id="vue-date" value="' + isoJour(new Date(Date.now() - 864e5)) + '"></div>' +
-    '<div class="sec"><h3>Avec qui ?</h3><div class="stack">' + famille().filter(p => p.id !== S.me.id).map(p => '<label class="opt"><input type="checkbox" name="vue-part" value="' + p.id + '">' + av(p) + esc(p.nom) + '</label>').join('') + '</div></div>' +
+    '<input type="date" id="vue-date" value="' + isoJour(new Date(Date.now() - 864e5)) + '">' +
+    (S.vue.edit ? '<input type="time" id="vue-heure" value="' + esc(S.vue.edit.heure || '21:00') + '" aria-label="Heure" style="margin-top:8px"></div><div class="sec"><h3>Thème</h3><input type="text" id="vue-theme" maxlength="60" placeholder="Thème" value="' + esc(S.vue.edit.theme || '') + '">' : '') + '</div>' +
+    '<div class="sec"><h3>Avec qui ?</h3><div class="stack">' + famille().concat(S.vue.edit ? S.vue.edit.parts.filter(id => !famille().some(p => p.id === id)).map(profil) : []).filter(p => p && p.id !== S.me.id).map(p => '<label class="opt"><input type="checkbox" name="vue-part" value="' + p.id + '">' + av(p) + esc(p.nom) + '</label>').join('') + '</div></div>' +
     '<div class="sec"><h3>Ma note</h3><div class="stars" id="stars">' + [1, 2, 3, 4, 5].map(i => '<button data-act="vue-etoile" data-k="' + i + '" aria-label="' + i + ' étoiles">★</button>').join('') + '</div></div>' +
     '<button class="btn red block" data-act="creer-vue">' + (S.vue.edit ? 'Enregistrer les modifications' : 'Enregistrer la soirée') + '</button>');
   $('#vq').addEventListener('input', e => { clearTimeout(S.timers.vq); const v = e.target.value; S.timers.vq = setTimeout(() => rechercheMini(v, '#vres', 'vue-choisir'), 400); });
@@ -1664,7 +1665,7 @@ function modalSoireeVue(film) {
     // pré-remplissage depuis la soirée existante
     const jsp = !E.date, b = document.querySelector('[data-act="vue-jour"][data-k="' + (jsp ? 'jsp' : 'x') + '"]');
     document.querySelectorAll('[data-act="vue-jour"]').forEach(x => x.classList.toggle('on', x === b));
-    const d = $('#vue-date'); d.hidden = jsp; d.value = E.date || '';
+    const d = $('#vue-date'); d.hidden = jsp; d.value = E.date || ''; if ($('#vue-heure')) $('#vue-heure').hidden = jsp;
     E.parts.forEach(id => { const c = document.querySelector('input[name=vue-part][value="' + id + '"]'); if (c) c.checked = true; });
     if (E.etoiles) { S.vue.etoiles = E.etoiles; document.querySelectorAll('#stars button').forEach((x, i) => x.classList.toggle('on', i < E.etoiles)); }
   }
@@ -1672,7 +1673,9 @@ function modalSoireeVue(film) {
 async function modifierVue() {
   const D = S.D, s = D && D.s; if (!s) return;
   const n = (D.notes || []).find(x => x.profil_id === S.me.id);
-  S.vueEdit = { id: s.id, film: s.gagnant_tmdb, date: s.date_film || null, parts: D.parts.filter(id => id !== S.me.id), etoiles: n ? n.etoiles : 0 };
+  const l = s.lancee_le ? new Date(s.lancee_le) : null;
+  S.vueEdit = { id: s.id, film: s.gagnant_tmdb, date: s.date_film || (l ? isoJour(l) : null), heure: l ? String(l.getHours()).padStart(2, '0') + ':' + String(l.getMinutes()).padStart(2, '0') : '21:00',
+    theme: s.theme || '', vote: s.formule !== 'vue', parts: D.parts.filter(id => id !== S.me.id), etoiles: n ? n.etoiles : 0 };
   modalSoireeVue(s.gagnant_tmdb);
 }
 async function enregistrerModifVue() {
@@ -1681,8 +1684,11 @@ async function enregistrerModifVue() {
   const autres = [...document.querySelectorAll('input[name=vue-part]:checked')].map(i => i.value);
   try {
     const f = S.films[v.tmdb] || await getFilm(v.tmdb);
-    const lance = date ? dateLocale(date) : null; if (lance) lance.setHours(21);
-    await DB.upd('soirees', 'id=eq.' + E.id, { gagnant_tmdb: v.tmdb, date_film: date, lancee_le: lance ? lance.toISOString() : null, fin_prevue: lance ? new Date(lance.getTime() + (f.duree || 120) * 60e3).toISOString() : null });
+    const [hh, mm] = (($('#vue-heure') || {}).value || '21:00').split(':').map(Number);
+    const lance = date ? dateLocale(date) : null; if (lance) lance.setHours(hh || 0, mm || 0, 0, 0);
+    const maj = { gagnant_tmdb: v.tmdb, date_film: date, lancee_le: lance ? lance.toISOString() : null, fin_prevue: lance ? new Date(lance.getTime() + (f.duree || 120) * 60e3).toISOString() : null };
+    if ($('#vue-theme')) maj.theme = $('#vue-theme').value.trim() || null;
+    await DB.upd('soirees', 'id=eq.' + E.id, maj);
     // présents : on ajoute les nouveaux (à confirmer), on retire ceux qu'on a décochés
     const avant = D.parts.filter(id => id !== S.me.id), plus = autres.filter(id => !avant.includes(id)), moins = avant.filter(id => !autres.includes(id));
     if (plus.length) await DB.ins('participants', plus.map(id => ({ soiree_id: E.id, profil_id: id, statut: 'en_attente' })));
@@ -1941,7 +1947,7 @@ function renderSoiree(D) {
   }
   const PH = { propositions: phasePropositions, vote: phaseVote, resultat: phaseResultat, en_cours: phaseFilm, terminee: tir ? phaseReserve : phaseFilm, reserve: phaseReserve, annulee: () => '<p class="muted">Cette soirée a été annulée.</p>' };
   html += PH[s.etat](D);
-  if (s.cree_par === S.me.id || S.me.parent) html += '<div class="act-ic" style="margin-top:32px">' + (['propositions', 'vote', 'reserve', 'resultat'].includes(s.etat) && s.formule !== 'vue' ? '<button data-act="modifier-soiree" title="Modifier la soirée" aria-label="Modifier la soirée">' + ico('crayon') + '</button>' : vue ? '<button data-act="modifier-vue" title="Modifier la soirée" aria-label="Modifier la soirée">' + ico('crayon') + '</button>' : s.etat === 'terminee' ? '<button data-act="date-soiree-vue" title="Changer la date" aria-label="Changer la date">' + ico('calendrier') + '</button>' : '') + '<button data-act="supprimer-soiree" title="Supprimer la soirée" aria-label="Supprimer la soirée">' + ico('corbeille') + '</button></div>';
+  if (s.cree_par === S.me.id || S.me.parent) html += '<div class="act-ic" style="margin-top:32px">' + (['propositions', 'vote', 'reserve', 'resultat'].includes(s.etat) && s.formule !== 'vue' ? '<button data-act="modifier-soiree" title="Modifier la soirée" aria-label="Modifier la soirée">' + ico('crayon') + '</button>' : vue ? '<button data-act="modifier-vue" title="Modifier la soirée" aria-label="Modifier la soirée">' + ico('crayon') + '</button>' : s.etat === 'terminee' ? '<button data-act="modifier-vue" title="Modifier la soirée" aria-label="Modifier la soirée">' + ico('crayon') + '</button>' : '') + '<button data-act="supprimer-soiree" title="Supprimer la soirée" aria-label="Supprimer la soirée">' + ico('corbeille') + '</button></div>';
   app.innerHTML = html;
   if ($('#bul') && S.bulletin && S.bulletin.inline) drawBulletin();
 }
@@ -4798,7 +4804,7 @@ const ACT = {
   'voir-soiree': () => closeModal(),
   'soiree-vue': modalSoireeVue,
   'vue-choisir': el => vueChoisir(el.dataset.id),
-  'vue-jour': el => { const d = $('#vue-date'); d.hidden = el.dataset.k === 'jsp'; d.value = el.dataset.k === 'jsp' ? '' : isoJour(new Date(Date.now() - (el.dataset.k === 'hier' ? 864e5 : 0))); document.querySelectorAll('[data-act="vue-jour"]').forEach(b => b.classList.toggle('on', b === el)); },
+  'vue-jour': el => { const d = $('#vue-date'); d.hidden = el.dataset.k === 'jsp'; if ($('#vue-heure')) $('#vue-heure').hidden = d.hidden; d.value = el.dataset.k === 'jsp' ? '' : isoJour(new Date(Date.now() - (el.dataset.k === 'hier' ? 864e5 : 0))); document.querySelectorAll('[data-act="vue-jour"]').forEach(b => b.classList.toggle('on', b === el)); },
   'vue-etoile': el => { S.vue.etoiles = +el.dataset.k; document.querySelectorAll('#stars button').forEach((b, i) => b.classList.toggle('on', i < S.vue.etoiles)); },
   'creer-vue': creerVue,
   confirmer: () => modalConfirmerTout(),
