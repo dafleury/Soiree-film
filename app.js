@@ -1292,6 +1292,7 @@ async function openFilm(id) {
     if (!rc) boutonChoisir(f.tmdb_id).catch(() => {});
     recompenses([f.tmdb_id]).then(r => { const el = $('#recomp'), x = r[f.tmdb_id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {});
     afficherClassements(f.tmdb_id);
+    prixFiche(f);
     TMDB('/movie/' + f.tmdb_id).then(d => studiosHtml(d.production_companies, f.tmdb_id, false)).catch(() => {});
     TMDB('/movie/' + f.tmdb_id + '/credits').then(c => {
       const r = dedupe((c.crew || []).filter(x => x.job === 'Director'));
