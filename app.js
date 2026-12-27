@@ -3946,7 +3946,8 @@ async function renderAccueil() {
     const carteBouge = h => { const f = (h.tv ? S.series : S.films)[h.tmdb_id] || {};
       return '<button class="car-t" data-act="' + (h.tv ? 'serie' : 'film') + '" data-id="' + h.tmdb_id + '" data-k="' + esc(h.k) + '">' + poster(f.affiche, 'w185') + '<span class="t">' + esc(f.titre) + '</span><span class="m">' + esc(h.resume) + ' · ' + esc(new Date(h.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })) + '</span></button>'; };
     S.bougeTout = '<h2>Ça a bougé dans ma liste</h2><div class="stack" id="bouge-tout">' + histoV.map(ligneBouge).join('') + '</div>';
-    const carteS = x => x.g ? '<div class="poster">' + carteGroupe(x.g) + qaBloc('serie', x.id) + '</div>'
+    const carteS = x => x.g ? '<div class="poster">' + carteGroupe(x.g) + (x.st === 'en_cours' ? boutonPlus1(x.id) : '') + qaBloc('serie', x.id) + '</div>'
+      : x.st === 'en_cours' ? tuile({ id: x.id, media_type: 'tv', title: x.s.titre, poster_path: x.s.affiche, ep: etiquetteEp(x.s, x.r) || (recent(x) ? { txt: 'Commencée' } : null), nodate: true }).replace(/<\/div>$/, boutonPlus1(x.id) + '</div>')
       : tuile({ id: x.id, media_type: 'tv', title: x.s.titre, poster_path: x.s.affiche, ep: etiquetteEp(x.s, x.r) || (recent(x) ? { txt: 'Commencée' } : null), nodate: true });
     // … et, dans mes envies dispo, les films devenus disponibles ces 7 derniers jours avant le tirage du jour
     const recents = {}; histo0.filter(h => new Date(h.date) > Date.now() - 7 * 864e5).forEach(h => { if (!recents[h.tmdb_id] || h.date > recents[h.tmdb_id]) recents[h.tmdb_id] = h.date; });
@@ -3964,6 +3965,8 @@ async function renderAccueil() {
       (histoV.length ? '<div class="sec" id="bouge"><h3>Ça a bougé dans ma liste</h3><div class="rangee car">' + histoV.slice(0, 6).map(carteBouge).join('') + (histoV.length > 6 ? '<button class="car-t car-tout" data-act="tout-bouge"><span>Voir plus<br><b>' + histoV.length + '</b></span></button>' : '') + '</div></div>' : '') +
       '<div id="dispo-fam"></div>';
     dispoFamille(dispoListe.length);
+    const sansEps = mesGroupes.filter(g => g.saison && !epsDe(g.tmdb_id)).map(g => g.tmdb_id);
+    if (sansEps.length && !S.epsCharges) { S.epsCharges = true; Promise.all([...new Set(sansEps)].map(id => chargerEps(id).catch(() => {}))).then(() => { if (S.tab === 'accueil' && !S.modalOpen) renderAccueil(); }); }
     seriesADecouvrir(new Set(mesS.map(r => r.tmdb_id).concat(mesGroupes.map(g => g.tmdb_id)))).catch(() => {});
     suggestionsDuJour(liste).then(sg => insererSuggestions(sg)).catch(() => {});
     // disponibilités périmées de mes envies : on les rafraîchit, puis on réaffiche si ça change
@@ -4082,8 +4085,79 @@ function infoEpisodes(s) {
   if (p && p.date) return (p.e === 1 ? 'Saison ' + p.s + ' le ' : 'Prochain épisode S' + p.s + 'E' + p.e + ' le ') + fmtDate(p.date);
   return s.statut === 'Ended' ? 'Série terminée' : s.statut === 'Canceled' ? 'Série annulée' : '';
 }
+/* ---------- Où j'en suis dans une série ---------- */
+// progression = le « groupe » de la série dont je fais partie (seul ou à plusieurs) : saison + dernier épisode vu
+// nombre d'épisodes de chaque saison (TMDB), gardé 3 jours sur le téléphone
+S.eps = {};
+function epsDe(id) { if (S.eps[id]) return S.eps[id]; const c = lsGet('sf_eps_' + id, null); if (c && Date.now() - c.t < 3 * 864e5) return (S.eps[id] = c.n); return null; }
+async function chargerEps(id) {
+  const c = epsDe(id); if (c) return c;
+  const d = await TMDB('/tv/' + id);
+  const n = {}; (d.seasons || []).filter(x => x.season_number > 0 && x.episode_count).forEach(x => { n[x.season_number] = x.episode_count; });
+  S.eps[id] = n; lsSet('sf_eps_' + id, { t: Date.now(), n });
+  return n;
+}
+// épisodes déjà sortis que je n'ai pas vus (null si on ne sait pas)
+function resteAVoir(s, g) {
+  const d = s && s.dernier_ep; if (!g || !g.saison || !d || !d.s) return null;
+  if (g.saison > d.s || (g.saison === d.s && (g.episode || 0) >= d.e)) return 0;
+  if (g.saison === d.s) return d.e - (g.episode || 0);
+  const eps = epsDe(s.tmdb_id); if (!eps) return null;
+  let n = (eps[g.saison] || 0) - (g.episode || 0); for (let k = g.saison + 1; k < d.s; k++) n += eps[k] || 0;
+  return Math.max(0, n + d.e);
+}
+function texteProgres(s, g) {
+  if (!g || !g.saison) return '';
+  const r = resteAVoir(s, g);
+  return r === 0 ? 'À jour' : r ? r + ' à voir' : '';
+}
+const monGroupe = (groupes, id) => groupes.filter(g => g.tmdb_id === id && (g.membres || []).includes(S.me.id)).sort((a, b) => ((b.saison || 0) * 1000 + (b.episode || 0)) - ((a.saison || 0) * 1000 + (a.episode || 0)))[0] || null;
+const boutonPlus1 = id => '<button class="plus1" data-act="plus1" data-id="' + id + '" aria-label="Un épisode de plus vu" title="Un épisode de plus (appui long : choisir)">+1</button>';
+// +1 épisode : passe à la saison suivante en fin de saison, ne dépasse pas le dernier épisode sorti
+async function plusUn(id) {
+  id = +id;
+  try {
+    const s = await getSerie(id), eps = await chargerEps(id).catch(() => ({}));
+    const [g0] = (await DB.sel('series_groupes', 'tmdb_id=eq.' + id + '&actif=eq.true' + TF)).filter(g => (g.membres || []).includes(S.me.id)).sort((a, b) => ((b.saison || 0) * 1000 + (b.episode || 0)) - ((a.saison || 0) * 1000 + (a.episode || 0)));
+    let sa = (g0 && g0.saison) || 1, ep = (g0 && g0.saison ? g0.episode || 0 : 0) + 1;
+    if (eps[sa] && ep > eps[sa]) { sa++; ep = 1; }
+    const d = s.dernier_ep;
+    if (d && d.s && (sa > d.s || (sa === d.s && ep > d.e))) { toast('Tu es à jour : pas encore d\'autre épisode'); return; }
+    if (g0) await DB.upd('series_groupes', 'id=eq.' + g0.id, { saison: sa, episode: ep });
+    else await DB.ins('series_groupes', [{ tmdb_id: id, membres: [S.me.id], saison: sa, episode: ep, cree_par: S.me.id, test: TEST }]);
+    const r = (await DB.sel('liste_series', 'profil_id=eq.' + S.me.id + '&tmdb_id=eq.' + id))[0];
+    if (!r || r.statut !== 'en_cours') await DB.ups('liste_series', [{ profil_id: S.me.id, tmdb_id: id, statut: 'en_cours' }], 'profil_id,tmdb_id');
+    toast('S' + sa + ' · É' + ep + ' vu ✓');
+    // dernier épisode d'une série finie : on propose de la passer en vue, avec une note
+    const derniere = Math.max(0, ...Object.keys(eps).map(Number));
+    if (['Ended', 'Canceled'].includes(s.statut) && derniere && sa === derniere && ep >= (eps[derniere] || 0)) return modalFinSerie(s);
+    if (S.modalOpen && S.ficheOuverte === 's' + id) openSerie(id); else if (S.tab === 'accueil') renderAccueil();
+  } catch (e) { erreur(e); }
+}
+function modalFinSerie(s) {
+  S.finSerie = s;
+  openModal('<div style="text-align:center"><h2>Série terminée ?</h2><p class="muted">Tu as vu le dernier épisode de <b>' + esc(s.titre) + '</b>. Ta note :</p>' +
+    '<div class="stars">' + [1, 2, 3, 4, 5].map(i => '<button data-act="fin-serie" data-k="' + i + '" aria-label="' + i + ' étoiles">★</button>').join('') + '</div>' +
+    '<button class="btn ghost block" style="margin-top:8px" data-act="fin-serie" data-k="0">Vue, sans note</button>' +
+    '<button class="btn ghost block" style="margin-top:8px" data-act="fermer">Annuler</button></div>');
+}
+async function finSerie(k) {
+  const s = S.finSerie; if (!s) return;
+  try {
+    await DB.ups('liste_series', [{ profil_id: S.me.id, tmdb_id: s.tmdb_id, statut: 'vu', vu_saisons: s.nb_saisons || null, ...(k ? { etoiles: k } : {}) }], 'profil_id,tmdb_id');
+    closeModal(); toast('Série vue ✓'); if (S.tab === 'accueil') renderAccueil();
+  } catch (e) { erreur(e); }
+}
+// appui long sur +1 : ouvre la fiche sur « où on en est » pour avancer de plusieurs épisodes
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest && e.target.closest('[data-act=plus1]'); if (!b) return;
+  clearTimeout(S.lpT); S.lp = false;
+  S.lpT = setTimeout(() => { S.lp = true; openSerie(+b.dataset.id, true); }, 550);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => document.addEventListener(t, () => clearTimeout(S.lpT)));
+document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-act=plus1]')) e.preventDefault(); });
 function carteGroupe(g) {
-  const s = g.series || S.series[g.tmdb_id] || {}, info = infoEpisodes(s);
+  const s = g.series || S.series[g.tmdb_id] || {}, info = texteProgres(s, g) || infoEpisodes(s);
   const ou = g.saison ? 'S' + g.saison + (g.episode ? ' · É' + g.episode : '') : '';
   return '<button class="affc serie-r" data-act="serie" data-id="' + g.tmdb_id + '" aria-label="' + esc(s.titre) + '">' +
     affiche(s.affiche, 'w342', s.titre, (ou ? '<span class="ou">' + ou + '</span>' : '') + '<span class="avs">' + (g.membres || []).map(id => av(profil(id))).join('') + '</span>') +
@@ -4200,7 +4274,7 @@ async function openSerie(id, versGroupe) {
     ]);
     const r = mien[0];
     S.ficheSerie = r || null;
-    const g = groupes[0] || null;
+    const g = monGroupe(groupes, s.tmdb_id) || groupes[0] || null;
     S.groupe = { id: g && g.id, tmdb: s.tmdb_id, membres: g ? g.membres || [] : [S.me.id], saison: g && g.saison, episode: g && g.episode };
     const info = infoEpisodes(s);
     const fam = famille();
@@ -4228,8 +4302,9 @@ async function openSerie(id, versGroupe) {
       fam.map(p => '<button class="chip ' + (S.groupe.membres.includes(p.id) ? 'on' : '') + '" data-act="grp-membre" data-id="' + p.id + '">' + av(p) + esc(p.nom) + '</button>').join('') + '</div>' +
       '<div class="row" style="margin-top:10px;flex-wrap:nowrap"><label class="small" style="flex:1">Saison<select id="grp-s">' + '<option value="">–</option>' +
       Array.from({ length: s.nb_saisons || 1 }, (_, i) => '<option' + (S.groupe.saison === i + 1 ? ' selected' : '') + '>' + (i + 1) + '</option>').join('') + '</select></label>' +
-      '<label class="small" style="flex:1">Épisode<input type="number" id="grp-e" min="1" value="' + (S.groupe.episode || '') + '" style="width:100%;min-height:46px;border:2px solid var(--ink);background:var(--bg2);padding:8px;font-size:16px"></label></div>' +
-      '<button class="btn red block" style="margin-top:10px" data-act="grp-sauver">' + ico('ok') + ' ' + (g ? 'Enregistrer' : 'On la regarde ensemble') + '</button>' +
+      '<label class="small" style="flex:1">Dernier épisode vu<input type="number" id="grp-e" min="1" value="' + (S.groupe.episode || '') + '" style="width:100%;min-height:46px;border:2px solid var(--ink);background:var(--bg2);padding:8px;font-size:16px"></label></div>' +
+      (g && g.saison ? '<div class="row" style="margin-top:10px;align-items:center"><span class="small" style="flex:1;font-weight:600">S' + g.saison + ' · É' + (g.episode || 0) + (texteProgres(s, g) ? ' · ' + texteProgres(s, g) : '') + '</span><button class="btn" data-act="plus1" data-id="' + s.tmdb_id + '">+1 épisode</button></div>' : '') +
+      '<button class="btn red block" style="margin-top:10px" data-act="grp-sauver">' + ico('ok') + ' ' + (g ? 'Enregistrer' : 'On la regarde') + '</button>' +
       (g ? '<button class="btn ghost block" style="margin-top:8px" data-act="grp-arreter">On a arrêté de la regarder</button>' : '') + '</div>' +
       (s.resume ? '<p>' + esc(s.resume) + '</p>' : '') +
       '<div class="sec"><h3>Où la voir</h3>' + offresHtml(s) + '</div>' +
@@ -4263,7 +4338,7 @@ async function sauverGroupe() {
     else {
       await DB.ins('series_groupes', [{ tmdb_id: G.tmdb, membres: G.membres, saison, episode, cree_par: S.me.id, test: TEST }]);
       const s = S.series[G.tmdb];
-      await notifier(G.membres, 'Série à suivre ensemble', S.me.nom + ' ajoute ' + (s && s.titre) + ' à vos séries : vous serez prévenus des nouveaux épisodes.', '?t=' + G.tmdb, 'series');
+      if (G.membres.some(id => id !== S.me.id)) await notifier(G.membres, 'Série à suivre ensemble', S.me.nom + ' ajoute ' + (s && s.titre) + ' à vos séries : vous serez prévenus des nouveaux épisodes.', '?t=' + G.tmdb, 'series');
     }
     await DB.ups('liste_series', G.membres.map(pid => ({ profil_id: pid, tmdb_id: G.tmdb, statut: 'en_cours' })), 'profil_id,tmdb_id');
     closeModal(); toast('Enregistré ✓');
@@ -4922,6 +4997,8 @@ const ACT = {
   'serie-etoile': async el => { const id = +el.dataset.id, k = +el.dataset.k, r = S.ficheSerie; const n = r && r.etoiles === k ? null : k;
     try { await DB.upd('liste_series', 'profil_id=eq.' + S.me.id + '&tmdb_id=eq.' + id, { etoiles: n }); if (r) r.etoiles = n; document.querySelectorAll('.note-serie .stars button').forEach((b, i) => b.classList.toggle('on', n > i)); toast(n ? n + ' ★' : 'Note retirée'); } catch (e) { erreur(e); } },
   serie: el => openSerie(el.dataset.id),
+  plus1: el => { if (S.lp) { S.lp = false; return; } plusUn(el.dataset.id); },
+  'fin-serie': el => finSerie(+el.dataset.k),
   'liste-serie': el => basculerSerie(el.dataset.id),
   'grp-membre': el => { const G = S.groupe, id = el.dataset.id; G.membres = G.membres.includes(id) ? G.membres.filter(x => x !== id) : [...G.membres, id]; el.classList.toggle('on', G.membres.includes(id)); },
   'grp-sauver': sauverGroupe,
