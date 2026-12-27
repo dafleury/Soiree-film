@@ -932,6 +932,18 @@ async function suivre() {
 }
 
 /* ---------- Fiche film ---------- */
+// prix pour la fiche ouverte : déjà connus (robot) ou demandés à Supabase, qui interroge JustWatch
+async function prixFiche(f) {
+  const o = f.offres || {};
+  if (!(o.rent || []).length && !(o.buy || []).length) return;
+  if (S.prix && S.prix[f.tmdb_id] && Object.keys(S.prix[f.tmdb_id]).length) return;
+  try {
+    const r = await DB.req('POST', 'rpc/prix_film', { p_tmdb: f.tmdb_id, p_titres: [f.titre, f.titre_original].filter(Boolean) });
+    if (!r || r.erreur || !Object.keys(r).length) return;
+    (S.prix = S.prix || {})[f.tmdb_id] = r;
+    const z = $('#offres-f'); if (z && S.ficheOuverte === 'f' + f.tmdb_id) z.innerHTML = offresHtml(f);
+  } catch (e) {}
+}
 function offresHtml(f, compact) {
   const o = f.offres || {};
   const ligne = (p, lab, k, rouge) => {
@@ -1134,6 +1146,7 @@ async function ficheEcran(id, tv) {
     const sh = document.querySelector('#modal .sheet'); if (sh) sh.scrollTop = 0;
     recompenses([f.tmdb_id], !!tv).then(r => { const el = $('#recomp'), x = r[f.tmdb_id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {});
     afficherClassements(f.tmdb_id, !!tv);
+    if (!tv) prixFiche(f);
     TMDB((tv ? '/tv/' : '/movie/') + f.tmdb_id + '/credits').then(c => {
       const r = dedupe((c.crew || []).filter(x => x.job === 'Director')).slice(0, 2).map(x => x.name), a = (c.cast || []).slice().sort((x, y) => (x.order || 0) - (y.order || 0)).slice(0, 3).map(x => x.name);
       const el = $('#fe-gens'); if (el) el.textContent = [r.length && !tv ? 'De ' + r.join(' et ') : '', a.length ? 'Avec ' + a.join(', ') : ''].filter(Boolean).join(' · ');
@@ -1254,7 +1267,7 @@ async function openFilm(id) {
       actionsBoutons([...(mien && mien.vu ? [] : [['pour-soiree', 'soiree', 'Soirée', f.tmdb_id]]), ['soiree-vue-film', 'groupe', 'Vu ensemble', f.tmdb_id], ['idee', 'proposer', 'Proposer à…', f.tmdb_id, ' data-type="film"'], ...(statut(f).code === 'salle' ? [['sortie-cine-film', 'cine', 'Ciné', f.tmdb_id]] : []), ['choix-selection', 'selection', 'Sélection', f.tmdb_id]]) +
       '<div id="avec-zone"></div>' +
       (f.resume ? '<p>' + esc(f.resume) + '</p>' : '') +
-      '<div class="sec"><h3>Où le voir</h3>' + offresHtml(f) +
+      '<div class="sec"><h3>Où le voir</h3><div id="offres-f">' + offresHtml(f) + '</div>' +
       '<p class="small"><a href="' + esc(lienOffres(f)) + '" target="_blank" rel="noopener">Toutes les offres (TMDB / JustWatch)</a></p></div>' +
       '<div class="sec" id="seances" hidden></div>' +
       '<div class="sec" id="envies"></div>' +
