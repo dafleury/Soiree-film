@@ -462,6 +462,18 @@ async function veille() {
     S.ideesPour = idees.filter(i => (i.pour || []).includes(S.me.id) && !(i.reponses || {})[S.me.id]);
     drawBanner();
     if (S.modalOpen) return;
+    // sortie ciné passée où j'avais dit oui, pas encore confirmée : on demande une fois si elle a eu lieu
+    try {
+      const so0 = (await DB.sel('sorties_participants', 'profil_id=eq.' + S.me.id + '&reponse=eq.oui&select=sorties(*)')).map(x => x.sorties)
+        .filter(so => so && !!so.test === !!TEST && !so.annulee && so.seance && Date.now() - new Date(so.seance) < 7 * 864e5);
+      if (so0.length) {
+        await filmsEnCache(so0.map(so => so.tmdb_id));
+        const dem = new Set(JSON.parse(store.get('sf_sorties_demandees_' + S.me.id) || '[]'));
+        const ps = await DB.sel('sorties_participants', 'sortie_id=in.(' + so0.map(so => so.id).join(',') + ')&reponse=eq.present&select=sortie_id');
+        const aDem = so0.find(so => finSortie(so) < Date.now() && !dem.has(so.id) && !ps.some(p => p.sortie_id === so.id));
+        if (aDem) { dem.add(aDem.id); store.set('sf_sorties_demandees_' + S.me.id, JSON.stringify([...dem].slice(-100))); return openSortie(aDem.id); }
+      }
+    } catch (e) {}
     const nouvelles = S.aConfirmer.filter(s => !S.skipNotes.has('c' + s.id));
     if (nouvelles.length) { S.aConfirmer.forEach(s => S.skipNotes.add('c' + s.id)); return modalConfirmerTout(); }
     const now = Date.now(), dues = [];
@@ -1394,7 +1406,13 @@ async function renderSoirees() {
     const actives = toutes.filter(x => !oubliee(x) && miennes.has(x.id));
     S.enCours = actives;
     await chargerMesActions(actives.map(x => x.id)).catch(() => {});
-    const sorties = [];
+    // sorties ciné où je suis invité : à venir, ou passées mais pas encore confirmées (7 jours)
+    const mesSo = await DB.sel('sorties_participants', 'profil_id=eq.' + S.me.id + '&select=reponse,sorties(*)').catch(() => []);
+    const lesSo = mesSo.map(x => x.sorties).filter(so => so && !!so.test === !!TEST && !so.annulee);
+    const partsSo = lesSo.length ? await DB.sel('sorties_participants', 'sortie_id=in.(' + lesSo.map(x => x.id).join(',') + ')').catch(() => []) : [];
+    const confirmee = so => partsSo.some(p => p.sortie_id === so.id && p.reponse === 'present');
+    const sorties = lesSo.filter(so => !confirmee(so) && (so.seance ? new Date(so.seance) > now - 7 * j : new Date(so.cree_le) > now - 30 * j))
+      .sort((a, b) => String(a.seance || '9').localeCompare(String(b.seance || '9')));
     const idees = toutesIdees.filter(i => i.de === S.me.id || (i.pour || []).includes(S.me.id));
     // une idée vue ensemble (le film a gagné une soirée terminée après l'idée) quitte l'écran ; elle reste dans « Tout voir »
     const vueLe = i => { if (i.type === 'serie') return null; const so = passees.find(x => x.gagnant_tmdb === i.tmdb_id && String(quandVu(x)).slice(0, 10) >= String(i.cree_le).slice(0, 10)); return so ? quandVu(so) : null; };
@@ -1418,7 +1436,7 @@ async function renderSoirees() {
       ideesAVoir.slice(0, 5).map(i => tuile('ouvrir-idee', i.id, ((i.type === 'serie' ? S.series : S.films)[i.tmdb_id] || {}).affiche, titreIdee(i),
         esc(profil(i.de).nom) + ' · ' + Object.values(i.reponses || {}).filter(v => v === 'oui').length + ' partant(s)')).join('') +
       toutVoir('idees', idees.length) + '</div></div>' : '';
-    const sousHisto = x => { const m = moy(x); return esc(x.date_film ? fmtJourDate(x.date_film) : x.formule === 'vue' && !x.lancee_le ? 'Date inconnue' : fmtJour(x.lancee_le || x.cree_le)) + (m ? ' · ★ ' + m : ''); };
+    const sousHisto = x => { const m = moy(x); return (/^Au cinéma/.test(x.titre || '') ? 'Au cinéma · ' : '') + esc(x.date_film ? fmtJourDate(x.date_film) : x.formule === 'vue' && !x.lancee_le ? 'Date inconnue' : fmtJour(x.lancee_le || x.cree_le)) + (m ? ' · ★ ' + m : ''); };
     const bandeHisto = '<div class="sec"><h3>Historique</h3>' + (histo.length ? '<div class="rangee car">' +
       histo.slice(0, 5).map(x => tuile('ouvrir-soiree', x.id, (S.films[x.gagnant_tmdb] || {}).affiche, (S.films[x.gagnant_tmdb] || {}).titre || (x.formule === 'tirage' ? 'Réserve de films' : 'Film'), sousHisto(x))).join('') +
       toutVoir('histo', histo.length) + '</div>' : '<p class="muted">Aucune soirée pour l\'instant.</p>') + '</div>';
@@ -1427,8 +1445,8 @@ async function renderSoirees() {
         const f = S.films[s.gagnant_tmdb] || {}; const m = moy(s);
         const quand = s.date_film ? fmtJourDate(s.date_film) : s.formule === 'vue' && !s.lancee_le ? 'Date inconnue' : fmtJour(s.lancee_le || s.cree_le);
         const avec = partsH.filter(p => p.soiree_id === s.id && p.statut !== 'refuse').map(p => p.profil_id);
-        const qui = s.formule === 'vue' ? 'vu sans vote' : s.formule === 'tirage' ? 'cycle familial' : s.formule === 'dictature' ? 'imposé par ' + profil(s.gagnant_profil).nom : (s.titre ? s.titre + ' · ' : '') + 'proposé par ' + profil(s.gagnant_profil).nom;
-        const icoF = s.formule === 'vue' ? '' : '<span class="h-ico" title="Choisi avec l\'appli">' + ico(s.formule === 'tirage' ? 'cycle' : s.formule === 'dictature' ? 'couronne' : s.formule === 'trois_films' ? 'festival' : 'urne') + '</span>';
+        const qui = s.formule === 'vue' && /^Au cinéma/.test(s.titre || '') ? s.titre : s.formule === 'vue' ? 'vu sans vote' : s.formule === 'tirage' ? 'cycle familial' : s.formule === 'dictature' ? 'imposé par ' + profil(s.gagnant_profil).nom : (s.titre ? s.titre + ' · ' : '') + 'proposé par ' + profil(s.gagnant_profil).nom;
+        const icoF = s.formule === 'vue' && /^Au cinéma/.test(s.titre || '') ? '<span class="h-ico" title="Au cinéma">' + ico('cine') + '</span>' : s.formule === 'vue' ? '' : '<span class="h-ico" title="Choisi avec l\'appli">' + ico(s.formule === 'tirage' ? 'cycle' : s.formule === 'dictature' ? 'couronne' : s.formule === 'trois_films' ? 'festival' : 'urne') + '</span>';
         return '<button class="hist" data-act="ouvrir-soiree" data-id="' + s.id + '">' + poster(f.affiche, 'w92') + '<span><b>' + icoF + esc(f.titre || (s.formule === 'tirage' ? 'Réserve de films' : 'Film')) + '</b><br>' +
           '<span class="small muted">' + esc(quand) + ' · ' + esc(qui) + (m ? ' · ★ ' + m : '') + '</span><span class="avec">' + avec.map(id => av(profil(id))).join('') + '</span></span></button>';
       }).join('') + '</div>' : '<p class="muted">Aucune soirée pour l\'instant.</p>');
@@ -1439,7 +1457,8 @@ async function renderSoirees() {
       '</div>' +
       bandeIdees +
       (sorties.length ? '<div class="sec"><h3>Sorties cinéma</h3><div class="stack">' + sorties.map(c => '<button class="hist" data-act="sortie" data-id="' + c.id + '">' + poster((S.films[c.tmdb_id] || {}).affiche, 'w92') +
-        '<span><b>' + esc((S.films[c.tmdb_id] || {}).titre || 'Film') + '</b><br><span class="small muted">' + esc(c.cinema || '') + (c.seance ? ' · ' + esc(fmtQuand(c.seance)) : '') + '</span></span></button>').join('') + '</div></div>' : '') +
+        '<span><b>' + esc((S.films[c.tmdb_id] || {}).titre || 'Film') + '</b><br><span class="small muted">' + esc(c.cinema || '') + (c.seance ? ' · ' + esc(fmtQuand(c.seance)) : '') + '</span>' +
+        (finSortie(c) && finSortie(c) < now ? '<br><span class="small" style="font-weight:600;color:var(--red)">La séance a eu lieu ?</span>' : '') + '</span></button>').join('') + '</div></div>' : '') +
       (podium.length ? '<div class="sec"><h3>Victoires</h3><div class="who">' + podium.map(([id, n]) => '<span>' + av(profil(id)) + esc(profil(id).nom) + ' · ' + n + '</span>').join('') + '</div></div>' : '') +
       bandeHisto;
     S.listes = { idees: listeIdees, histo: listeHisto };
@@ -2486,7 +2505,7 @@ async function renderStats() {
     const topG = Object.entries(genres).sort((a, b) => b[1] - a[1]).slice(0, 3);
     const chiffre = (n, t) => '<div class="chiffre"><b>' + n + '</b><span>' + t + '</span></div>';
     const quand = s => fmtJour(s.date_prevue || s.cree_le);
-    const nosSoirees = '<div class="sec"><h3>Nos soirées</h3><div class="chiffres">' + chiffre(avecRes.length, 'films choisis ensemble') + chiffre(votees.length, 'soirées avec vote') + chiffre(revotes, 'revotes') + chiffre(departages, 'départages') + '</div>' +
+    const nosSoirees = '<div class="sec"><h3>Nos soirées</h3><div class="chiffres">' + chiffre(avecRes.length, 'films choisis ensemble') + chiffre(votees.length, 'soirées avec vote') + chiffre(soirees.filter(s => /^Au cinéma/.test(s.titre || '')).length, 'séances au cinéma') + chiffre(revotes, 'revotes') + chiffre(departages, 'départages') + '</div>' +
       (Object.keys(nbProps).length ? '<p class="small" style="margin-top:10px">Propositions : ' + Object.entries(nbProps).sort((a, b) => b[1] - a[1]).map(([id, n]) => esc(profil(id).nom.replace(/_test$/, '')) + ' ' + n).join(' · ') + '</p>' : '') +
       (topG.length ? '<p class="small">Genres gagnants : ' + topG.map(([g, n]) => esc(g) + ' (' + n + ')').join(' · ') + '</p>' : '') +
       (perdants.length ? '<p class="small">Toujours placés, jamais gagnants : ' + perdants.map(([id, n]) => esc((S.films[id] || {}).titre || '?') + ' (' + n + ' fois)').join(' · ') + '</p>' : '') +
@@ -4481,6 +4500,30 @@ async function creerSortie() {
     setTimeout(() => openSortie(so.id), 50);
   } catch (e) { erreur(e); }
 }
+// fin de séance estimée : début + durée du film + 30 min (pubs, bandes-annonces)
+const finSortie = so => so && so.seance ? new Date(so.seance).getTime() + ((S.films[so.tmdb_id] || {}).duree || 120) * 60e3 + 30 * 60e3 : null;
+async function sortieEuLieu(id) {
+  try {
+    const [[so], parts] = await Promise.all([DB.sel('sorties', 'id=eq.' + id), DB.sel('sorties_participants', 'sortie_id=eq.' + id)]);
+    const la = [...document.querySelectorAll('input[name=so-present]:checked')].map(i => i.value);
+    if (!la.length) { toast('Coche qui était là'); return; }
+    await DB.ups('sorties_participants', parts.map(p => ({ sortie_id: id, profil_id: p.profil_id, reponse: la.includes(p.profil_id) ? 'present' : p.reponse === 'oui' ? 'absent' : p.reponse })), 'sortie_id,profil_id');
+    // la séance devient une soirée « vu ensemble » : historique, notes et stats comme les autres
+    const f = S.films[so.tmdb_id] || await getFilm(so.tmdb_id), d = new Date(so.seance || Date.now());
+    const [s] = await DB.ins('soirees', [{ cree_par: S.me.id, formule: 'vue', mode_vote: 'telephones', etat: 'terminee', test: TEST, date_film: isoJour(d), titre: 'Au cinéma · ' + (so.cinema || ''),
+      gagnant_tmdb: so.tmdb_id, lancee_le: d.toISOString(), fin_prevue: new Date(d.getTime() + (f.duree || 120) * 60e3).toISOString() }]);
+    const autres = la.filter(x => x !== S.me.id), moiLa = la.includes(S.me.id);
+    await DB.ins('participants', (moiLa ? [{ soiree_id: s.id, profil_id: S.me.id, statut: 'confirme' }] : []).concat(autres.map(pid => ({ soiree_id: s.id, profil_id: pid, statut: 'en_attente' }))));
+    await vuPourTous(so.tmdb_id, la, d.toISOString());
+    await notifier(autres, 'Séance au cinéma', S.me.nom + ' confirme que vous avez vu ' + f.titre + ' au cinéma. Tu confirmes et tu notes ?', lienSoiree(s.id));
+    closeModal(); toast('Séance enregistrée ✓');
+    if (moiLa) setTimeout(() => modalNote(Object.assign({}, s, { etat: 'terminee' }), S.me.id, so.tmdb_id), 50);
+    if (S.tab === 'soirees') renderSoirees();
+  } catch (e) { erreur(e); }
+}
+async function sortiePasLieu(id) {
+  try { await DB.upd('sorties', 'id=eq.' + id, { annulee: true }); closeModal(); toast('Noté : pas eu lieu'); if (S.tab === 'soirees') renderSoirees(); } catch (e) { erreur(e); }
+}
 async function openSortie(id) {
   if (!S.modalOpen) openModal('<div class="loader">Chargement…</div>');
   try {
@@ -4495,8 +4538,13 @@ async function openSortie(id) {
     const REP = { oui: 'vient', non: 'ne vient pas', invite: 'n\'a pas répondu' };
     setSheet('<div class="winner">' + poster(f.affiche, 'w342') + '<div><div class="small" style="letter-spacing:2px;text-transform:uppercase;font-weight:600">Sortie cinéma</div><h2 style="margin-top:6px">' + esc(f.titre) + '</h2>' +
       '<div class="small">' + esc(so.cinema) + '</div><div class="small" style="font-weight:600">' + esc(so.seance ? fmtQuand(so.seance) : 'séance à définir') + '</div></div></div>' +
-      (so.annulee ? '<p class="err" style="margin-top:12px">Sortie annulée.</p>' : '') +
-      bandeAnnonce(f.video) +
+      (so.annulee ? '<p class="err" style="margin-top:12px">' + (finSortie(so) && finSortie(so) < Date.now() ? 'La séance n\'a pas eu lieu.' : 'Sortie annulée.') + '</p>' : '') +
+      (parts.some(p => p.reponse === 'present') ? '<p class="small" style="margin-top:12px;font-weight:600">' + ico('ok') + ' Vu au cinéma par ' + esc(noms(parts.filter(p => p.reponse === 'present').map(p => p.profil_id))) + '</p>'
+        : !so.annulee && finSortie(so) && finSortie(so) < Date.now() ? '<div class="sec" style="border:3px solid var(--ink);padding:12px;margin-top:14px"><h3>La séance a eu lieu ?</h3><p class="small muted">Qui était là ?</p><div class="stack">' +
+          parts.map(p => '<label class="opt"><input type="checkbox" name="so-present" value="' + p.profil_id + '"' + (p.reponse === 'oui' ? ' checked' : '') + '>' + av(profil(p.profil_id)) + esc(profil(p.profil_id).nom) + '</label>').join('') + '</div>' +
+          '<button class="btn red block" style="margin-top:10px" data-act="sortie-eu" data-id="' + so.id + '">Oui, on l\'a vu</button>' +
+          '<button class="btn ghost block" style="margin-top:8px" data-act="sortie-pas" data-id="' + so.id + '">Non, elle n\'a pas eu lieu</button></div>' : '') +
+      (finSortie(so) && finSortie(so) < Date.now() ? '' : bandeAnnonce(f.video)) +
       (so.annulee ? '' : '<div class="avis avis2" style="margin-top:14px"><button class="' + (moi && moi.reponse === 'oui' ? 'on' : '') + '" data-act="sortie-rep" data-id="' + so.id + '" data-k="oui">Je viens</button>' +
         '<button class="' + (moi && moi.reponse === 'non' ? 'on' : '') + '" data-act="sortie-rep" data-id="' + so.id + '" data-k="non">Je ne viens pas</button></div>') +
       '<div class="sec"><h3>Qui vient ?</h3><div class="stack">' + parts.map(p => '<div class="offre">' + av(profil(p.profil_id)) + '<span class="n">' + esc(profil(p.profil_id).nom) + '</span><span class="small">' + REP[p.reponse] + '</span></div>').join('') + '</div></div>' +
@@ -5031,6 +5079,8 @@ const ACT = {
   'cine-salle': el => { $('#cine-salle').value = el.dataset.k; },
   'creer-sortie': creerSortie,
   sortie: el => openSortie(el.dataset.id),
+  'sortie-eu': el => sortieEuLieu(el.dataset.id),
+  'sortie-pas': el => sortiePasLieu(el.dataset.id),
   'sortie-rep': el => repondreSortie(el.dataset.id, el.dataset.k),
   'sortie-annuler': async el => { try { await DB.upd('sorties', 'id=eq.' + el.dataset.id, { annulee: true }); toast('Sortie annulée'); closeModal(); if (S.tab === 'soirees') renderSoirees(); } catch (e) { erreur(e); } },
   'push-on': pushOn,
