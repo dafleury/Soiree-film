@@ -228,7 +228,12 @@ async function prix() {
   const frais = new Set(deja.filter(d => Date.now() - Date.parse(d.maj) < 3 * 864e5).map(d => d.tmdb_id));
   const films = [];
   for (let i = 0; i < ids.length; i += 150) films.push(...await sel('films', 'tmdb_id=in.(' + ids.slice(i, i + 150).join(',') + ')&select=tmdb_id,titre,titre_original,offres'));
-  if (MODE === 'prix') try { console.log('Memento en base : ' + JSON.stringify(await sel('prix', 'tmdb_id=eq.77')).slice(0, 300)); console.log('Test prix_film (Memento) : ' + JSON.stringify(await db('POST', 'rpc/prix_film', { p_tmdb: 77, p_titres: ['Memento'] })).slice(0, 400)); } catch (e) { console.log('Test prix_film : ' + e.message); }
+  if (MODE === 'prix') try {
+    for (const op of ['popularTitles', 'searchTitles']) {
+      const r = await fetch('https://apis.justwatch.com/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: `query P($f: TitleFilter!, $country: Country!, $language: Language!, $first: Int!) { ${op}(country: $country, filter: $f, first: $first) { edges { node { objectType content(country: $country, language: $language) { title originalReleaseYear externalIds { tmdbId imdbId } } } } } }`, variables: { f: { searchQuery: 'Memento', objectTypes: ['MOVIE'] }, country: 'FR', language: 'fr', first: 6 } }) });
+      console.log('Debug ' + op + ' : ' + (await r.text()).slice(0, 700));
+    }
+  } catch (e) { console.log('Debug : ' + e.message); }
   if (MODE === 'prix') console.log('Exemples : ' + JSON.stringify(await sel('prix', 'select=tmdb_id,offres&limit=3')).slice(0, 900));
   const aFaire = films.filter(f => !frais.has(f.tmdb_id) && f.offres && ((f.offres.rent || []).length || (f.offres.buy || []).length)
     && !(f.offres.flatrate || []).some(p => abos.includes(p.id))).slice(0, 120);
