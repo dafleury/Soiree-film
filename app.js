@@ -4156,6 +4156,11 @@ document.addEventListener('pointerdown', e => {
 });
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => document.addEventListener(t, () => clearTimeout(S.lpT)));
 document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-act=plus1]')) e.preventDefault(); });
+// liste des épisodes de la saison choisie (nombre connu par TMDB ; sinon 30 par défaut)
+function optionsEpisodes(id, saison, choisi) {
+  const n = (epsDe(id) || {})[saison] || Math.max(30, choisi || 0);
+  return '<option value="">–</option>' + Array.from({ length: n }, (_, i) => '<option value="' + (i + 1) + '"' + (choisi === i + 1 ? ' selected' : '') + '>' + (i + 1) + '</option>').join('');
+}
 function carteGroupe(g) {
   const s = g.series || S.series[g.tmdb_id] || {}, info = texteProgres(s, g) || infoEpisodes(s);
   const ou = g.saison ? 'S' + g.saison + (g.episode ? ' · É' + g.episode : '') : '';
@@ -4278,6 +4283,7 @@ async function openSerie(id, versGroupe) {
     S.groupe = { id: g && g.id, tmdb: s.tmdb_id, membres: g ? g.membres || [] : [S.me.id], saison: g && g.saison, episode: g && g.episode };
     const info = infoEpisodes(s);
     const fam = famille();
+    chargerEps(s.tmdb_id).then(() => { const e = $('#grp-e'), sa = $('#grp-s'); if (e && sa) e.innerHTML = optionsEpisodes(s.tmdb_id, +sa.value, +e.value || S.groupe.episode); }).catch(() => {});
     setTimeout(() => recompenses([+id], true).then(r => { const el = $('#recomp'), x = r[+id]; if (el && x) el.innerHTML = recompHtml(x); }).catch(() => {}), 0);
     setTimeout(() => afficherClassements(+id, true), 0);
     setTimeout(() => lienWiki($('#wiki'), 'serie', +id, (s.titre || s.name || '') + ' série'), 0);
@@ -4302,7 +4308,7 @@ async function openSerie(id, versGroupe) {
       fam.map(p => '<button class="chip ' + (S.groupe.membres.includes(p.id) ? 'on' : '') + '" data-act="grp-membre" data-id="' + p.id + '">' + av(p) + esc(p.nom) + '</button>').join('') + '</div>' +
       '<div class="row" style="margin-top:10px;flex-wrap:nowrap"><label class="small" style="flex:1">Saison<select id="grp-s">' + '<option value="">–</option>' +
       Array.from({ length: s.nb_saisons || 1 }, (_, i) => '<option' + (S.groupe.saison === i + 1 ? ' selected' : '') + '>' + (i + 1) + '</option>').join('') + '</select></label>' +
-      '<label class="small" style="flex:1">Dernier épisode vu<input type="number" id="grp-e" min="1" value="' + (S.groupe.episode || '') + '" style="width:100%;min-height:46px;border:2px solid var(--ink);background:var(--bg2);padding:8px;font-size:16px"></label></div>' +
+      '<label class="small" style="flex:1">Dernier épisode vu<select id="grp-e">' + optionsEpisodes(s.tmdb_id, S.groupe.saison, S.groupe.episode) + '</select></label></div>' +
       (g && g.saison ? '<div class="row" style="margin-top:10px;align-items:center"><span class="small" style="flex:1;font-weight:600">S' + g.saison + ' · É' + (g.episode || 0) + (texteProgres(s, g) ? ' · ' + texteProgres(s, g) : '') + '</span><button class="btn" data-act="plus1" data-id="' + s.tmdb_id + '">+1 épisode</button></div>' : '') +
       '<button class="btn red block" style="margin-top:10px" data-act="grp-sauver">' + ico('ok') + ' ' + (g ? 'Enregistrer' : 'On la regarde') + '</button>' +
       (g ? '<button class="btn ghost block" style="margin-top:8px" data-act="grp-arreter">On a arrêté de la regarder</button>' : '') + '</div>' +
@@ -5091,6 +5097,7 @@ document.addEventListener('click', ev => {
 });
 document.addEventListener('change', ev => {
   const a = ev.target.dataset && ev.target.dataset.act;
+  if (ev.target.id === 'grp-s' && $('#grp-e')) { $('#grp-e').innerHTML = optionsEpisodes(S.groupe.tmdb, +ev.target.value, null); return; }
   if (a === 'abo') majAbo(ev.target);
   else if (a === 'locplat') majLocPlat(ev.target);
   else if (a === 'pref') majPref(ev.target);
