@@ -950,7 +950,7 @@ async function prixFiche(f) {
   if (!(o.rent || []).length && !(o.buy || []).length) return;
   if (S.prix && S.prix[f.tmdb_id] && Object.keys(S.prix[f.tmdb_id]).length) return;
   try {
-    const r = await DB.req('POST', 'rpc/prix_film', { p_tmdb: f.tmdb_id, p_titres: [f.titre, f.titre_original].filter(Boolean) });
+    const r = await DB.req('POST', 'rpc/prix_film', { p_tmdb: f.tmdb_id, p_titres: [f.titre, f.titre_original].filter(Boolean), p_annee: f.sortie ? +String(f.sortie).slice(0, 4) : null });
     if (!r || r.erreur || !Object.keys(r).length) return;
     (S.prix = S.prix || {})[f.tmdb_id] = r;
     const z = $('#offres-f'); if (z && S.ficheOuverte === 'f' + f.tmdb_id) z.innerHTML = offresHtml(f);

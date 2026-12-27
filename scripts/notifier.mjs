@@ -193,7 +193,7 @@ async function quotidien() {
 /* --- Prix de location / achat (JustWatch : TMDB ne donne pas les prix) --- */
 const JW_Q = `query P($f: TitleFilter!, $country: Country!, $language: Language!, $first: Int!) {
   popularTitles(country: $country, filter: $f, first: $first) { edges { node { objectType
-    content(country: $country, language: $language) { title originalReleaseYear externalIds { tmdbId } }
+    content(country: $country, language: $language) { title originalTitle originalReleaseYear externalIds { tmdbId } }
     offers(country: $country, platform: WEB) { monetizationType retailPriceValue standardWebURL package { clearName } } } } } }`;
 const normP = n => String(n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
 async function prixJustWatch(f) {
@@ -203,7 +203,11 @@ async function prixJustWatch(f) {
       body: JSON.stringify({ query: JW_Q, variables: { f: { searchQuery: q, objectTypes: ['MOVIE'] }, country: 'FR', language: 'fr', first: 6 } }) });
     const j = await r.json();
     if (j.errors) throw new Error('JustWatch : ' + j.errors.map(e => e.message).join(' / ').slice(0, 300));
-    const n = ((j.data || {}).popularTitles || { edges: [] }).edges.map(e => e.node).find(n => String(((n.content || {}).externalIds || {}).tmdbId) === String(f.tmdb_id));
+    const noeuds = ((j.data || {}).popularTitles || { edges: [] }).edges.map(e => e.node);
+    const an = f.sortie ? +String(f.sortie).slice(0, 4) : 0, ti = essais.map(t => t.toLowerCase());
+    // JustWatch a parfois un mauvais identifiant TMDB : on reconnaît aussi le film par son titre et son année
+    const n = noeuds.find(n => String(((n.content || {}).externalIds || {}).tmdbId) === String(f.tmdb_id))
+      || noeuds.find(n => an && Math.abs((n.content.originalReleaseYear || 0) - an) <= 1 && (ti.includes(String(n.content.title).toLowerCase()) || ti.includes(String(n.content.originalTitle).toLowerCase())));
     if (!n) continue;
     const o = {};
     (n.offers || []).forEach(x => {
@@ -227,13 +231,8 @@ async function prix() {
   try { deja = await sel('prix', 'select=tmdb_id,maj'); } catch (e) { console.log('Table prix absente (migration 015) : ' + e.message); return; }
   const frais = new Set(deja.filter(d => Date.now() - Date.parse(d.maj) < 3 * 864e5).map(d => d.tmdb_id));
   const films = [];
-  for (let i = 0; i < ids.length; i += 150) films.push(...await sel('films', 'tmdb_id=in.(' + ids.slice(i, i + 150).join(',') + ')&select=tmdb_id,titre,titre_original,offres'));
-  if (MODE === 'prix') try {
-    for (const op of ['popularTitles', 'searchTitles']) {
-      const r = await fetch('https://apis.justwatch.com/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: `query P($f: TitleFilter!, $country: Country!, $language: Language!, $first: Int!) { ${op}(country: $country, filter: $f, first: $first) { edges { node { objectType content(country: $country, language: $language) { title originalReleaseYear externalIds { tmdbId imdbId } } } } } }`, variables: { f: { searchQuery: 'Memento', objectTypes: ['MOVIE'] }, country: 'FR', language: 'fr', first: 6 } }) });
-      console.log('Debug ' + op + ' : ' + (await r.text()).slice(0, 700));
-    }
-  } catch (e) { console.log('Debug : ' + e.message); }
+  for (let i = 0; i < ids.length; i += 150) films.push(...await sel('films', 'tmdb_id=in.(' + ids.slice(i, i + 150).join(',') + ')&select=tmdb_id,titre,titre_original,sortie,offres'));
+  if (MODE === 'prix') try { console.log('Test Memento : ' + JSON.stringify(await prixJustWatch({ tmdb_id: 77, titre: 'Memento', titre_original: 'Memento', sortie: '2000-10-11' })).slice(0, 300)); } catch (e) { console.log('Test Memento : ' + e.message); }
   if (MODE === 'prix') console.log('Exemples : ' + JSON.stringify(await sel('prix', 'select=tmdb_id,offres&limit=3')).slice(0, 900));
   const aFaire = films.filter(f => !frais.has(f.tmdb_id) && f.offres && ((f.offres.rent || []).length || (f.offres.buy || []).length)
     && !(f.offres.flatrate || []).some(p => abos.includes(p.id))).slice(0, 120);
