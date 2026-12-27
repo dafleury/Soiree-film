@@ -232,7 +232,6 @@ async function prix() {
   const frais = new Set(deja.filter(d => Date.now() - Date.parse(d.maj) < 3 * 864e5).map(d => d.tmdb_id));
   const films = [];
   for (let i = 0; i < ids.length; i += 150) films.push(...await sel('films', 'tmdb_id=in.(' + ids.slice(i, i + 150).join(',') + ')&select=tmdb_id,titre,titre_original,sortie,offres'));
-  if (MODE === 'prix') try { console.log('Test Memento : ' + JSON.stringify(await prixJustWatch({ tmdb_id: 77, titre: 'Memento', titre_original: 'Memento', sortie: '2000-10-11' })).slice(0, 300)); } catch (e) { console.log('Test Memento : ' + e.message); }
   if (MODE === 'prix') console.log('Exemples : ' + JSON.stringify(await sel('prix', 'select=tmdb_id,offres&limit=3')).slice(0, 900));
   const aFaire = films.filter(f => !frais.has(f.tmdb_id) && f.offres && ((f.offres.rent || []).length || (f.offres.buy || []).length)
     && !(f.offres.flatrate || []).some(p => abos.includes(p.id))).slice(0, 120);

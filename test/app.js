@@ -3685,6 +3685,8 @@ async function renderReglages() {
       '<button class="btn ghost" data-act="editer-profil" data-id="' + p.id + '">Modifier</button></div>').join('') + '</div>' +
     '<p class="small muted">Dans « Modifier », tu peux aussi associer le numéro WhatsApp de chacun, pour le prévenir quand tu lui proposes un film (gardé sur ce téléphone).</p>' +
     '<div class="row" style="margin-top:10px"><button class="btn" data-act="nouveau-profil">+ Nouveau profil</button><button class="btn ghost" data-act="profils">Changer de profil</button></div></div>' +
+    (S.profils.some(p => p.actif === false && !p.invite && (TEST ? p.test : !p.test)) ? '<div class="sec"><h3>Profils archivés</h3><p class="small muted">Leurs listes, notes et soirées sont gardées.</p><div class="stack">' +
+      S.profils.filter(p => p.actif === false && !p.invite && (TEST ? p.test : !p.test)).map(p => '<div class="offre">' + av(p) + '<span class="n">' + esc(p.nom) + '</span><button class="btn ghost" data-act="restaurer-profil" data-id="' + p.id + '">Restaurer</button></div>').join('') + '</div></div>' : '') +
     '<div class="sec"><h3>Statistiques</h3><button class="btn" data-act="tab" data-k="stats">Voir toutes les statistiques</button></div>' +
     '<div class="sec"><h3>Grand écran</h3><p class="small muted">Pour le vidéoprojecteur : la soirée en cours (bandes-annonces, vote, résultat) et vos plateformes, à la télécommande.</p><a class="btn" href="?tv=1">Ouvrir le grand écran</a></div>' +
     '<div class="sec"><h3>Nos abonnements</h3><p class="small muted">Les films disponibles sur ces plateformes sont marqués « Sur nos abonnements ».</p>' +
@@ -3884,8 +3886,34 @@ async function devenir(id) {
   if (S.tab === 'soiree') majSoiree(true); else go(S.tab);
   veille(); verifierAbonnementPush(); toast('Tu es ' + p.nom);
 }
-async function archiverProfil() {
-  try { await DB.upd('profils', 'id=eq.' + S.edition.id, { actif: false }); profil(S.edition.id).actif = false; closeModal(); renderReglages(); } catch (e) { erreur(e); }
+// archiver / restaurer un profil : protégé par un mot de passe (seule son empreinte SHA-256 est gardée en base)
+async function empreinte(t) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('soiree-films:' + t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+async function avecMotDePasse(action) {
+  const r = (await DB.sel('reglages', 'cle=eq.mdp_profils'))[0], h = r && r.valeur && r.valeur.h;
+  S.mdpSuite = { action, h };
+  openModal('<h2>' + (h ? 'Mot de passe' : 'Choisis un mot de passe') + '</h2><p class="small muted">' + (h ? 'Archiver ou restaurer un profil est réservé à qui connaît le mot de passe.' : 'Il sera demandé pour archiver ou restaurer un profil.') + '</p>' +
+    '<input type="password" id="mdp1" placeholder="Mot de passe" style="margin-top:12px" autocomplete="off">' + (h ? '' : '<input type="password" id="mdp2" placeholder="Encore une fois" style="margin-top:8px" autocomplete="off">') +
+    '<button class="btn red block" style="margin-top:14px" data-act="mdp-ok">Valider</button><button class="btn ghost block" style="margin-top:8px" data-act="fermer">Annuler</button>');
+  setTimeout(() => { const i = $('#mdp1'); if (i) i.focus(); }, 50);
+}
+async function mdpValider() {
+  const m = S.mdpSuite; if (!m) return;
+  const v = ($('#mdp1') || {}).value || '';
+  if (v.length < 4) { toast('Au moins 4 caractères'); return; }
+  try {
+    if (!m.h) {
+      if (v !== ($('#mdp2') || {}).value) { toast('Les deux mots de passe diffèrent'); return; }
+      await DB.ups('reglages', [{ cle: 'mdp_profils', valeur: { h: await empreinte(v) } }], 'cle');
+    } else if (await empreinte(v) !== m.h) { toast('Mot de passe incorrect'); return; }
+    closeModal(); S.mdpSuite = null; await m.action();
+  } catch (e) { erreur(e); }
+}
+function archiverProfil() {
+  const id = S.edition.id;
+  avecMotDePasse(async () => { await DB.upd('profils', 'id=eq.' + id, { actif: false }); profil(id).actif = false; toast('Profil archivé'); renderReglages(); });
+}
+function restaurerProfil(id) {
+  avecMotDePasse(async () => { await DB.upd('profils', 'id=eq.' + id, { actif: true }); profil(id).actif = true; toast('Profil restauré'); renderReglages(); });
 }
 
 /* ---------- Avis rapide et bande-annonce ---------- */
@@ -4897,6 +4925,8 @@ const ACT = {
   couleur: el => { S.edition.couleur = el.dataset.k; document.querySelectorAll('.colors button').forEach(b => b.classList.toggle('on', b === el)); },
   'sauver-profil': sauverProfil,
   'archiver-profil': archiverProfil,
+  'restaurer-profil': el => restaurerProfil(el.dataset.id),
+  'mdp-ok': mdpValider,
   // changer de profil : l'ancien reste actif tant qu'on n'en a pas choisi un autre ; le retour arrière y revient
   profils: () => { S.meAvant = S.me; S.choixProfil = true; try { history.pushState({ p: 1 }, ''); } catch (e) { /* rien */ } showProfils(); },
   reglages: () => go('reglages'),
