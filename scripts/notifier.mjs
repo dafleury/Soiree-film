@@ -228,6 +228,7 @@ async function prix() {
   const frais = new Set(deja.filter(d => Date.now() - Date.parse(d.maj) < 3 * 864e5).map(d => d.tmdb_id));
   const films = [];
   for (let i = 0; i < ids.length; i += 150) films.push(...await sel('films', 'tmdb_id=in.(' + ids.slice(i, i + 150).join(',') + ')&select=tmdb_id,titre,titre_original,offres'));
+  console.log('Prix : ' + ids.length + ' films suivis, ' + films.length + ' trouvés en base, ' + films.filter(f => f.offres && ((f.offres.rent || []).length || (f.offres.buy || []).length)).length + ' avec location/achat, abonnements ' + JSON.stringify(abos));
   const aFaire = films.filter(f => !frais.has(f.tmdb_id) && f.offres && ((f.offres.rent || []).length || (f.offres.buy || []).length)
     && !(f.offres.flatrate || []).some(p => abos.includes(p.id))).slice(0, 120);
   let ok = 0, rien = 0;
