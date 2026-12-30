@@ -94,7 +94,22 @@ function diffOffres(a, b) {
   });
   return parts.join(' · ');
 }
-function pickVideo(d) {
+function pickVideo(d) { const v = classerVideos(d); return v[0] ? v[0].key : null; }
+// une autre bande-annonce pour un film déjà proposé à une soirée précédente (s'il en existe une autre) : la 2e meilleure, puis la 3e…
+async function autresBA(liste, soireeId) {
+  const ids = liste.map(f => f && f.tmdb_id).filter(Boolean); if (!ids.length) return liste;
+  try {
+    const props = await DB.sel('propositions', 'tmdb_id=in.(' + ids.join(',') + ')&soiree_id=neq.' + soireeId + '&select=tmdb_id,soiree_id');
+    const fois = {}; props.forEach(p => { (fois[p.tmdb_id] = fois[p.tmdb_id] || new Set()).add(p.soiree_id); });
+    return await Promise.all(liste.map(async f => {
+      const n = fois[f.tmdb_id] ? fois[f.tmdb_id].size : 0; if (!n) return f;
+      const d = await TMDB('/movie/' + f.tmdb_id, { append_to_response: 'videos', include_video_language: 'fr,en,null' }).catch(() => null);
+      const bandes = d ? classerVideos(d).filter(v => ['Trailer', 'Teaser'].includes(v.type)) : [];
+      return bandes.length > 1 ? Object.assign({}, f, { video: bandes[n % bandes.length].key }) : f;
+    }));
+  } catch (e) { return liste; }
+}
+function classerVideos(d) {
   const v = ((d.videos && d.videos.results) || []).filter(x => x.site === 'YouTube');
   // de préférence la VOST (version originale sous-titrée en français), sinon la VF, sinon la VO ;
   // à langue égale, la meilleure image (la résolution compte moins que la langue)
@@ -104,7 +119,7 @@ function pickVideo(d) {
     // films anciens : les bandes-annonces de ressortie ou de restauration ont une bien meilleure image ; à défaut, la plus récente
     (ancien ? (/4k|restaur|remaster|ressortie|re-?release|anniversa/i.test(x.name || '') ? 1.5 : 0) + Math.max(0, (+String(x.published_at || '').slice(0, 4) || 2000) - 2000) * 0.02 : 0);
   v.sort((a, b) => sc(b) - sc(a));
-  return v[0] ? v[0].key : null;
+  return v;
 }
 function certifFR(d) {
   const fr = ((d.release_dates && d.release_dates.results) || []).find(r => r.iso_3166_1 === 'FR');
@@ -1942,7 +1957,7 @@ async function devoiler(D) {
     await ecranSoiree(D.s.id);
     const l = propsUniques(D.props).map(p => S.films[p.tmdb_id]).filter(Boolean);
     for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
-    lancerBA(l, true);
+    lancerBA(await autresBA(l, D.s.id), true);
   } catch (e) { erreur(e); }
 }
 async function ouvrirVote(D) {
@@ -5255,7 +5270,7 @@ const ACT = {
         if (e.key === 'Enter' || e.key === 'ArrowDown') { const t = document.querySelector('#crit-res-t .tv-tile.poster'); if (t) { e.preventDefault(); e.stopPropagation(); t.focus(); } } }); } },
   'fe-nav': el => carrouselAller(+el.dataset.k),
   'fe-ba': el => { const f = el.dataset.tv ? S.series[+el.dataset.id] : S.films[+el.dataset.id]; if (f) lancerBA([f]); },
-  'ba-lancer': () => { const D = S.ecranD; const l = (D.s.etat === 'propositions' ? D.props : candidatsDe(D)).map(p => S.films[p.tmdb_id]).filter(Boolean); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } if (l.length) lancerBA(l, true); },
+  'ba-lancer': () => { const D = S.ecranD; const l = (D.s.etat === 'propositions' ? D.props : candidatsDe(D)).map(p => S.films[p.tmdb_id]).filter(Boolean); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } if (l.length) autresBA(l, D.s.id).then(x => lancerBA(x, true)); },
   'tv-lancer': el => { try { if (!window.SoireeTV.lancer(el.dataset.p, el.dataset.u)) toast('Appli introuvable sur le projecteur'); } catch (e) { toast('Impossible de lancer l\'appli'); } },
   'tv-depouiller': () => { const D = S.ecranD; if (D) depouiller(D.s.id, true); },
   'rev-rejouer': () => { S.revRejouer = true; S.ecranSig = ''; ecranMaj(); },
