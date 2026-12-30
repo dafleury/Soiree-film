@@ -1052,10 +1052,30 @@ function recompHtml(x) {
   const prix = x.prix.slice().sort(tri), nom = x.nom.filter(l => !x.prix.includes(l)).sort(tri);
   const notes = Object.entries(x.notes).map(([k, v]) => k + ' ' + v);
   let h = '';
-  if (prix.length) h += '<div class="recomp' + (niveauPrix(prix[0]) === 1 ? '' : ' sans') + '">' + (niveauPrix(prix[0]) === 1 ? ico('couronne') : '') + '<span>' + prix.slice(0, 4).map(esc).join(' · ') + (prix.length > 4 ? ' · et ' + (prix.length - 4) + ' autres prix' : '') + '</span></div>';
+  if (prix.length) h += '<div class="recomp' + (niveauPrix(prix[0]) === 1 ? '' : ' sans') + '">' + (niveauPrix(prix[0]) === 1 ? ico('couronne') : '') + '<span>' + prix.slice(0, 4).map(l => '<a href="#" class="lien-prix" data-act="prix-liste" data-k="' + esc(l) + '">' + esc(l) + '</a>').join(' · ') + (prix.length > 4 ? ' · et ' + (prix.length - 4) + ' autres prix' : '') + '</span></div>';
   if (nom.length) h += '<div class="small muted">' + (prix.length ? 'Aussi ' : '') + nom.length + ' nomination' + (nom.length > 1 ? 's' : '') + (niveauPrix(nom[0]) ? ', dont ' + esc(nom[0]) : '') + '</div>';
   if (notes.length) h += '<div class="small muted">Critique : ' + esc(notes.join(' · ')) + '</div>';
   return h;
+}
+// Tous les films qui ont reçu une récompense (Wikidata), du plus récent au plus ancien
+async function modalPrix(label) {
+  openModal('<h2>' + esc(label) + '</h2><div id="prix-l"><div class="loader">…</div></div>');
+  try {
+    const lit = JSON.stringify(label);
+    const q = 'SELECT ?tmdb ?titre (MAX(?y) AS ?an) WHERE { VALUES ?lab { ' + lit + '@fr ' + lit + '@en } ?a rdfs:label ?lab. ?film p:P166 ?st. ?st ps:P166 ?a. ' +
+      'OPTIONAL { ?st pq:P585 ?d. BIND(YEAR(?d) AS ?y) } ?film wdt:P4947 ?tmdb. OPTIONAL { ?film rdfs:label ?tfr. FILTER(LANG(?tfr) = "fr") } ' +
+      'OPTIONAL { ?film rdfs:label ?ten. FILTER(LANG(?ten) = "en") } BIND(COALESCE(?tfr, ?ten) AS ?titre) } GROUP BY ?tmdb ?titre';
+    const r = await fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), { headers: { Accept: 'application/sparql-results+json' } }).then(x => x.json());
+    const vus = new Set((S.liste || []).filter(x => x.vu).map(x => x.tmdb_id));
+    const vu = id => vus.has(id) || (S.etat && S.etat[id] && S.etat[id].vu);
+    const l = (r.results.bindings || []).map(b => ({ id: +b.tmdb.value, titre: b.titre ? b.titre.value : '?', an: b.an ? +b.an.value : 0 }))
+      .filter((x, i, a) => a.findIndex(y => y.id === x.id) === i).sort((a, b) => b.an - a.an);
+    const z = $('#prix-l'); if (!z) return;
+    if (!l.length) { z.innerHTML = '<p class="muted">Liste introuvable pour cette récompense.</p>'; return; }
+    const nbVus = l.filter(x => vu(x.id)).length;
+    z.innerHTML = '<p class="small muted">' + l.length + ' films' + (nbVus ? ' · tu en as vu ' + nbVus : '') + '</p><div class="stack">' +
+      l.map(x => '<button class="hist" data-act="film" data-id="' + x.id + '"><span><b>' + esc(x.titre) + '</b>' + (vu(x.id) ? ' <span class="small" style="color:var(--red)">✓ vu</span>' : '') + '<br><span class="small muted">' + (x.an || '') + '</span></span></button>').join('') + '</div>';
+  } catch (e) { const z = $('#prix-l'); if (z) z.innerHTML = '<div class="err">Wikidata ne répond pas pour l\'instant.</div>'; }
 }
 // Couronne sur les affiches de films primés (niveau 1), partout dans l'appli
 function couronner() {
@@ -5211,6 +5231,7 @@ const ACT = {
   'idee-pour': el => { const I = S.idee, id = el.dataset.id; I.pour = I.pour.includes(id) ? I.pour.filter(x => x !== id) : [...I.pour, id]; el.classList.toggle('on', I.pour.includes(id)); },
   'creer-idee': creerIdee,
   exporter: () => exporterDonnees(),
+  'prix-liste': (el, ev) => { if (ev) ev.preventDefault(); S.ficheOuverte = null; modalPrix(el.dataset.k); },
   'export-letterboxd': () => exporterLetterboxd(),
   'wa-associer': el => waAssocier(el.dataset.id),
   'wa-sauver': el => { const n = waNum($('#wa-num').value); if (!n) { toast('Numéro incomplet'); return; } const C = waContacts(); C[el.dataset.id] = n; lsSet('sf_wa', C); closeModal(); toast('Contact associé'); if (S.tab === 'reglages') setTimeout(renderReglages, 450); },
