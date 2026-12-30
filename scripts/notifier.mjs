@@ -233,6 +233,15 @@ async function prix() {
   const films = [];
   for (let i = 0; i < ids.length; i += 150) films.push(...await sel('films', 'tmdb_id=in.(' + ids.slice(i, i + 150).join(',') + ')&select=tmdb_id,titre,titre_original,sortie,offres'));
   if (MODE === 'prix') try { console.log('Test SQL Memento : ' + JSON.stringify(await db('POST', 'rpc/prix_film', { p_tmdb: 77, p_titres: ['Memento'], p_annee: 2000 })).slice(0, 300)); } catch (e) { console.log('Test SQL Memento : ' + e.message); }
+  if (MODE === 'prix') try {
+    const abos2 = ((await sel('reglages', 'cle=eq.abonnements&select=valeur'))[0] || {}).valeur || [];
+    const h = await sel('historique_offres', 'date=gte.' + new Date(Date.now() - 21 * 864e5).toISOString() + '&select=tmdb_id,date,resume,avant,apres&order=date.desc');
+    const dispo = o => o && (((o.flatrate || []).some(p => abos2.includes(p.id))) || (o.free || []).length || (o.ads || []).length || (o.rent || []).length);
+    const envD = new Set((await sel('liste', 'vu=eq.false&profil_id=eq.' + ((await sel('profils', 'nom=eq.David&select=id'))[0] || {}).id + '&select=tmdb_id')).map(r => r.tmdb_id));
+    const arr = h.filter(x => !dispo(x.avant) && dispo(x.apres));
+    console.log('Diag arrivées : ' + h.length + ' changements en 21 j, ' + arr.length + ' arrivées, dont ' + arr.filter(x => envD.has(x.tmdb_id)).length + ' dans les envies de David : ' + JSON.stringify(arr.filter(x => envD.has(x.tmdb_id)).map(x => [x.tmdb_id, x.date.slice(0, 10), x.resume])).slice(0, 600));
+    console.log('Diag exemples changements envies : ' + JSON.stringify(h.filter(x => envD.has(x.tmdb_id)).slice(0, 8).map(x => [x.tmdb_id, x.date.slice(0, 10), x.resume])).slice(0, 900));
+  } catch (e) { console.log('Diag : ' + e.message); }
   if (MODE === 'prix') console.log('Exemples : ' + JSON.stringify(await sel('prix', 'select=tmdb_id,offres&limit=3')).slice(0, 900));
   const aFaire = films.filter(f => !frais.has(f.tmdb_id) && f.offres && ((f.offres.rent || []).length || (f.offres.buy || []).length)
     && !(f.offres.flatrate || []).some(p => abos.includes(p.id))).slice(0, 120);
