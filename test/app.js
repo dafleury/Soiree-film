@@ -621,6 +621,14 @@ async function renderListe() {
     rows.forEach(r => { if (r.films) S.films[r.tmdb_id] = r.films; });
     rs.forEach(r => { if (r.series) S.series[r.tmdb_id] = r.series; });
     S.liste = rows; S.listeS = rs; S.mesIds = new Set(rows.map(r => r.tmdb_id)); S.mesSeries = new Set(rs.map(r => r.tmdb_id));
+    // films de mes envies qui viennent d'arriver (pas dispo, ni à louer → maintenant sur un abonnement, gratuit ou à louer) : ils remontent en tête
+    S.arrivees = {};
+    const env = rows.filter(r => !r.vu).map(r => r.tmdb_id);
+    if (env.length) {
+      const h = await DB.sel('historique_offres', 'tmdb_id=in.(' + env.join(',') + ')&date=gte.' + new Date(Date.now() - 21 * 864e5).toISOString() + '&select=tmdb_id,date,avant,apres&order=date.desc').catch(() => []);
+      const dispo = o => ['abo', 'gratuit', 'payant'].includes(statut({ offres: o || {} }).code);
+      h.forEach(x => { if (!S.arrivees[x.tmdb_id] && !dispo(x.avant) && dispo(x.apres)) S.arrivees[x.tmdb_id] = x.date; });
+    }
     if (S.tab !== 'liste') return;
     drawListe();
     rafraichir(rows.map(r => r.tmdb_id));
@@ -628,7 +636,8 @@ async function renderListe() {
 }
 function drawListe() {
   if (S.vueListe !== 'liste' || !S.liste) return;
-  const items = S.liste.filter(r => r.films).map(r => ({ type: 'film', r, f: r.films, date: r.ajoute_le, vu: r.vu, avis: r.avis }))
+  const arr = S.arrivees || {}, plusRecent = (a, b) => b && String(b) > String(a) ? b : a;
+  const items = S.liste.filter(r => r.films).map(r => ({ type: 'film', r, f: r.films, date: plusRecent(r.ajoute_le, !r.vu && arr[r.tmdb_id]), vu: r.vu, avis: r.avis }))
     .concat((S.listeS || []).filter(r => r.series).map(r => ({ type: 'serie', r, f: r.series, date: r.ajoute_le, vu: r.statut === 'vu', avis: r.avis, statut: r.statut })))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const F = {
