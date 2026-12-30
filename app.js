@@ -626,8 +626,10 @@ async function renderListe() {
     const env = rows.filter(r => !r.vu).map(r => r.tmdb_id);
     if (env.length) {
       const h = await DB.sel('historique_offres', 'tmdb_id=in.(' + env.join(',') + ')&date=gte.' + new Date(Date.now() - 21 * 864e5).toISOString() + '&select=tmdb_id,date,avant,apres&order=date.desc').catch(() => []);
-      const dispo = o => ['abo', 'gratuit', 'payant'].includes(statut({ offres: o || {} }).code);
-      h.forEach(x => { if (!S.arrivees[x.tmdb_id] && !dispo(x.avant) && dispo(x.apres)) S.arrivees[x.tmdb_id] = x.date; });
+      // arrivée = maintenant sur nos abonnements (ou gratuit) alors qu'il n'y était pas, ou à louer alors qu'il n'était visible nulle part
+      const code = o => statut({ offres: o || {} }).code, chez = c => ['abo', 'gratuit'].includes(c);
+      h.forEach(x => { const a = code(x.avant), b = code(x.apres);
+        if (!S.arrivees[x.tmdb_id] && ((chez(b) && !chez(a)) || (b === 'payant' && !chez(a) && a !== 'payant'))) S.arrivees[x.tmdb_id] = x.date; });
     }
     if (S.tab !== 'liste') return;
     drawListe();
@@ -636,8 +638,9 @@ async function renderListe() {
 }
 function drawListe() {
   if (S.vueListe !== 'liste' || !S.liste) return;
-  const arr = S.arrivees || {}, plusRecent = (a, b) => b && String(b) > String(a) ? b : a;
-  const items = S.liste.filter(r => r.films).map(r => ({ type: 'film', r, f: r.films, date: plusRecent(r.ajoute_le, !r.vu && arr[r.tmdb_id]), vu: r.vu, avis: r.avis }))
+  // les envies qui viennent d'arriver passent devant tout le reste (la plus récente arrivée d'abord)
+  const arr = S.arrivees || {};
+  const items = S.liste.filter(r => r.films).map(r => ({ type: 'film', r, f: r.films, date: !r.vu && arr[r.tmdb_id] ? '9' + arr[r.tmdb_id] : r.ajoute_le, vu: r.vu, avis: r.avis }))
     .concat((S.listeS || []).filter(r => r.series).map(r => ({ type: 'serie', r, f: r.series, date: r.ajoute_le, vu: r.statut === 'vu', avis: r.avis, statut: r.statut })))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const F = {
