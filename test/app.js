@@ -1057,7 +1057,31 @@ function recompHtml(x) {
   if (notes.length) h += '<div class="small muted">Critique : ' + esc(notes.join(' · ')) + '</div>';
   return h;
 }
-// Tous les films qui ont reçu une récompense (Wikidata), du plus récent au plus ancien
+// Tous les films qui ont reçu une récompense (Wikidata) : [{ id, titre, an }] du plus récent au plus ancien
+async function filmsDuPrix(label) {
+  S.prixCache = S.prixCache || {}; if (S.prixCache[label]) return S.prixCache[label];
+  const lit = JSON.stringify(label);
+  const q = 'SELECT ?tmdb ?titre (MAX(?y) AS ?an) WHERE { VALUES ?lab { ' + lit + '@fr ' + lit + '@en } ?a rdfs:label ?lab. ?film p:P166 ?st. ?st ps:P166 ?a. ' +
+    'OPTIONAL { ?st pq:P585 ?d. BIND(YEAR(?d) AS ?y) } ?film wdt:P4947 ?tmdb. OPTIONAL { ?film rdfs:label ?tfr. FILTER(LANG(?tfr) = "fr") } ' +
+    'OPTIONAL { ?film rdfs:label ?ten. FILTER(LANG(?ten) = "en") } BIND(COALESCE(?tfr, ?ten) AS ?titre) } GROUP BY ?tmdb ?titre';
+  const r = await fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), { headers: { Accept: 'application/sparql-results+json' } }).then(x => x.json());
+  return (S.prixCache[label] = (r.results.bindings || []).map(b => ({ id: +b.tmdb.value, titre: b.titre ? b.titre.value : '?', an: b.an ? +b.an.value : 0 }))
+    .filter((x, i, a) => a.findIndex(y => y.id === x.id) === i).sort((a, b) => b.an - a.an));
+}
+// clic sur une récompense : la page Chercher, filtrée sur les films primés (du plus récent au plus ancien), qu'on peut refiltrer
+async function ouvrirPrixRecherche(label) {
+  closeModal(); S.ficheOuverte = null;
+  go('chercher');
+  setTimeout(() => {
+    S.crit = S.crit || {};
+    S.crit.c = { genres: [], duree: [], age: [], dispo: [], epoque: [], note: [], recomp: [], prixL: label };
+    const z = $('#crit-c'); if (!z) return;
+    z.hidden = false; z.innerHTML = critPanel('c');
+    ['#res', '#plats-ch', '#decouvrir'].forEach(sel => { const e = $(sel); if (e) e.hidden = true; });
+    document.querySelectorAll('[data-act=crit-ouvrir][data-pf="c"]').forEach(b => b.classList.add('on'));
+    rechercheCriteres('c');
+  }, 300);
+}
 async function modalPrix(label) {
   openModal('<h2>' + esc(label) + '</h2><div id="prix-l"><div class="loader">…</div></div>');
   try {
@@ -2915,6 +2939,11 @@ function critChips(pf) {
 }
 function critPanel(pf) {
   const C = S.crit[pf], on = (g, k) => g === 'genre' ? C.genres.includes(+k) : (C[g] || []).includes(String(k));
+  if (C.prixL) return '<div class="filters chips" style="margin-bottom:8px"><button class="on" data-act="prix-off">' + esc(C.prixL) + ' ✕</button></div>' + critPanel2(pf);
+  return critPanel2(pf);
+}
+function critPanel2(pf) {
+  const C = S.crit[pf], on = (g, k) => g === 'genre' ? C.genres.includes(+k) : (C[g] || []).includes(String(k));
   const tv = pf === 't';
   const pastilles = (g, l) => l.map(([k, t]) => '<button class="' + (tv ? 'tv-tile ' : '') + (on(g, k) ? 'on' : '') + '" data-act="crit" data-pf="' + pf + '" data-g="' + g + '" data-k="' + k + '">' + t + '</button>').join('');
   if (!tv) return '<div class="crit" id="crit-ch-' + pf + '">' + critChips(pf) + '</div><div id="crit-res-' + pf + '">' + (pf === 'pl' ? '' : '<div class="loader">…</div>') + '</div>';
@@ -2977,7 +3006,7 @@ async function rechercheCriteres(pf) {
     combis.push(q);
   }));
   const rc = C.recomp || [], rl = (C.classe || []).filter(g => (tvS ? CRIT.classeTv : CRIT.classe).some(([k]) => k === g));
-  const sig = (tvS ? 'tv' : '') + JSON.stringify(combis) + rc.join() + '|' + rl.join() + '|' + (C.note || []).join() + (C.env ? '|env' : '') + (C.jv ? 'jv' + [...(S.qui || [])].join() : ''); S.critSig = sig;
+  const sig = (tvS ? 'tv' : '') + JSON.stringify(combis) + rc.join() + '|' + rl.join() + '|' + (C.prixL || '') + '|' + (C.note || []).join() + (C.env ? '|env' : '') + (C.jv ? 'jv' + [...(S.qui || [])].join() : ''); S.critSig = sig;
   // « Jamais vu » : par moi dans Chercher, par les présents sur la page d'une plateforme et le grand écran
   let exclus = null, vusS = null;
   if (tvS) {
@@ -3015,6 +3044,15 @@ async function rechercheCriteres(pf) {
     S.critRes.rang = rang; S.critRes.classes = true;
     // un mot sur l'origine de chaque liste cochée
     S.critRes.intro = '<div class="liste-intro">' + rl.flatMap(g => (GROUPES_L[g] || []).map(listeId).filter(Boolean)).filter(l => l.desc).map(l => '<p><b>' + esc(l.nom) + '</b> · ' + esc(l.desc) + '</p>').join('') + '</div>';
+  }
+  if (C.prixL && !tvS) {
+    // une récompense précise (clic sur la fiche) : ses lauréats, rangés du plus récent au plus ancien
+    let l; try { l = await filmsDuPrix(C.prixL); } catch (e) { el.innerHTML = '<div class="err">Wikidata ne répond pas pour l\'instant.</div>'; return; }
+    if (S.critSig !== sig) return;
+    const ids = new Set(l.map(x => x.id));
+    S.critRes.filtre = S.critRes.filtre ? new Set([...ids].filter(id => S.critRes.filtre.has(id))) : ids;
+    S.critRes.rang = Object.fromEntries(l.map((x, i) => [x.id, i + 1])); S.critRes.prixL = true;
+    S.critRes.intro = '<div class="liste-intro"><p><b>' + esc(C.prixL) + '</b> · ' + l.length + ' films primés, du plus récent au plus ancien. Les autres critères affinent la liste.</p></div>';
   }
   if (C.env && ['c', 'p'].includes(pf)) {
     // mes envies : les films (ou séries) de ma liste pas encore vus, croisés avec les autres critères
@@ -3275,7 +3313,7 @@ async function critPlus(debut) {
       ? tuileEcran({ ...m, badge: String(m.release_date || '').slice(0, 4) })
       : R.pf === 'p'
       ? '<div class="poster"><button class="affc" data-act="choisir-prop" data-id="' + m.id + '" data-p="' + esc(S.prop.pid) + '" aria-label="' + esc(m.title) + '">' + affiche(m.poster_path, 'w342', m.title) + '</button></div>'
-      : tuile(Object.assign({}, m, { badge: R.rang && R.rang[m.id] ? 'n°' + R.rang[m.id] : String(m.release_date || '').slice(0, 4) }))).join('');
+      : tuile(Object.assign({}, m, { badge: R.rang && R.rang[m.id] && !R.prixL ? 'n°' + R.rang[m.id] : String(m.release_date || '').slice(0, 4) }))).join('');
     const encore = R.liste.length > R.vus || R.total.some(t => t > R.page);
     const diag = R.filtre && S.primes ? '<p class="small muted">Liste Wikidata : ' + Object.entries(S.primes.par).map(([k, l]) => k + ' ' + l.length).join(' · ') + ' — ' + R.filtre.size + ' films primés pour ces cases, ' + R.liste.length + ' disponibles avec tes autres critères. <button class="lien" data-act="primes-raz">Recharger la liste</button></p>' : '';
     if (debut && !R.parDate && !R.direct && ['c', 'pl'].includes(R.pf)) S.montres = { pf: R.pf, ids: new Set(lot.map(m => (R.tv ? 'tv' : '') + m.id)) };
@@ -5231,7 +5269,8 @@ const ACT = {
   'idee-pour': el => { const I = S.idee, id = el.dataset.id; I.pour = I.pour.includes(id) ? I.pour.filter(x => x !== id) : [...I.pour, id]; el.classList.toggle('on', I.pour.includes(id)); },
   'creer-idee': creerIdee,
   exporter: () => exporterDonnees(),
-  'prix-liste': (el, ev) => { if (ev) ev.preventDefault(); S.ficheOuverte = null; modalPrix(el.dataset.k); },
+  'prix-liste': (el, ev) => { if (ev) ev.preventDefault(); ouvrirPrixRecherche(el.dataset.k); },
+  'prix-off': () => { const C = S.crit && S.crit.c; if (!C) return; delete C.prixL; $('#crit-c').innerHTML = critPanel('c'); rechercheCriteres('c'); },
   'export-letterboxd': () => exporterLetterboxd(),
   'wa-associer': el => waAssocier(el.dataset.id),
   'wa-sauver': el => { const n = waNum($('#wa-num').value); if (!n) { toast('Numéro incomplet'); return; } const C = waContacts(); C[el.dataset.id] = n; lsSet('sf_wa', C); closeModal(); toast('Contact associé'); if (S.tab === 'reglages') setTimeout(renderReglages, 450); },
