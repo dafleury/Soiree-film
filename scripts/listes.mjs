@@ -246,6 +246,33 @@ Rolling Thunder|1977
 Sorcerer|1977
 Taxi Driver|1976`;
 
+const DEADLINE27 = `1|Crouching Tiger, Hidden Dragon|2000
+2|Mulholland Drive|2001
+3|Y tu mamá también|2001
+4|The Lord of the Rings: The Fellowship of the Ring|2001
+5|Lost in Translation|2003
+6|Brokeback Mountain|2005
+7|Casino Royale|2006
+8|Borat|2006
+9|There Will Be Blood|2007
+10|No Country for Old Men|2007
+11|The Passion of the Christ|2004
+12|The Hurt Locker|2008
+13|Iron Man|2008
+14|Avatar|2009
+15|The Social Network|2010
+16|The Wolf of Wall Street|2013
+17|The Revenant|2015
+18|Moonlight|2016
+19|Get Out|2017
+20|Black Panther|2018
+21|Parasite|2019
+22|Joker|2019
+23|Once Upon a Time in Hollywood|2019
+24|Top Gun: Maverick|2022
+25|Oppenheimer|2023
+26|Barbie|2023
+27|Sinners|2025`;
 const TARANTINO21 = `1|Black Hawk Down|2001
 |Toy Story 3|2010
 |Lost in Translation|2003
@@ -644,6 +671,7 @@ const SOURCES = [
   { id: 'scorsese85', desc: "Une liste plus large de films que Martin Scorsese conseille à tout apprenti cinéaste, surtout du cinéma américain classique : films noirs, westerns, comédies musicales.", nom: 'Scorsese : 85 films pour les jeunes cinéastes', court: 'Scorsese', type: 'cineaste', films: lignes(SCORSESE85) },
   { id: 'tarantino', desc: "Les 12 films que Quentin Tarantino a choisis pour le sondage des cinéastes de Sight and Sound en 2012 : du western spaghetti au film de série B des années 70.", nom: 'Tarantino : ses 12 films de chevet (Sight and Sound)', court: 'Tarantino', type: 'cineaste', films: lignes(TARANTINO) },
   { id: 'tarantino21', desc: "Le top 10 des films du XXIe siècle selon Quentin Tarantino, avec La Chute du faucon noir en numéro 1.", nom: 'Tarantino : son top 10 du XXIe siècle', court: 'Tarantino', type: 'cineaste', films: lignes(TARANTINO21, true) },
+  { id: 'deadline27', desc: "Les 27 films les plus influents du siècle selon Deadline, le site américain de l'industrie du cinéma, repris par Konbini : ceux qui ont changé la façon de faire ou de vendre des films, de Tigre et Dragon (2000) à Sinners (2025).", nom: 'Deadline : les 27 films les plus influents du siècle', court: 'Deadline', type: 'classement', classe: true, films: lignes(DEADLINE27, true) },
   { id: 'bbc21', tv: true, classe: true, type: 'classement', nom: 'BBC Culture : les 100 meilleures séries du XXIe siècle', court: 'BBC', films: lignes(BBC21, true), desc: "Sondage réalisé en 2021 par BBC Culture auprès de 206 spécialistes de la télévision (critiques, journalistes, universitaires, professionnels) de 43 pays. Seules les séries lancées depuis 2000 comptaient. The Wire arrive en tête, devant Mad Men et Breaking Bad." },
   { id: 'rs100', tv: true, classe: true, type: 'classement', nom: 'Rolling Stone : les 100 meilleures séries de tous les temps', court: 'Rolling Stone', films: lignes(RS100, true), desc: "Le magazine américain a fait voter en 2022 des acteurs, créateurs, scénaristes et critiques, toutes époques confondues, des débuts de la télévision au streaming. Les Soprano sont premiers, devant Les Simpson et Breaking Bad." },
   { id: 'wga101', tv: true, classe: true, type: 'classement', nom: 'Les 101 séries les mieux écrites (Writers Guild of America)', court: 'WGA', films: lignes(WGA101, true), desc: "Le syndicat des scénaristes américains a fait voter ses membres en 2013 sur la qualité d'écriture, séries anglophones de toutes époques. Les Soprano sont premiers, devant Seinfeld et La Quatrième Dimension." }

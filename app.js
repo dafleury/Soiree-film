@@ -2768,7 +2768,7 @@ async function pagePlateforme(pid) {
 }
 
 /* ---------- Classements et listes de cinéastes (listes.json, construit par le robot) ---------- */
-const GROUPES_L = { ss: ['ss'], tspdt: ['tspdt'], tspdt21: ['tspdt21'], tspdtpoll: ['tspdtpoll'], scorsese: ['scorsese39', 'scorsese85'], tarantino: ['tarantino', 'tarantino21'], bbc: ['bbc21'], rs: ['rs100'], wga: ['wga101'] };
+const GROUPES_L = { ss: ['ss'], tspdt: ['tspdt'], tspdt21: ['tspdt21'], tspdtpoll: ['tspdtpoll'], scorsese: ['scorsese39', 'scorsese85'], tarantino: ['tarantino', 'tarantino21'], bbc: ['bbc21'], rs: ['rs100'], wga: ['wga101'], deadline: ['deadline27'] };
 async function chargerListes() {
   if (S.listesF) return S.listesF;
   try {
@@ -2844,7 +2844,7 @@ const CRIT = {
   note: [['bien', 'Bien noté (7+)'], ['tres', 'Très bien noté (8+)'], ['top', 'Exceptionnel (8,5+)'], ['famille', 'Aimé par la famille']],
   recomp: [['prime', 'Primé'], ['oscar', 'Oscar'], ['cannes', 'Palme d\'or'], ['cesar', 'César'], ['venber', 'Lion d\'or · Ours d\'or']],
   classeTv: [['bbc', 'BBC : XXIe siècle'], ['rs', 'Rolling Stone 100'], ['wga', 'Les mieux écrites (WGA)']],
-  classe: [['ss', 'Sight and Sound 100'], ['tspdt', 'TSPDT 1000'], ['tspdt21', 'TSPDT XXIe siècle'], ['tspdtpoll', 'Sondage TSPDT 2026'], ['scorsese', 'Liste de Scorsese'], ['tarantino', 'Liste de Tarantino']]
+  classe: [['ss', 'Sight and Sound 100'], ['tspdt', 'TSPDT 1000'], ['tspdt21', 'TSPDT XXIe siècle'], ['tspdtpoll', 'Sondage TSPDT 2026'], ['scorsese', 'Liste de Scorsese'], ['tarantino', 'Liste de Tarantino'], ['deadline', 'Les plus influents (Deadline)']]
 };
 // familles de critères : une ligne de familles, la famille ouverte montre ses pastilles en dessous
 const FAMILLES = [['genre', 'Genre'], ['dispo', 'Disponibilité'], ['recomp', 'Récompenses'], ['classe', 'Classements'], ['duree', 'Durée'], ['age', 'Âge'], ['epoque', 'Époque'], ['note', 'Note']];
