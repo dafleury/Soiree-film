@@ -3739,12 +3739,12 @@ async function exporterLetterboxd() {
 // chaque film noté pèse selon la note (5★ beaucoup, 4★ un peu, 1-2★ en négatif) ; on additionne les recommandations TMDB de ces films
 async function recosNotes(pids, n) {
   pids = [...new Set(pids)].filter(Boolean); n = n || 12;
-  const cle = 'sf_recon_' + pids.slice().sort().join('_'), c = lsGet(cle, null);
+  const cle = 'sf_recon2_' + pids.slice().sort().join('_'), c = lsGet(cle, null);
   if (c && c.jour === isoJour(new Date()) && Array.isArray(c.l)) return c.l;
   const inP = 'profil_id=in.(' + pids.join(',') + ')';
   const [notes, avis, vus] = await Promise.all([DB.sel('notes', inP + '&select=profil_id,tmdb_id,etoiles'),
     DB.sel('liste', inP + '&avis=not.is.null&select=profil_id,tmdb_id,avis'), DB.sel('liste', inP + '&vu=eq.true&select=profil_id,tmdb_id')]);
-  const P = { 5: 3, 4: 1.5, 3: 0, 2: -1, 1: -2 }, poids = {}, par = {};
+  const P = { 5: 3, 4: 1.5, 3: 0, 2: -1.5, 1: -3 }, poids = {}, par = {};
   notes.forEach(x => { const k = x.profil_id + ':' + x.tmdb_id; (par[k] = par[k] || []).push(x.etoiles); });
   Object.entries(par).forEach(([k, l]) => { const id = +k.split(':')[1]; poids[id] = (poids[id] || 0) + P[Math.round(l.reduce((a, b) => a + b, 0) / l.length)]; });
   avis.forEach(a => { if (!par[a.profil_id + ':' + a.tmdb_id]) poids[a.tmdb_id] = (poids[a.tmdb_id] || 0) + (a.avis === 'aime' ? 1.5 : a.avis === 'pas_aime' ? -1 : 0); });
@@ -3758,22 +3758,23 @@ async function recosNotes(pids, n) {
   const sc = {};
   reps.forEach((r, i) => { const [id, w] = sources[i]; (r.results || []).slice(0, 20).forEach((m, rang) => {
     if (!m.poster_path || dejaVu(m.id) || poids[m.id] !== undefined) return;
-    const x = sc[m.id] = sc[m.id] || { m, s: 0, parce: [] }; x.s += w * (1 - rang / 40); if (w > 0) x.parce.push([id, w]); }); });
-  let l = Object.values(sc).filter(x => x.s > 0 && x.parce.length).sort((a, b) => b.s - a.s).slice(0, 24);
+    const x = sc[m.id] = sc[m.id] || { m, s: 0, parce: [], neg: false }; x.s += w * (1 - rang / 40); if (w > 0) x.parce.push([id, w]); else x.neg = true; }); });
+  // seulement les films recommandés par au moins deux films aimés (4-5★), et par aucun film détesté (1-2★)
+  let l = Object.values(sc).filter(x => !x.neg && x.parce.length >= 2).sort((a, b) => (b.parce.length - a.parce.length) || (b.s - a.s)).slice(0, 24);
   // ce qui est sur nos abonnements passe devant
   const wp = await Promise.all(l.map(x => TMDB('/movie/' + x.m.id + '/watch/providers').catch(() => ({}))));
   l.forEach((x, i) => { x.offres = compactOffres(((wp[i] || {}).results || {}).FR); if ((x.offres.flatrate || []).some(p => S.abos.includes(p.id))) x.s += 2; });
-  l = l.sort((a, b) => b.s - a.s).slice(0, n).map(x => ({ id: x.m.id, titre: x.m.title, affiche: x.m.poster_path, offres: x.offres,
-    parce: x.parce.sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => (S.films[id] || {}).titre).filter(Boolean) }));
+  l = l.sort((a, b) => (b.parce.length - a.parce.length) || (b.s - a.s)).slice(0, n).map(x => ({ id: x.m.id, titre: x.m.title, affiche: x.m.poster_path, offres: x.offres,
+    nb: x.parce.length, parce: x.parce.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => (S.films[id] || {}).titre).filter(Boolean) }));
   lsSet(cle, { jour: isoJour(new Date()), l });
   return l;
 }
 async function bandeRecosNotes() {
   const z = $('#recos-notes'); if (!z) return;
-  const l = await recosNotes([S.me.id]).catch(() => []);
+  const l = await recosNotes([S.me.id], 5).catch(() => []);
   if (!l.length || !$('#recos-notes') || S.tab !== 'accueil') return;
-  $('#recos-notes').innerHTML = '<div class="sec"><h3>Parce que tu as adoré…</h3><div class="rangee car">' + l.map(f => '<button class="car-t" data-act="film" data-id="' + f.id + '">' + poster(f.affiche, 'w185') +
-    '<span class="t">' + esc(f.titre) + '</span><span class="m">' + esc(statut({ offres: f.offres }).label) + '</span><span class="m">' + (f.parce.length ? 'Parce que tu as adoré ' + esc(f.parce.join(' et ')) : '') + '</span></button>').join('') + '</div></div>';
+  $('#recos-notes').innerHTML = '<div class="sec"><h3>D\'après tes coups de cœur</h3><div class="rangee car">' + l.map(f => '<button class="car-t" data-act="film" data-id="' + f.id + '">' + poster(f.affiche, 'w185') +
+    '<span class="t">' + esc(f.titre) + '</span><span class="m">' + esc(statut({ offres: f.offres }).label) + '</span><span class="m">' + 'Recommandé par ' + f.nb + ' films que tu as adorés : ' + esc(f.parce.join(', ')) + (f.nb > f.parce.length ? '…' : '') + '</span></button>').join('') + '</div></div>';
 }
 async function renderReglages() {
   const ps = S.profils.filter(p => p.actif && !p.invite && (TEST || !p.test));
