@@ -4134,7 +4134,7 @@ async function renderAccueil() {
     const carteBouge = h => { const f = (h.tv ? S.series : S.films)[h.tmdb_id] || {};
       return '<button class="car-t" data-act="' + (h.tv ? 'serie' : 'film') + '" data-id="' + h.tmdb_id + '" data-k="' + esc(h.k) + '">' + poster(f.affiche, 'w185') + '<span class="t">' + esc(f.titre) + '</span><span class="m">' + esc(h.resume) + ' · ' + esc(new Date(h.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })) + '</span></button>'; };
     S.bougeTout = '<h2>Ça a bougé dans ma liste</h2><div class="stack" id="bouge-tout">' + histoV.map(ligneBouge).join('') + '</div>';
-    const carteS = x => x.g ? '<div class="poster">' + carteGroupe(x.g) + (x.st === 'en_cours' ? boutonPlus1(x.id) : '') + qaBloc('serie', x.id) + '</div>'
+    const carteS = x => x.g ? '<div class="poster">' + carteGroupe(x.g) + (x.st === 'en_cours' && resteAVoir(x.s, x.g) !== 0 ? boutonPlus1(x.id) : '') + qaBloc('serie', x.id) + '</div>'
       : x.st === 'en_cours' ? tuile({ id: x.id, media_type: 'tv', title: x.s.titre, poster_path: x.s.affiche, ep: etiquetteEp(x.s, x.r) || (recent(x) ? { txt: 'Commencée' } : null), nodate: true }).replace(/<\/div>$/, boutonPlus1(x.id) + '</div>')
       : tuile({ id: x.id, media_type: 'tv', title: x.s.titre, poster_path: x.s.affiche, ep: etiquetteEp(x.s, x.r) || (recent(x) ? { txt: 'Commencée' } : null), nodate: true });
     // … et, dans mes envies dispo, les films devenus disponibles ces 7 derniers jours avant le tirage du jour
@@ -4498,7 +4498,7 @@ async function openSerie(id, versGroupe) {
       '<div class="row" style="margin-top:10px;flex-wrap:nowrap"><label class="small" style="flex:1">Saison<select id="grp-s">' + '<option value="">–</option>' +
       Array.from({ length: s.nb_saisons || 1 }, (_, i) => '<option' + (S.groupe.saison === i + 1 ? ' selected' : '') + '>' + (i + 1) + '</option>').join('') + '</select></label>' +
       '<label class="small" style="flex:1">Dernier épisode vu<select id="grp-e">' + optionsEpisodes(s.tmdb_id, S.groupe.saison, S.groupe.episode) + '</select></label></div>' +
-      (g && g.saison ? '<div class="row" style="margin-top:10px;align-items:center"><span class="small" style="flex:1;font-weight:600">S' + g.saison + ' · É' + (g.episode || 0) + (texteProgres(s, g) ? ' · ' + texteProgres(s, g) : '') + '</span><button class="btn" data-act="plus1" data-id="' + s.tmdb_id + '">+1 épisode</button></div>' : '') +
+      (g && g.saison ? '<div class="row" style="margin-top:10px;align-items:center"><span class="small" style="flex:1;font-weight:600">S' + g.saison + ' · É' + (g.episode || 0) + (texteProgres(s, g) ? ' · ' + texteProgres(s, g) : '') + '</span>' + (resteAVoir(s, g) === 0 ? '' : '<button class="btn" data-act="plus1" data-id="' + s.tmdb_id + '">+1 épisode</button>') + '</div>' : '') +
       '<button class="btn red block" style="margin-top:10px" data-act="grp-sauver">' + ico('ok') + ' ' + (g ? 'Enregistrer' : 'On la regarde') + '</button>' +
       (g ? '<button class="btn ghost block" style="margin-top:8px" data-act="grp-arreter">On a arrêté de la regarder</button>' : '') + '</div>' +
       (s.resume ? '<p>' + esc(s.resume) + '</p>' : '') +
