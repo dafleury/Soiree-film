@@ -3695,8 +3695,8 @@ function pageJack(el) { el.innerHTML = '<div class="jack" data-act="citation" da
   const debut = () => { const r = Math.random(); return r < .3 ? '' : r < .6 ? '  ' : r < .85 ? '   ' : '    '; };
   let ligne = debut();
   const t = setInterval(() => { if (!pre.isConnected) return clearInterval(t);
-    for (let k = 0; k < 2; k++) { ligne += ph[i++]; if (i >= ph.length) { i = 0; txt += ligne + (Math.random() < .3 ? '\n\n' : '\n'); ligne = debut(); } }
-    pre.textContent = txt + ligne + '▌'; if (pre.scrollHeight > pre.parentNode.clientHeight) pre.parentNode.scrollTop = pre.scrollHeight; }, 30); }
+    for (let k = 0, n = txt.length > 400 ? 6 : 2; k < n; k++) { ligne += ph[i++]; if (i >= ph.length) { i = 0; txt += ligne + (Math.random() < .3 ? '\n\n' : '\n'); ligne = debut(); } }
+    pre.textContent = txt + ligne + '▌'; if (pre.getBoundingClientRect().bottom > innerHeight - 90) { clearInterval(t); pre.classList.add('plein'); } }, 30); }
 // Scènes animées de films (comme Shining) : dessinées à la main, un clic ouvre la fiche du film
 function sceneBtn(t, a, inner, cls) { return '<button class="scene ' + (cls || '') + '" data-act="citation" data-t="' + esc(t) + '" data-a="' + a + '" aria-label="' + esc(t) + '">' + inner + '</button><span class="sr">Chargement…</span>'; }
 function boucle(el, ms, f) { const t = setInterval(() => { if (!el.isConnected) return clearInterval(t); f(); }, ms); }
@@ -3707,7 +3707,12 @@ const SCENES = [
     const cv = el.querySelector('canvas'), cx = cv.getContext('2d'), W = cv.width = cv.offsetWidth || 300, H = cv.height = cv.offsetHeight || 200, n = Math.ceil(W / 14), y = Array.from({ length: n }, () => Math.random() * -40), ch = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホ0123456789';
     cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
     boucle(cv, 55, () => { cx.fillStyle = 'rgba(0,0,0,.09)'; cx.fillRect(0, 0, W, H); cx.font = '13px monospace';
-      for (let i = 0; i < n; i++) { cx.fillStyle = Math.random() < .08 ? '#d8ffd8' : '#35e05a'; cx.fillText(ch[Math.floor(Math.random() * ch.length)], i * 14, y[i] * 14); if (y[i] * 14 > H && Math.random() > .97) y[i] = 0; y[i]++; } }); },
+      for (let i = 0; i < n; i++) { cx.fillStyle = Math.random() < .08 ? '#d8ffd8' : '#35e05a'; cx.fillText(ch[Math.floor(Math.random() * ch.length)], i * 14, y[i] * 14); if (y[i] * 14 > H && Math.random() > .97) y[i] = 0; y[i]++; } });
+    setTimeout(() => { if (!cv.isConnected) return; const g = document.createElement('canvas'); g.className = 'matrix-ecran'; document.body.appendChild(g);
+      const gx = g.getContext('2d'), GW = g.width = innerWidth, GH = g.height = innerHeight, gn = Math.ceil(GW / 14), gy = Array.from({ length: gn }, () => Math.random() * -30);
+      const tg = setInterval(() => { if (!cv.isConnected) { clearInterval(tg); g.remove(); return; }
+        gx.globalCompositeOperation = 'destination-out'; gx.fillStyle = 'rgba(0,0,0,.08)'; gx.fillRect(0, 0, GW, GH); gx.globalCompositeOperation = 'source-over'; gx.font = '13px monospace';
+        for (let k = 0; k < gn; k++) { gx.fillStyle = Math.random() < .08 ? '#c8ffc8' : '#1fbf45'; gx.fillText(ch[Math.floor(Math.random() * ch.length)], k * 14, gy[k] * 14); if (gy[k] * 14 > GH && Math.random() > .975) gy[k] = 0; gy[k]++; } }, 55); }, 1300); },
   el => { el.innerHTML = sceneBtn('Retour vers le futur', 1985, '<div class="sc-bttf"><svg viewBox="0 0 300 200" preserveAspectRatio="none"><path d="M0 124 H300" stroke="#3a3a46"/><path d="M150 124 L150 200" stroke="#d8c26a" stroke-width="2" stroke-dasharray="6 8" opacity=".5"/><path d="M140 124 L20 200 M160 124 L280 200" stroke="#555" stroke-width="1.5"/><g class="sc-feu">' + ['M118 200 L146 124', 'M182 200 L154 124'].map(d => '<path d="' + d + '" pathLength="100" stroke="#ff6a00" stroke-width="14" stroke-opacity=".3" stroke-linecap="round" fill="none"/><path d="' + d + '" pathLength="100" stroke="#ffc23a" stroke-width="5" stroke-linecap="round" fill="none"/>').join('') + '</g></svg><div class="sc-cpt"><b>0</b><i>MPH</i></div><div class="sc-flash"></div></div>');
     const z = el.querySelector('.sc-bttf'), b = z.querySelector('b'); let v = 0, pause = 0;
     boucle(z, 45, () => { if (pause) { if (--pause === 0) { z.classList.remove('go'); v = 0; b.textContent = '0'; } return; }
@@ -3740,7 +3745,7 @@ function lancerEgg(duree) { const h = $('h1.seance'); if (document.body.classLis
   cartonCitation(z.firstChild, prochaineEgg());
   const fermer = () => { if (!z.isConnected) return; z.style.height = z.offsetHeight + 'px'; requestAnimationFrame(() => z.classList.add('fin')); setTimeout(() => z.remove(), 450); document.removeEventListener('click', clic, true); };
   const clic = e => { if (!z.contains(e.target)) fermer(); }; setTimeout(() => document.addEventListener('click', clic, true), 50);
-  setTimeout(fermer, duree || 10000); }
+  if (duree) setTimeout(fermer, duree); }
 document.addEventListener('pointerdown', e => {
   const h = e.target.closest && e.target.closest('h1.seance'); if (!h) return;
   clearTimeout(S.eggT); S.eggT = setTimeout(() => lancerEgg(0), 650);
