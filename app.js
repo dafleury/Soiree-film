@@ -3692,7 +3692,7 @@ const CITATIONS = [["J'aime l'odeur du napalm au petit matin.", "Apocalypse Now"
 // Shining : pas de carton, la phrase de Jack tapée à la machine jusqu'à remplir l'écran
 function pageJack(el) { el.innerHTML = '<div class="jack" data-act="citation" data-t="Shining" data-a="1980"><pre></pre></div><span class="sr">Chargement…</span>';
   const pre = el.querySelector('pre'), ph = 'All work and no play makes Jack a dull boy.'; let txt = '', i = 0;
-  const debut = () => { const r = Math.random(); return r < .25 ? '' : r < .5 ? '    ' : r < .7 ? '\t' : r < .85 ? '        ' : '  '; };
+  const debut = () => { const r = Math.random(); return r < .3 ? '' : r < .6 ? '  ' : r < .85 ? '   ' : '    '; };
   let ligne = debut();
   const t = setInterval(() => { if (!pre.isConnected) return clearInterval(t);
     for (let k = 0; k < 2; k++) { ligne += ph[i++]; if (i >= ph.length) { i = 0; txt += ligne + (Math.random() < .3 ? '\n\n' : '\n'); ligne = debut(); } }
@@ -3704,11 +3704,11 @@ const SCENES = [
   el => { el.innerHTML = sceneBtn('Inception', 2010, '<svg viewBox="0 0 300 200"><defs><clipPath id="scCone"><path d="M150 168 L120 104 Q150 92 180 104 Z"/></clipPath><linearGradient id="scMet" x1="0" x2="1"><stop offset="0" stop-color="#5d636b"/><stop offset=".45" stop-color="#d4d8dd"/><stop offset="1" stop-color="#4a4f56"/></linearGradient></defs><rect width="300" height="200" fill="#2a2520"/><rect y="150" width="300" height="50" fill="#5a3d27"/><path d="M0 150 H300" stroke="#3b281a" stroke-width="2"/><ellipse cx="150" cy="170" rx="30" ry="5" fill="#000" opacity=".45"/><g class="sc-toupie"><path d="M150 168 L120 104 Q150 92 180 104 Z" fill="url(#scMet)"/><g clip-path="url(#scCone)"><rect class="sc-reflet" x="147" y="90" width="5" height="80" fill="#fff" opacity=".75"/></g><ellipse cx="150" cy="103" rx="30" ry="8" fill="#d8dce1" stroke="#7b8088"/><rect x="146" y="70" width="8" height="34" rx="3" fill="url(#scMet)"/></g></svg>'); },
   el => { el.innerHTML = sceneBtn('Jurassic Park', 1993, '<svg viewBox="0 0 300 200"><rect width="300" height="200" fill="#17201b"/><path d="M0 170 H300 V200 H0Z" fill="#2c2620"/><g class="sc-verre"><path d="M118 95 L182 95 L177 170 L123 170 Z" fill="#7fb0c8" opacity=".45"/><path d="M114 55 L186 55 L177 170 L123 170 Z" fill="#cfe6f2" fill-opacity=".12" stroke="#d6e8f1" stroke-width="2"/><ellipse cx="150" cy="95" rx="32" ry="6" fill="#a9d1e3" opacity=".7"/>' + [0, 1, 2].map(i => '<ellipse class="sc-rid" style="animation-delay:' + (i * .14) + 's" cx="150" cy="95" rx="4" ry="1" fill="none" stroke="#fff" stroke-width="1.2" vector-effect="non-scaling-stroke"/>').join('') + '</g></svg>'); },
   el => { el.innerHTML = '<div class="jack matrix" data-act="citation" data-t="Matrix" data-a="1999" role="button" aria-label="Matrix"><canvas></canvas></div><span class="sr">Chargement…</span>';
-    const cv = el.querySelector('canvas'), cx = cv.getContext('2d'), W = cv.width = innerWidth, H = cv.height = innerHeight, n = Math.ceil(W / 16), y = Array.from({ length: n }, () => Math.random() * -40), ch = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホ0123456789';
+    const cv = el.querySelector('canvas'), cx = cv.getContext('2d'), W = cv.width = cv.offsetWidth || 300, H = cv.height = cv.offsetHeight || 200, n = Math.ceil(W / 14), y = Array.from({ length: n }, () => Math.random() * -40), ch = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホ0123456789';
     cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
-    boucle(cv, 55, () => { cx.fillStyle = 'rgba(0,0,0,.09)'; cx.fillRect(0, 0, W, H); cx.font = '15px monospace';
-      for (let i = 0; i < n; i++) { cx.fillStyle = Math.random() < .08 ? '#d8ffd8' : '#35e05a'; cx.fillText(ch[Math.floor(Math.random() * ch.length)], i * 16, y[i] * 16); if (y[i] * 16 > H && Math.random() > .97) y[i] = 0; y[i]++; } }); },
-  el => { el.innerHTML = sceneBtn('Retour vers le futur', 1985, '<div class="sc-bttf"><div class="sc-cpt"><b>0</b><i>MPH</i></div><div class="sc-feu"><span></span><span></span></div><div class="sc-flash"></div></div>');
+    boucle(cv, 55, () => { cx.fillStyle = 'rgba(0,0,0,.09)'; cx.fillRect(0, 0, W, H); cx.font = '13px monospace';
+      for (let i = 0; i < n; i++) { cx.fillStyle = Math.random() < .08 ? '#d8ffd8' : '#35e05a'; cx.fillText(ch[Math.floor(Math.random() * ch.length)], i * 14, y[i] * 14); if (y[i] * 14 > H && Math.random() > .97) y[i] = 0; y[i]++; } }); },
+  el => { el.innerHTML = sceneBtn('Retour vers le futur', 1985, '<div class="sc-bttf"><svg viewBox="0 0 300 200" preserveAspectRatio="none"><path d="M0 124 H300" stroke="#3a3a46"/><path d="M150 124 L150 200" stroke="#d8c26a" stroke-width="2" stroke-dasharray="6 8" opacity=".5"/><path d="M140 124 L20 200 M160 124 L280 200" stroke="#555" stroke-width="1.5"/><g class="sc-feu">' + ['M118 200 L146 124', 'M182 200 L154 124'].map(d => '<path d="' + d + '" pathLength="100" stroke="#ff6a00" stroke-width="14" stroke-opacity=".3" stroke-linecap="round" fill="none"/><path d="' + d + '" pathLength="100" stroke="#ffc23a" stroke-width="5" stroke-linecap="round" fill="none"/>').join('') + '</g></svg><div class="sc-cpt"><b>0</b><i>MPH</i></div><div class="sc-flash"></div></div>');
     const z = el.querySelector('.sc-bttf'), b = z.querySelector('b'); let v = 0, pause = 0;
     boucle(z, 45, () => { if (pause) { if (--pause === 0) { z.classList.remove('go'); v = 0; b.textContent = '0'; } return; }
       v = Math.min(88, v + 1 + v * .05); b.textContent = Math.floor(v); if (v >= 88) { z.classList.add('go'); pause = 40; } }); },
@@ -3723,18 +3723,24 @@ const SCENES = [
       q.map(([x, y], i) => '<g class="sc-quille" style="--dx:' + ((x - 150) * 1.6 + (i % 2 ? 6 : -6)) + 'px;--dr:' + ((x - 150) * 9 + (i % 3 - 1) * 40) + 'deg"><ellipse cx="' + x + '" cy="' + y + '" rx="2.6" ry="5" fill="#fbf7ee"/><rect x="' + (x - 2) + '" y="' + (y - 3) + '" width="4" height="1.2" fill="#c21e1e"/></g>').join('') +
       '<g class="sc-boule"><circle cx="150" cy="186" r="13" fill="#1d1d2b"/><circle cx="146" cy="181" r="1.8" fill="#000"/><circle cx="152" cy="180" r="1.8" fill="#000"/><circle cx="149" cy="186" r="1.8" fill="#000"/></g></svg>'); }
 ];
-function cartonCitation(el) { const r = Math.floor(Math.random() * (CITATIONS.length + SCENES.length)); if (r >= CITATIONS.length) return SCENES[r - CITATIONS.length](el);
+// Appui long et ouverture : on pioche dans un paquet mélangé, sans jamais revoir la même avant d'avoir tout vu
+function prochaineEgg() { const N = CITATIONS.length + SCENES.length; let o = [], p = 0;
+  try { o = JSON.parse(store.get('sf_egg_ordre') || '[]'); p = +store.get('sf_egg_pos') || 0; } catch (e) {}
+  if (o.length !== N || p >= N) { const der = o[N - 1]; o = [...Array(N).keys()]; for (let i = N - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } if (o[0] === der) [o[0], o[N - 1]] = [o[N - 1], o[0]]; p = 0; store.set('sf_egg_ordre', JSON.stringify(o)); }
+  store.set('sf_egg_pos', p + 1); return o[p]; }
+function cartonCitation(el, choix) { const r = choix != null ? choix : Math.floor(Math.random() * (CITATIONS.length + SCENES.length)); if (r >= CITATIONS.length) return SCENES[r - CITATIONS.length](el);
   const [c, t, a] = CITATIONS[r];
   if (c.startsWith('All work')) return pageJack(el);
   el.innerHTML = cartonHtml(c, t, a) + '<span class="sr">Chargement…</span>'; }
 function cartonHtml(c, t, a) {
   return '<button class="carton" data-act="citation" data-t="' + esc(t) + '" data-a="' + a + '"><span class="carton-q">« ' + esc(c) + ' »</span><span class="carton-s">' + esc(t) + ' · ' + a + '</span></button>'; }
 // Easter egg en plein écran : à la première ouverture du jour (3 s) et par appui long sur « La séance de … »
-function lancerEgg(duree) { if (document.body.classList.contains('tv') || $('.egg-ov')) return;
-  const ov = document.createElement('div'); ov.className = 'egg-ov'; ov.innerHTML = '<div class="loader egg-h" data-ld="2"></div>'; document.body.appendChild(ov);
-  cartonCitation(ov.firstChild);
-  const fermer = () => { ov.classList.add('fin'); setTimeout(() => ov.remove(), 350); };
-  ov.addEventListener('click', fermer); if (duree) setTimeout(fermer, duree); }
+function lancerEgg(duree) { const h = $('h1.seance'); if (document.body.classList.contains('tv') || !h || $('.egg-in')) return;
+  const z = document.createElement('div'); z.className = 'egg-in'; z.innerHTML = '<div class="loader egg-h" data-ld="2"></div>'; h.after(z);
+  cartonCitation(z.firstChild, prochaineEgg());
+  const fermer = () => { if (!z.isConnected) return; z.style.height = z.offsetHeight + 'px'; requestAnimationFrame(() => z.classList.add('fin')); setTimeout(() => z.remove(), 450); document.removeEventListener('click', clic, true); };
+  const clic = e => { if (!z.contains(e.target)) fermer(); }; setTimeout(() => document.addEventListener('click', clic, true), 50);
+  setTimeout(fermer, duree || 10000); }
 document.addEventListener('pointerdown', e => {
   const h = e.target.closest && e.target.closest('h1.seance'); if (!h) return;
   clearTimeout(S.eggT); S.eggT = setTimeout(() => lancerEgg(0), 650);
