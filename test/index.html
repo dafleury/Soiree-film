@@ -804,6 +804,7 @@ body.tv .tv-tile.poster:focus .aff{outline:.8vh solid var(--red)!important;outli
 .scene-kb{aspect-ratio:300/100;background:none;overflow:visible}.sc-katana{animation:scKatana .7s cubic-bezier(.2,.8,.3,1) both}@keyframes scKatana{from{transform:translateX(-320px)}to{transform:none}}.sc-boite{transform-origin:150px 60px;animation:scBoite .9s ease-in-out infinite}@keyframes scBoite{0%,60%,100%{transform:none}10%{transform:rotate(-2deg) translateY(-2px)}20%{transform:rotate(2deg)}30%{transform:rotate(-1deg) translateY(-1px)}}
 .kb-trait{position:fixed;inset:0;z-index:60;pointer-events:none}.kb-trait line{stroke-dasharray:3000;stroke-dashoffset:3000;animation:kbTrait .25s ease-out forwards}.kb-trait.fin{animation:kbFin 1.8s .3s forwards}@keyframes kbTrait{to{stroke-dashoffset:0}}@keyframes kbFin{to{opacity:0}}.kb-moitie{position:fixed;inset:0;z-index:59;pointer-events:none;background:none;overflow:hidden;animation:kbGlisse 2s ease-in-out forwards}@keyframes kbGlisse{0%{transform:none}15%,70%{transform:translate(var(--tx),var(--ty))}100%{transform:none}}
 .jungle{position:fixed;left:0;top:0;z-index:57;pointer-events:none;transition:opacity .7s}.jungle.fin{opacity:0}.liane{fill:none;stroke:#3f6b2a;stroke-width:5;stroke-linecap:round;stroke-dasharray:3000;stroke-dashoffset:3000;animation:liane 2.6s ease-out forwards}@keyframes liane{to{stroke-dashoffset:0}}.feuille{fill:#5f9a3a;stroke:#2f5a1e;stroke-width:.8;transform-box:fill-box;transform-origin:left center;scale:0;animation:feuille .5s ease-out forwards}@keyframes feuille{to{scale:1}}
+.sc-rouge{position:relative}.sc-rouge>svg{position:absolute;inset:0;width:100%;height:100%}.sc-pli{animation:scPli 4s ease-in-out infinite alternate}@keyframes scPli{to{transform:translateX(6px)}}.sc-vacille{opacity:0;animation:scVacilleL 5s infinite}@keyframes scVacilleL{0%,40%,44%,47%,100%{opacity:0}42%,45.5%{opacity:.55}}.sc-rouge p{position:absolute;left:0;right:0;top:38%;margin:0;text-align:center;font:italic 700 20px/1 Georgia,'Times New Roman',serif;color:#f6e7c8;text-shadow:0 2px 6px #000;letter-spacing:.04em}.sc-rouge p.envers{transform:scaleX(-1);color:#ffd6a0}
 .scene{display:block;margin:0 auto;width:min(300px,86vw);aspect-ratio:3/2;border:0;padding:0;background:none;cursor:pointer;border-radius:10px;overflow:hidden;animation:cartonIn .6s ease-out both}.scene>svg,.scene>div{display:block;width:100%;height:100%}
 .sc-toupie{transform-origin:150px 168px;animation:scVacille 3s ease-in-out infinite}@keyframes scVacille{0%,100%{transform:rotate(0)}20%{transform:rotate(-3deg)}40%{transform:rotate(2deg)}60%{transform:rotate(-1.5deg)}80%{transform:rotate(1deg)}}.sc-reflet{animation:scReflet .22s linear infinite}@keyframes scReflet{from{transform:translateX(-34px)}to{transform:translateX(34px)}}
 .sc-rid{transform-origin:150px 95px;opacity:0;animation:scRide 1.8s ease-out infinite}@keyframes scRide{0%{transform:scale(1);opacity:0}2%{opacity:.9}35%,100%{transform:scale(7.5);opacity:0}}.sc-verre{animation:scBoum 1.8s infinite}@keyframes scBoum{0%,7%,100%{transform:none}2%{transform:translateY(1.5px)}4.5%{transform:translateY(-1px)}}
@@ -880,7 +881,7 @@ body.tv .tv-ligne{grid-auto-columns:32vh}body.tv .tv-ligne{padding-left:calc(50%
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1798735202"></script>
-<script src="app.js?v=1798735202"></script>
+<script src="logic.js?v=1798735552"></script>
+<script src="app.js?v=1798735552"></script>
 </body>
 </html>
