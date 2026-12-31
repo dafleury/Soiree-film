@@ -800,6 +800,7 @@ body.tv .tv-tile.poster:focus .aff{outline:.8vh solid var(--red)!important;outli
 .sc-zoom{transform-origin:150px 150px;animation:scZoom 9s ease-in-out infinite alternate}@keyframes scZoom{from{transform:scale(1)}to{transform:scale(1.7)}}
 .sc-soleil{transform-box:fill-box;transform-origin:center;animation:scSoleil 7s ease-out infinite}@keyframes scSoleil{0%{transform:translateY(50px) scale(.6);opacity:0}45%,85%{transform:none;opacity:1}100%{opacity:0}}.sc-lune{animation:scLune 7s ease-out infinite}@keyframes scLune{0%,20%{opacity:0}55%,85%{opacity:.85}100%{opacity:0}}
 .sang-ecran{position:fixed;left:0;right:0;bottom:0;height:115vh;z-index:58;pointer-events:none;animation:scSangE 7s infinite}.sang-ecran svg{display:block;width:100%;height:100%}@keyframes scSangE{0%,48%{transform:translateY(100%)}78%{transform:translateY(0)}92%{transform:translateY(0);opacity:1}100%{transform:translateY(0);opacity:0}}
+.scene-mi{aspect-ratio:300/110;background:none;overflow:visible}.scene-mi .sc-pts{fill:var(--ink)}.aileron-zone{position:absolute;z-index:6;overflow:hidden;pointer-events:none}.aileron{position:absolute;left:0;top:0;border:0;padding:0;background:none;pointer-events:auto;cursor:pointer;animation:cartonIn .6s both}.aileron svg{display:block}
 .scene{display:block;margin:0 auto;width:min(300px,86vw);aspect-ratio:3/2;border:0;padding:0;background:none;cursor:pointer;border-radius:10px;overflow:hidden;animation:cartonIn .6s ease-out both}.scene>svg,.scene>div{display:block;width:100%;height:100%}
 .sc-toupie{transform-origin:150px 168px;animation:scVacille 3s ease-in-out infinite}@keyframes scVacille{0%,100%{transform:rotate(0)}20%{transform:rotate(-3deg)}40%{transform:rotate(2deg)}60%{transform:rotate(-1.5deg)}80%{transform:rotate(1deg)}}.sc-reflet{animation:scReflet .22s linear infinite}@keyframes scReflet{from{transform:translateX(-34px)}to{transform:translateX(34px)}}
 .sc-rid{transform-origin:150px 95px;opacity:0;animation:scRide 1.8s ease-out infinite}@keyframes scRide{0%{transform:scale(1);opacity:0}2%{opacity:.9}35%,100%{transform:scale(7.5);opacity:0}}.sc-verre{animation:scBoum 1.8s infinite}@keyframes scBoum{0%,7%,100%{transform:none}2%{transform:translateY(1.5px)}4.5%{transform:translateY(-1px)}}
@@ -876,7 +877,7 @@ body.tv .tv-ligne{grid-auto-columns:32vh}body.tv .tv-ligne{padding-left:calc(50%
 
 <div id="modal"></div>
 
-<script src="logic.js?v=1798733748"></script>
-<script src="app.js?v=1798733748"></script>
+<script src="logic.js?v=1798734129"></script>
+<script src="app.js?v=1798734129"></script>
 </body>
 </html>
