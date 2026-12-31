@@ -3709,10 +3709,34 @@ function oiseauxSurAppli(cadre) { const app = $('#app'); if (!app) return;
     o.style.left = x + 'px'; o.style.top = y + 'px'; o.style.setProperty('--dx', (Math.random() < .5 ? -1 : 1) * (120 + Math.random() * 120) + 'px'); document.body.appendChild(o); posees.push(o);
     setTimeout(() => o.classList.remove('vol'), 900); n++; setTimeout(un, 220 + Math.random() * 260); };
   un(); const garde = setInterval(() => { if (!cadre.isConnected) { clearInterval(garde); posees.forEach(o => o.remove()); } }, 500); }
+// Kill Bill : un coup de katana jaune tranche l'appli en deux, puis elle se recolle
+function katana(cadre) { const app = $('#app'); if (!cadre.isConnected || !app || $('.kb-moitie')) return;
+  const r = app.getBoundingClientRect(), W = innerWidth, H = innerHeight, x1 = W * .95, y1 = H * .12, x2 = W * .05, y2 = H * .88;
+  const trait = document.createElement('div'); trait.className = 'kb-trait'; trait.innerHTML = '<svg width="' + W + '" height="' + H + '"><line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="#f5d000" stroke-width="9" stroke-linecap="round"/><line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>'; document.body.appendChild(trait);
+  const moities = [0, 1].map(n => { const m = document.createElement('div'); m.className = 'kb-moitie'; const c = app.cloneNode(true); c.removeAttribute('id'); c.style.cssText = 'position:absolute;left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;margin:0';
+    m.appendChild(c); const yA = x => y1 + (y2 - y1) / (x2 - x1) * (x - x1), a = yA(0), b = yA(W); m.style.clipPath = n ? 'polygon(0 ' + a + 'px,' + W + 'px ' + b + 'px,' + W + 'px ' + H + 'px,0 ' + H + 'px)' : 'polygon(0 0,' + W + 'px 0,' + W + 'px ' + b + 'px,0 ' + a + 'px)';
+    m.style.setProperty('--tx', n ? '10px' : '-10px'); m.style.setProperty('--ty', n ? '7px' : '-7px'); return m; });
+  setTimeout(() => { moities.forEach(m => document.body.appendChild(m)); app.style.visibility = 'hidden'; trait.classList.add('fin'); }, 260);
+  setTimeout(() => { moities.forEach(m => m.remove()); trait.remove(); app.style.visibility = ''; }, 2300); }
+// Jumanji : des lianes poussent depuis les bords de l'écran et s'enroulent vers les cadres de l'appli
+function lianes(cadre) { if (!cadre.isConnected || $('.jungle')) return; const W = innerWidth, H = innerHeight, NS = 'http://www.w3.org/2000/svg';
+  const cibles = [...$('#app').querySelectorAll('*')].map(e => e.getBoundingClientRect()).filter(r => r.width > 70 && r.height > 36 && r.top > 60 && r.top < H - 120);
+  const sv = document.createElementNS(NS, 'svg'); sv.setAttribute('class', 'jungle'); sv.setAttribute('width', W); sv.setAttribute('height', H); document.body.appendChild(sv);
+  const departs = [[0, H * .2], [0, H * .55], [0, H * .85], [W, H * .3], [W, H * .65], [W, H * .9], [W * .3, H], [W * .7, H], [W * .15, 60], [W * .85, 60]];
+  departs.forEach(([x, y], i) => { const c = cibles.length ? cibles[(i * 7) % cibles.length] : { left: W / 2, top: H / 2, width: 0 }, tx = c.left + (x < W / 2 ? 0 : c.width), ty = c.top;
+    const mx = (x + tx) / 2 + (Math.random() - .5) * 120, my = (y + ty) / 2 + (Math.random() - .5) * 120, d = 'M' + x + ' ' + y + ' Q' + mx + ' ' + my + ' ' + tx + ' ' + ty + ' q' + (x < W / 2 ? 18 : -18) + ' -16 ' + (x < W / 2 ? 30 : -30) + ' 4 q-8 14 -18 4';
+    const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', 'liane'); p.style.animationDelay = (i * .12) + 's'; sv.appendChild(p);
+    const L = p.getTotalLength(); for (let k = 40; k < L; k += 34 + Math.random() * 20) { const q = p.getPointAtLength(k), q2 = p.getPointAtLength(Math.min(L, k + 1)), a = Math.atan2(q2.y - q.y, q2.x - q.x) * 180 / Math.PI + (k % 2 ? 60 : -60);
+      const f = document.createElementNS(NS, 'path'); f.setAttribute('d', 'M0 0 Q7 -6 16 0 Q7 6 0 0Z'); f.setAttribute('class', 'feuille'); f.setAttribute('transform', 'translate(' + q.x + ' ' + q.y + ') rotate(' + a + ')'); f.style.animationDelay = (i * .12 + k / L * 2.2) + 's'; sv.appendChild(f); } });
+  const g = setInterval(() => { if (!cadre.isConnected) { clearInterval(g); sv.classList.add('fin'); setTimeout(() => sv.remove(), 800); } }, 400); }
 // Scènes animées de films (comme Shining) : dessinées à la main, un clic ouvre la fiche du film
 function sceneBtn(t, a, inner, cls) { return '<button class="scene ' + (cls || '') + '" data-act="citation" data-t="' + esc(t) + '" data-a="' + a + '" aria-label="' + esc(t) + '">' + inner + '</button><span class="sr">Chargement…</span>'; }
 function boucle(el, ms, f) { const t = setInterval(() => { if (!el.isConnected) return clearInterval(t); f(); }, ms); }
 const SCENES = [
+  el => { el.innerHTML = sceneBtn('Kill Bill : Volume 1', 2003, '<svg viewBox="0 0 300 90"><g class="sc-katana"><path d="M70 47 L262 40 Q276 41 284 46 Q272 47 262 48 L70 51Z" fill="#d9dde2" stroke="#8a9096" stroke-width=".8"/><path d="M70 49 L262 44" stroke="#fff" stroke-width=".8" opacity=".8"/><rect x="62" y="40" width="7" height="18" rx="2" fill="#1a1a1a"/><path d="M14 46 L62 45 L62 53 L14 54Z" fill="#111"/>' + [0, 1, 2, 3, 4, 5].map(k => '<path d="M' + (18 + k * 7.5) + ' 45 l5 9 M' + (23 + k * 7.5) + ' 45 l-5 9" stroke="#f5d000" stroke-width="2"/>').join('') + '</g></svg>', 'scene-kb');
+    setTimeout(() => katana(el), 900); },
+  el => { el.innerHTML = sceneBtn('Jumanji', 1995, '<svg viewBox="0 0 300 110"><g class="sc-boite"><rect x="80" y="30" width="140" height="60" rx="4" fill="#5b3a1e" stroke="#2e1c0c" stroke-width="3"/><rect x="88" y="38" width="124" height="44" rx="2" fill="none" stroke="#8a5f33" stroke-width="2"/><path d="M80 30 h14 v8 h-6 v-2 h-8z M220 30 h-14 v8 h6 v-2 h8z M80 90 h14 v-8 h-6 v2 h-8z M220 90 h-14 v-8 h6 v2 h8z" fill="#c9a04a"/><circle cx="150" cy="60" r="12" fill="#2f5a2a" stroke="#c9a04a" stroke-width="2"/><path d="M150 50 q4 10 0 20 q-4 -10 0 -20z" fill="#7fb35a"/></g></svg>', 'scene-kb');
+    setTimeout(() => lianes(el), 500); },
   el => { el.innerHTML = sceneBtn('Les Oiseaux', 1963, '<svg viewBox="0 0 300 200"><rect width="300" height="200" fill="#c9ced2"/><rect y="160" width="300" height="40" fill="#8b8f7c"/><g stroke="#5d5048" stroke-width="5" fill="none"><path d="M70 160 L95 70 L120 160 M180 160 L205 70 L230 160 M95 70 H205 M82 115 H218"/></g><g class="sc-perch"></g></svg>');
     const pe = el.querySelector('.sc-perch'), places = [[110, 70], [130, 70], [150, 70], [170, 70], [190, 70], [100, 115], [125, 115], [160, 115], [185, 115], [205, 115], [120, 70], [140, 70], [180, 70]];
     let i = 0; const oiseau = (x, y) => '<g class="sc-ois" transform="translate(' + (x - 7) + ' ' + (y - 13) + ') scale(.5)"><ellipse cx="15" cy="14" rx="8" ry="5"/><circle cx="22" cy="9" r="3.6"/><path d="M25 8 L29 9.6 L25 10.6Z M8 14 L1 17 L3 12Z"/><path d="M14 19 v5 M17 19 v5" stroke="#111" stroke-width="1.4"/></g>';
