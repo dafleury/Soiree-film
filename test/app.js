@@ -388,7 +388,7 @@ async function startApp() {
   const f = PARAMS.get('f'), t = PARAMS.get('t'), c = PARAMS.get('c'), iid = PARAMS.get('i'), cl = PARAMS.get('cloche');
   if (s || f || t || c || iid || cl) { history.replaceState(null, '', location.pathname); ['s', 'f', 't', 'c', 'i', 'cloche'].forEach(k => PARAMS.delete(k)); }
   if (s) { S.proposerDirect = s; openSoiree(s); }
-  else { go(S.tab === 'soiree' ? 'accueil' : S.tab); if (f) openFilm(f); if (t) openSerie(t); if (c) openSortie(c); if (iid) openIdee(iid); if (cl) chargerNotifs().then(modalNotifs).catch(() => {}); }
+  else { go(S.tab === 'soiree' ? 'accueil' : S.tab); if (!(f || t || c || iid || cl) && !PARAMS.get('tv') && store.get('sf_egg_jour') !== new Date().toDateString()) { store.set('sf_egg_jour', new Date().toDateString()); setTimeout(() => lancerEgg(3000), 700); } if (f) openFilm(f); if (t) openSerie(t); if (c) openSortie(c); if (iid) openIdee(iid); if (cl) chargerNotifs().then(modalNotifs).catch(() => {}); }
   veille(); verifierAbonnementPush(); rattraperVus().catch(e => console.warn(e)); chargerListes().catch(() => {});
   clearInterval(S.timers.veille);
   S.timers.veille = setInterval(veille, 20000);
@@ -3729,6 +3729,17 @@ function cartonCitation(el) { const r = Math.floor(Math.random() * (CITATIONS.le
   el.innerHTML = cartonHtml(c, t, a) + '<span class="sr">Chargement…</span>'; }
 function cartonHtml(c, t, a) {
   return '<button class="carton" data-act="citation" data-t="' + esc(t) + '" data-a="' + a + '"><span class="carton-q">« ' + esc(c) + ' »</span><span class="carton-s">' + esc(t) + ' · ' + a + '</span></button>'; }
+// Easter egg en plein écran : à la première ouverture du jour (3 s) et par appui long sur « La séance de … »
+function lancerEgg(duree) { if (document.body.classList.contains('tv') || $('.egg-ov')) return;
+  const ov = document.createElement('div'); ov.className = 'egg-ov'; ov.innerHTML = '<div class="loader egg-h" data-ld="2"></div>'; document.body.appendChild(ov);
+  cartonCitation(ov.firstChild);
+  const fermer = () => { ov.classList.add('fin'); setTimeout(() => ov.remove(), 350); };
+  ov.addEventListener('click', fermer); if (duree) setTimeout(fermer, duree); }
+document.addEventListener('pointerdown', e => {
+  const h = e.target.closest && e.target.closest('h1.seance'); if (!h) return;
+  clearTimeout(S.eggT); S.eggT = setTimeout(() => lancerEgg(0), 650);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => document.addEventListener(t, () => clearTimeout(S.eggT)));
 async function ouvrirCitation(el) { try { const r = await TMDB('/search/movie', { query: el.dataset.t, primary_release_year: el.dataset.a, include_adult: 'false' });
   let f = (r.results || [])[0]; if (!f) { const r2 = await TMDB('/search/movie', { query: el.dataset.t, include_adult: 'false' }); f = (r2.results || [])[0]; }
   if (f) openFilm(f.id); } catch (e) {} }
