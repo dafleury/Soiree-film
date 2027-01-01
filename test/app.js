@@ -388,7 +388,7 @@ async function startApp() {
   const f = PARAMS.get('f'), t = PARAMS.get('t'), c = PARAMS.get('c'), iid = PARAMS.get('i'), cl = PARAMS.get('cloche');
   if (s || f || t || c || iid || cl) { history.replaceState(null, '', location.pathname); ['s', 'f', 't', 'c', 'i', 'cloche'].forEach(k => PARAMS.delete(k)); }
   if (s) { S.proposerDirect = s; openSoiree(s); }
-  else { go(S.tab === 'soiree' ? 'accueil' : S.tab); if (!(f || t || c || iid || cl) && !PARAMS.get('tv') && store.get('sf_egg_jour') !== new Date().toDateString()) { store.set('sf_egg_jour', new Date().toDateString()); setTimeout(() => lancerEgg(3000), 700); } if (f) openFilm(f); if (t) openSerie(t); if (c) openSortie(c); if (iid) openIdee(iid); if (cl) chargerNotifs().then(modalNotifs).catch(() => {}); }
+  else { go(S.tab === 'soiree' ? 'accueil' : S.tab); if (!(f || t || c || iid || cl) && !PARAMS.get('tv') && store.get('sf_egg_jour') !== new Date().toDateString()) { setTimeout(() => lancerEgg(5000, true), 1200); } if (f) openFilm(f); if (t) openSerie(t); if (c) openSortie(c); if (iid) openIdee(iid); if (cl) chargerNotifs().then(modalNotifs).catch(() => {}); }
   veille(); verifierAbonnementPush(); rattraperVus().catch(e => console.warn(e)); chargerListes().catch(() => {});
   clearInterval(S.timers.veille);
   S.timers.veille = setInterval(veille, 20000);
@@ -3821,8 +3821,11 @@ function cartonCitation(el, choix) { const r = choix != null ? choix : Math.floo
 function cartonHtml(c, t, a, tv) {
   return '<button class="carton" data-act="citation" data-t="' + esc(t) + '" data-a="' + a + '"' + (tv ? ' data-tv="1"' : '') + '><span class="carton-q">« ' + esc(c) + ' »</span><span class="carton-s">' + esc(t) + ' · ' + a + '</span></button>'; }
 // Easter egg en plein écran : à la première ouverture du jour (3 s) et par appui long sur « La séance de … »
-function lancerEgg(duree) { const h = $('h1.seance'); if (document.body.classList.contains('tv') || !h || $('.egg-in')) return;
-  const z = document.createElement('div'); z.className = 'egg-in'; z.innerHTML = '<div class="loader egg-h" data-ld="2"></div>'; h.after(z);
+// Placé juste au-dessus de #app (et non dedans) : les rafraîchissements de l'accueil ne l'effacent plus
+function lancerEgg(duree, jour) { const app = $('#app'); if (document.body.classList.contains('tv') || !app || S.tab !== 'accueil' || $('.egg-in')) return;
+  if (jour) store.set('sf_egg_jour', new Date().toDateString());
+  const z = document.createElement('div'); z.className = 'egg-in'; z.innerHTML = '<div class="loader egg-h" data-ld="2"></div>'; app.before(z);
+  const onglet = setInterval(() => { if (!z.isConnected) return clearInterval(onglet); if (S.tab !== 'accueil') { clearInterval(onglet); z.remove(); } }, 300);
   cartonCitation(z.firstChild, prochaineEgg());
   const fermer = () => { if (!z.isConnected) return; z.style.height = z.offsetHeight + 'px'; requestAnimationFrame(() => z.classList.add('fin')); setTimeout(() => z.remove(), 450); document.removeEventListener('click', clic, true); };
   const clic = e => { if (!z.contains(e.target)) fermer(); }; setTimeout(() => document.addEventListener('click', clic, true), 50);
