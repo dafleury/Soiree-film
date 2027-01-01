@@ -3977,11 +3977,13 @@ async function exporterLetterboxd() {
 // chaque film noté pèse selon la note (5★ beaucoup, 4★ un peu, 1-2★ en négatif) ; on additionne les recommandations TMDB de ces films
 async function recosNotes(pids, n) {
   pids = [...new Set(pids)].filter(Boolean); n = n || 12;
-  const cle = 'sf_recon2_' + pids.slice().sort().join('_'), c = lsGet(cle, null);
-  if (c && c.jour === isoJour(new Date()) && Array.isArray(c.l)) return c.l;
+  const cle = 'sf_recon3_' + pids.slice().sort().join('_'), c = lsGet(cle, null);
   const inP = 'profil_id=in.(' + pids.join(',') + ')';
   const [notes, avis, vus] = await Promise.all([DB.sel('notes', inP + '&select=profil_id,tmdb_id,etoiles'),
     DB.sel('liste', inP + '&avis=not.is.null&select=profil_id,tmdb_id,avis'), DB.sel('liste', inP + '&vu=eq.true&select=profil_id,tmdb_id')]);
+  // recalcul chaque jour, et tout de suite après une nouvelle note ou un nouvel avis
+  const empreinte = notes.length + '/' + avis.length;
+  if (c && c.jour === isoJour(new Date()) && c.e === empreinte && Array.isArray(c.l)) return c.l;
   const P = { 5: 3, 4: 1.5, 3: 0, 2: -1.5, 1: -3 }, poids = {}, par = {};
   notes.forEach(x => { const k = x.profil_id + ':' + x.tmdb_id; (par[k] = par[k] || []).push(x.etoiles); });
   Object.entries(par).forEach(([k, l]) => { const id = +k.split(':')[1]; poids[id] = (poids[id] || 0) + P[Math.round(l.reduce((a, b) => a + b, 0) / l.length)]; });
@@ -3989,6 +3991,10 @@ async function recosNotes(pids, n) {
   const sources = Object.entries(poids).filter(([, w]) => w).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 25).map(([id, w]) => [+id, w]);
   if (!sources.length) return [];
   await filmsEnCache(sources.map(x => x[0])).catch(() => {});
+  // une saga (Retour vers le futur I, II, III…) ne compte que comme un seul film
+  const coll = lsGet('sf_coll', {}), manque = sources.map(x => x[0]).filter(id => coll[id] === undefined);
+  (await Promise.all(manque.map(id => TMDB('/movie/' + id).catch(() => null)))).forEach((d, i) => { if (d) coll[manque[i]] = (d.belongs_to_collection || {}).id || 0; });
+  lsSet('sf_coll', coll); const groupe = id => coll[id] ? 'c' + coll[id] : 'f' + id;
   const reps = await Promise.all(sources.map(([id]) => TMDB('/movie/' + id + '/recommendations').catch(() => ({}))));
   // déjà vu : par moi (seul), ou par plus de la moitié des présents (à plusieurs)
   const nbVu = {}; vus.forEach(v => { nbVu[v.tmdb_id] = (nbVu[v.tmdb_id] || 0) + 1; });
@@ -3996,15 +4002,19 @@ async function recosNotes(pids, n) {
   const sc = {};
   reps.forEach((r, i) => { const [id, w] = sources[i]; (r.results || []).slice(0, 20).forEach((m, rang) => {
     if (!m.poster_path || dejaVu(m.id) || poids[m.id] !== undefined) return;
-    const x = sc[m.id] = sc[m.id] || { m, s: 0, parce: [], neg: false }; x.s += w * (1 - rang / 40); if (w > 0) x.parce.push([id, w]); else x.neg = true; }); });
+    const x = sc[m.id] = sc[m.id] || { m, s: 0, parce: [], grp: {}, neg: false }, g = groupe(id), v = w * (1 - rang / 40);
+    if (w <= 0) { x.neg = true; return; }
+    if (x.grp[g] === undefined) { x.grp[g] = v; x.s += v; x.parce.push([id, w]); } else if (v > x.grp[g]) { x.s += v - x.grp[g]; x.grp[g] = v; } }); });
   // seulement les films recommandés par au moins deux films aimés (4-5★), et par aucun film détesté (1-2★)
   let l = Object.values(sc).filter(x => !x.neg && x.parce.length >= 2).sort((a, b) => (b.parce.length - a.parce.length) || (b.s - a.s)).slice(0, 24);
   // ce qui est sur nos abonnements passe devant
   const wp = await Promise.all(l.map(x => TMDB('/movie/' + x.m.id + '/watch/providers').catch(() => ({}))));
   l.forEach((x, i) => { x.offres = compactOffres(((wp[i] || {}).results || {}).FR); if ((x.offres.flatrate || []).some(p => S.abos.includes(p.id))) x.s += 2; });
-  l = l.sort((a, b) => (b.parce.length - a.parce.length) || (b.s - a.s)).slice(0, n).map(x => ({ id: x.m.id, titre: x.m.title, affiche: x.m.poster_path, offres: x.offres,
+  const graine = +isoJour(new Date()).replace(/-/g, ''), alea = k => { const x = Math.sin(graine * 9301 + k * 49297) * 233280; return x - Math.floor(x); };
+  l.forEach(x => { x.t = (x.parce.length * 3 + x.s) * (.65 + .7 * alea(x.m.id)); });
+  l = l.sort((a, b) => b.t - a.t).slice(0, n).map(x => ({ id: x.m.id, titre: x.m.title, affiche: x.m.poster_path, offres: x.offres,
     nb: x.parce.length, parce: x.parce.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => (S.films[id] || {}).titre).filter(Boolean) }));
-  lsSet(cle, { jour: isoJour(new Date()), l });
+  lsSet(cle, { jour: isoJour(new Date()), e: empreinte, l });
   return l;
 }
 async function bandeRecosNotes() {
